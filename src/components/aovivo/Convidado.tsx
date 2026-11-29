@@ -5,6 +5,8 @@ import { entrarComoConvidado, useSala } from '../../core/live/sala'
 import { Brand } from '../Brand'
 import { Contagem, Cronometro, SalaConectada, Som, quando } from './AoVivo'
 import { MARCA, GF_MEMBRO } from '../../marca'
+import { SUPABASE } from '../../core/teeds/config'
+import { vitrine } from '../../core/teeds/parceiro'
 import './aovivo.css'
 
 /**
@@ -21,7 +23,10 @@ import './aovivo.css'
 const CHAVE_NOME = `${MARCA.id}.aovivo.convidado.nome`
 const nomeGuardado = () => { try { return localStorage.getItem(CHAVE_NOME) ?? '' } catch { return '' } }
 
-export function Convidado({ codigo, aoEntrarNaConta }: { codigo: string | null; treino?: boolean; aoEntrarNaConta: () => void }) {
+// Super Live 29/11/2026 (Tiago): nesta noite, quem chega pelo link da sala sem conta entra só com o e-mail.
+const SUPERLIVE_ABERTA = () => { const t = Date.now(); return t >= Date.parse('2026-11-29T22:00:00Z') && t < Date.parse('2026-11-30T06:00:00Z') }
+
+export function Convidado({ codigo, aoEntrarNaConta, aoEntrarComSenha }: { codigo: string | null; treino?: boolean; aoEntrarNaConta: () => void; aoEntrarComSenha?: (email: string, senha: string) => Promise<unknown> }) {
   const s = useSala()
   const [info, setInfo] = useState<{ live: Live; publico: boolean } | null>(null)
   const [erro, setErro] = useState<string | null>(null)
@@ -49,6 +54,7 @@ export function Convidado({ codigo, aoEntrarNaConta }: { codigo: string | null; 
   }
 
   // O link da sala de treino (sem live): só GF Member entra, com a conta (20/10/2026).
+  if (!codigo && SUPERLIVE_ABERTA() && aoEntrarComSenha) return <EntrarComEmail aoEntrarNaConta={aoEntrarNaConta} aoEntrarComSenha={aoEntrarComSenha} />
   if (!codigo) {
     return (
       <div className="cv-pagina">
@@ -139,6 +145,49 @@ export function Convidado({ codigo, aoEntrarNaConta }: { codigo: string | null; 
           <span>Já é aluno da {MARCA.prosa}?</span>
           <button className="av-link" onClick={aoEntrarNaConta}>Entrar na minha conta</button>
         </footer>
+      </main>
+    </div>
+  )
+}
+
+/** Super Live 29/11/2026: digita o e-mail, a conta nasce na hora (função aovivo-entrar) e a sala abre. */
+function EntrarComEmail({ aoEntrarNaConta, aoEntrarComSenha }: { aoEntrarNaConta: () => void; aoEntrarComSenha: (email: string, senha: string) => Promise<unknown> }) {
+  const [email, setEmail] = useState('')
+  const [nome, setNome] = useState('')
+  const [erro, setErro] = useState<string | null>(null)
+  const [jaTem, setJaTem] = useState(false)
+  const [indo, setIndo] = useState(false)
+  const enviar = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const limpo = email.trim().toLowerCase()
+    if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(limpo)) { setErro('Confira o seu e-mail.'); return }
+    setIndo(true); setErro(null); setJaTem(false)
+    try {
+      const r = await fetch(`${SUPABASE.url}/functions/v1/aovivo-entrar`, {
+        method: 'POST', headers: { apikey: SUPABASE.anonKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: limpo, nome: nome.trim(), parceiro: vitrine() }),
+      })
+      const d = await r.json().catch(() => ({}))
+      if (d?.existe) { setJaTem(true); setIndo(false); return }
+      if (!r.ok || !d?.senha) throw new Error(d?.erro || 'Não consegui abrir agora. Tente de novo.')
+      await aoEntrarComSenha(limpo, d.senha)
+    } catch (x) { setErro(x instanceof Error ? x.message : 'Não consegui abrir agora. Tente de novo.'); setIndo(false) }
+  }
+  return (
+    <div className="cv-pagina">
+      <div className="cv-aurora" aria-hidden />
+      <header className="cv-topo"><Brand tamanho={40} /><span className="cv-topo-rotulo">Super Live</span></header>
+      <main className="cv-caixa">
+        <form className="cv-cartao" onSubmit={enviar}>
+          <span className="av-sobretitulo">Super Live da {MARCA.prosa} · ao vivo</span>
+          <h1>Digite o seu e-mail para assistir</h1>
+          <p>É só o e-mail e a transmissão abre na hora.</p>
+          <input className="cv-campo" type="email" inputMode="email" autoComplete="email" placeholder="Seu e-mail" value={email} onChange={(e) => setEmail(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', height: 52, padding: '0 14px', borderRadius: 12, fontSize: 16, marginBottom: 10 }} required />
+          <input className="cv-campo" type="text" autoComplete="name" placeholder="Seu nome (opcional)" value={nome} onChange={(e) => setNome(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', height: 52, padding: '0 14px', borderRadius: 12, fontSize: 16, marginBottom: 14 }} />
+          <button className="av-botao-principal" type="submit" disabled={indo}>{indo ? 'Abrindo a live…' : 'Assistir à live'}</button>
+          {erro && <p role="alert" style={{ color: '#ef5a64', marginTop: 12 }}>{erro}</p>}
+          {jaTem && <p role="alert" style={{ marginTop: 12 }}>Este e-mail já tem conta na {MARCA.prosa}. Entre com a sua senha e a live abre direto. <button type="button" className="av-botao-principal" style={{ marginTop: 10 }} onClick={aoEntrarNaConta}>Entrar com a minha senha</button></p>}
+        </form>
       </main>
     </div>
   )
