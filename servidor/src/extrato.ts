@@ -9,7 +9,7 @@ import {
   anotarColetaDeExtrato, atualizarContaDeriv, clientesComAutorizacao, gravarMovimentacoes,
   ultimaMovimentacaoDaConta, type MovimentacaoGravavel,
 } from './supabase'
-import { contadorDeFalhas, deMolho, faltamSegundos } from './deriv-instavel'
+import { contadorDeFalhas, deMolho, faltamSegundos, largarAVez, tentarAVez } from './deriv-instavel'
 
 /**
  * Depósitos e saques dos clientes, lidos do extrato da Deriv.
@@ -42,7 +42,8 @@ const MAX_PAGINAS = 25
 const JANELA_INICIAL_DIAS = 30
 /** Recolhe com sobra; a chave primária descarta o que já estava guardado. */
 const FOLGA_HORAS = 48
-const PAUSA_ENTRE_CONTAS_MS = 800
+/** 30/11/2026: 800 → 1500 ms, para a varredura pesar menos na cota da Deriv que os clientes também usam. */
+const PAUSA_ENTRE_CONTAS_MS = 1500
 /** Espera o servidor assentar antes da primeira passada. */
 const PRIMEIRA_PASSADA_MS = 90_000
 
@@ -233,6 +234,8 @@ export function ligarColetorDeExtrato(intervaloMs: number): () => void {
   const passo = async () => {
     if (ocupado) return
     if (deMolho()) { console.log(`[extrato] de molho — a Deriv volta a ser consultada em ${faltamSegundos()}s`); return }
+    // uma rotina de fundo por vez na Deriv (30/11/2026): se as comissões estão rodando, fica para a próxima
+    if (!tentarAVez('extrato')) return
     ocupado = true
     const comecou = Date.now()
     try {
@@ -249,6 +252,7 @@ export function ligarColetorDeExtrato(intervaloMs: number): () => void {
       console.warn('[extrato] a passada não completou:', (e as Error).message)
     } finally {
       ocupado = false
+      largarAVez('extrato')
     }
   }
   const timer = setInterval(() => { void passo() }, intervaloMs)

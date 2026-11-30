@@ -58,8 +58,39 @@ export const deMolho = (agora = Date.now()): boolean => agora < deMolhoAte
 export const faltamSegundos = (agora = Date.now()): number =>
   Math.max(0, Math.ceil((deMolhoAte - agora) / 1000))
 
+/*
+ * A vez na Deriv (30/11/2026). Das 10h35 às 10h40 a Deriv demorou para todo mundo e, logo antes, o extrato
+ * (a cada 10 min) e as comissões (a cada 5 min) rodavam JUNTOS havia ~15 min, varrendo ~350 contas cada um.
+ * Todas as leituras usam o mesmo app da plataforma na Deriv, e a cota é desse app: duas varreduras em paralelo
+ * dobram o consumo bem na hora em que os clientes ligam I.A. Agora as rotinas de fundo revezam: uma de cada
+ * vez, e depois de cada passada a Deriv descansa DESCANSO_ENTRE_PASSADAS_MS antes da próxima rotina.
+ */
+export const DESCANSO_ENTRE_PASSADAS_MS = 2 * 60_000
+let vezDe: string | null = null
+let largouEm = 0
+
+/** Pega a vez na Deriv. false = outra rotina está rodando, ou a anterior acabou há pouco (pula esta passada). */
+let esperando: string | null = null
+export function tentarAVez(quem: string, agora = Date.now()): boolean {
+  // revezamento justo: quem ficou para trás passa na frente (as comissões, de 5 em 5 min, não tomam a vez do extrato)
+  const recusar = (vezDe !== null && vezDe !== quem) || (vezDe === null && agora - largouEm < DESCANSO_ENTRE_PASSADAS_MS) ||
+    (vezDe === null && esperando !== null && esperando !== quem)
+  if (recusar) { if (esperando === null && vezDe !== quem) esperando = quem; return false }
+  if (esperando === quem) esperando = null
+  vezDe = quem
+  return true
+}
+/** Devolve a vez (no fim da passada, deu certo ou não). */
+export function largarAVez(quem: string, agora = Date.now()): void {
+  if (vezDe !== quem) return
+  vezDe = null
+  largouEm = agora
+}
+/** Quem está com a vez agora (para o log). */
+export const quemTemAVez = (): string | null => vezDe
+
 /** Só para os testes: volta ao estado de quem nunca falhou. */
-export function esquecerParaTeste(): void { deMolhoAte = 0 }
+export function esquecerParaTeste(): void { deMolhoAte = 0; vezDe = null; largouEm = 0; esperando = null }
 
 /**
  * Conta as falhas seguidas de uma varredura.

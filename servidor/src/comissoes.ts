@@ -12,7 +12,7 @@ import {
   type ComissaoDiariaGravavel, type ContratosPorOrigemGravavel,
 } from './supabase'
 import { separarPorOrigem, TAXA_MARKUP, type ContratoBruto, type Pistas } from './atribuicao'
-import { contadorDeFalhas, deMolho, faltamSegundos } from './deriv-instavel'
+import { contadorDeFalhas, deMolho, faltamSegundos, largarAVez, tentarAVez } from './deriv-instavel'
 
 /**
  * Comissão calculada pelo servidor, conta a conta.
@@ -39,7 +39,8 @@ const POR_PAGINA = 500
 const MAX_PAGINAS = 80
 /** Hoje e ontem. */
 const DIAS = 2
-const PAUSA_ENTRE_CONTAS_MS = 800
+/** 30/11/2026: 800 → 1500 ms, para a varredura pesar menos na cota da Deriv que os clientes também usam. */
+const PAUSA_ENTRE_CONTAS_MS = 1500
 const PRIMEIRA_PASSADA_MS = 45_000
 
 export interface DiaCalculado {
@@ -390,6 +391,8 @@ export function ligarSincronizadorDeComissoes(intervaloMs: number): () => void {
   const passo = async () => {
     if (ocupado) return
     if (deMolho()) { console.log(`[comissoes] de molho — a Deriv voltou a ser consultada em ${faltamSegundos()}s`); return }
+    // uma rotina de fundo por vez na Deriv (30/11/2026): se o extrato está rodando, fica para a próxima
+    if (!tentarAVez('comissoes')) return
     ocupado = true
     const comecou = Date.now()
     try {
@@ -406,6 +409,7 @@ export function ligarSincronizadorDeComissoes(intervaloMs: number): () => void {
       console.warn('[comissoes] a passada não completou:', (e as Error).message)
     } finally {
       ocupado = false
+      largarAVez('comissoes')
     }
   }
   const timer = setInterval(() => { void passo() }, intervaloMs)

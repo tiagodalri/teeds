@@ -1,5 +1,6 @@
 import './ambiente'
 import {
+  tentarAVez, largarAVez, quemTemAVez, DESCANSO_ENTRE_PASSADAS_MS,
   contadorDeFalhas, deMolho, ehEngasgoDaDeriv, esquecerParaTeste,
   faltamSegundos, poremDeMolho, DESCANSO_MS, FALHAS_PARA_DESISTIR,
 } from './deriv-instavel'
@@ -72,6 +73,20 @@ conferir('faltam cerca de 5 min', Math.round(faltamSegundos(agora + 1_000) / 60)
 conferir('um segundo depois do descanso, já pode', deMolho(agora + DESCANSO_MS + 1_000), false)
 conferir('e aí não falta mais nada', faltamSegundos(agora + DESCANSO_MS + 1_000), 0)
 conferir('o limite continua sendo três', FALHAS_PARA_DESISTIR, 3)
+
+console.log('\nSERVIDOR · AS ROTINAS DE FUNDO REVEZAM NA DERIV (30/11/2026)\n')
+esquecerParaTeste()
+const t0 = 1_000_000_000
+conferir('o extrato pega a vez', tentarAVez('extrato', t0), true)
+conferir('as comissões esperam enquanto o extrato roda', tentarAVez('comissoes', t0 + 60_000), false)
+conferir('quem está com a vez é o extrato', quemTemAVez(), 'extrato')
+largarAVez('extrato', t0 + 900_000)
+conferir('logo depois da passada, a Deriv descansa (ninguém pega)', tentarAVez('comissoes', t0 + 960_000), false)
+conferir('o extrato não passa na frente de quem esperou', tentarAVez('extrato', t0 + 900_000 + DESCANSO_ENTRE_PASSADAS_MS + 1), false)
+conferir('passado o descanso, as comissões (que esperavam) pegam a vez', tentarAVez('comissoes', t0 + 900_000 + DESCANSO_ENTRE_PASSADAS_MS + 2), true)
+largarAVez('comissoes', t0 + 2_000_000)
+conferir('e depois do descanso o extrato (que esperou) volta', tentarAVez('extrato', t0 + 2_000_000 + DESCANSO_ENTRE_PASSADAS_MS + 1), true)
+conferir('largar a vez de outro não mexe em nada', (largarAVez('comissoes', t0 + 2_100_000), quemTemAVez()), 'extrato')
 
 esquecerParaTeste()
 console.log(`\n${passou} certos, ${falhou} errados\n`)
