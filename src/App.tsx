@@ -1623,7 +1623,7 @@ export default function App() {
     const convite = LIVES_AO_VIVO && !querLogin ? conviteRecebido() : null
     const treinoSemConta = MARCA.aoVivo && !querLogin && treinoPedido()
     if (convite || treinoSemConta) {
-      return <Suspense fallback={null}><Convidado codigo={convite} treino={treinoSemConta} aoEntrarNaConta={() => setQuerLogin(true)} aoEntrarComSenha={teeds.entrar} /></Suspense>
+      return <Suspense fallback={null}><Convidado codigo={convite} treino={treinoSemConta} aoEntrarNaConta={() => setQuerLogin(true)} /></Suspense>
     }
     return (
       <LoginScreen
