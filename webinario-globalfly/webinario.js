@@ -22,7 +22,9 @@ var WB = (function () {
   var EU = PESSOAS[DONO], OUTRO = PESSOAS[DONO === 'n' ? 'v' : 'n']
   var WHATSAPP = { n: '5511927067387', v: '5511915181394' }
   var VIDEOS = {
-    vsl: null,
+    // 30/11/2026 (Tiago): enquanto a VSL curta nova não sai, a VSL atual do Naor (a parte 1 da /n/trafego) ocupa o campo
+    vsl: 'https://wonxykovfvfnuhzpqsle.supabase.co/storage/v1/object/public/aulas/globalfly/vsl-trafego/naor-1-v1.mp4',
+    capaVsl: '/aulas-globalfly/vsl/naor-1.webp',
     aula: null,
     ativar: null,
   }

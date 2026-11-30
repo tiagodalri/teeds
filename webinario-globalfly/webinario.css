@@ -203,3 +203,8 @@ body.wb { overflow-x: hidden; }
   .wb-heroi-texto > .wb-com { order: 3; margin-top: 0; }
   .wb-heroi-texto > .wb-video { order: 4; }
 }
+
+/* com VSL (30/11): o vídeo fica no lugar da foto, em cima do formulário, na primeira tela */
+.com-vsl .wb-heroi-lado .wb-protagonista, .com-vsl .wb-heroi-movel { display: none; }
+.wb-heroi-lado .wb-vsl { margin-bottom: 16px; }
+.com-vsl .wb-heroi-texto { padding-top: clamp(8px, 2vw, 24px); }
