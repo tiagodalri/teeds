@@ -1,0 +1,581 @@
+/**
+ * Administração > Funil (30/11/2026). Um quadro infinito no estilo Miro / n8n:
+ *   - arrastar o fundo move o quadro; rolar (ou pinça) aproxima; "Enquadrar" mostra tudo;
+ *   - arrastar o bloco muda o lugar; puxar a bolinha da direita até outro bloco liga os dois;
+ *   - clicar num bloco abre o painel com o mockup (a página no celular, a conversa do
+ *     WhatsApp, o e-mail...) e a edição de todo o conteúdo;
+ *   - os números vêm da Meta e do banco no período escolhido; a seta mostra a conversão
+ *     entre dois blocos que têm número.
+ * Tudo salva sozinho e chega ao vivo para os outros administradores.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as PE, type ReactNode } from 'react'
+import { naPagina } from '../../core/escala'
+import { NOME_DA_FONTE, NOME_DA_SITUACAO, type Bloco, type FonteDaMetrica, type FunilApi, type Ligacao, type Mapa, type Metrica, type Numeros, type NovoBloco, type Situacao, type TipoBloco } from '../../core/teeds/funil'
+import { modeloDoFunilPerpetuo } from '../../core/teeds/funilModelos'
+import { Mockup } from './Mockups'
+import { TIPO, TIPOS, type Campo, txt } from './tipos'
+import './editor-funil.css'
+
+interface Vista { x: number; y: number; z: number }
+type Selecao = { tipo: 'bloco' | 'ligacao'; id: string } | null
+const LARG = 240
+const ZMIN = 0.15, ZMAX = 2
+const dentro = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
+const novoId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`)
+const ler = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }
+const gravar = (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* sem armazenamento */ } }
+const largDe = (b: Bloco) => b.largura ?? TIPO[b.tipo]?.largura ?? LARG
+const hojeMenos = (d: number) => { const t = new Date(Date.now() - d * 864e5); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}` }
+const fmt = (n: number, fonte?: FonteDaMetrica) => fonte === 'meta_gasto' ? `R$ ${n.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}` : n.toLocaleString('pt-BR')
+
+export interface ParceiroDoFunil { codigo: string; nome: string }
+
+export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiros?: ParceiroDoFunil[] }) {
+  const [mapas, setMapas] = useState<Mapa[]>([])
+  const [mapaId, setMapaId] = useState<string | null>(null)
+  const [blocos, setBlocos] = useState<Record<string, Bloco>>({})
+  const [ligacoes, setLigacoes] = useState<Record<string, Ligacao>>({})
+  const [carregando, setCarregando] = useState(true)
+  const [erro, setErro] = useState('')
+  const [vista, setVista] = useState<Vista>({ x: 40, y: 40, z: 0.6 })
+  const [sel, setSel] = useState<Selecao>(null)
+  const [aba, setAba] = useState<'previa' | 'editar'>('previa')
+  const [ligando, setLigando] = useState<{ de: string; x: number; y: number } | null>(null)
+  const [alturas, setAlturas] = useState<Record<string, number>>({})
+  const [periodo, setPeriodo] = useState<number>(() => Number(ler('funil-periodo')) || 30)
+  const [parceiro, setParceiro] = useState<string>(() => ler('funil-parceiro') || parceiros[0]?.codigo || '')
+  const [numeros, setNumeros] = useState<Numeros>({})
+  const [apagados, setApagados] = useState<string[]>([])
+  const [aviso, setAviso] = useState<{ texto: string; desfazer?: () => void } | null>(null)
+  const [paleta, setPaleta] = useState(false)
+  const [renomeando, setRenomeando] = useState(false)
+  const [confirmarApagarMapa, setConfirmarApagarMapa] = useState(false)
+  const [salvando, setSalvando] = useState(0)
+
+  const area = useRef<HTMLDivElement>(null)
+  const arrasto = useRef<{ modo: 'pan' | 'bloco' | 'tamanho'; id?: string; px: number; py: number; ox: number; oy: number; mexeu: boolean; filhos?: Array<{ id: string; x: number; y: number }> } | null>(null)
+  const toques = useRef(new Map<number, { x: number; y: number }>())
+  const pinca = useRef<{ d: number; z: number; cx: number; cy: number; vx: number; vy: number } | null>(null)
+  const sujos = useRef(new Set<string>())
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
+  const vistaRef = useRef(vista); vistaRef.current = vista
+
+  const avisar = useCallback((texto: string, desfazer?: () => void) => { setAviso({ texto, desfazer }); window.setTimeout(() => setAviso((a) => (a?.texto === texto ? null : a)), desfazer ? 7000 : 3500) }, [])
+  const falhou = useCallback((e: unknown) => avisar(e instanceof Error ? e.message : 'Não consegui salvar agora. Tente de novo.'), [avisar])
+  const comSalvar = useCallback(async <T,>(p: Promise<T>) => { setSalvando((n) => n + 1); try { return await p } finally { setSalvando((n) => n - 1) } }, [])
+
+  // ---------------------------------------------------------------- carregar
+  useEffect(() => {
+    let vivo = true
+    api.listarMapas().then((m) => {
+      if (!vivo) return
+      setMapas(m)
+      const guardado = ler('funil-mapa')
+      setMapaId(m.find((x) => x.id === guardado)?.id ?? m[0]?.id ?? null)
+      if (!m.length) setCarregando(false)
+    }).catch((e) => { if (vivo) { setErro(e instanceof Error ? e.message : 'Não consegui abrir os funis.'); setCarregando(false) } })
+    return () => { vivo = false }
+  }, [api])
+
+  useEffect(() => {
+    if (!mapaId) return
+    let vivo = true
+    setCarregando(true); setSel(null)
+    gravar('funil-mapa', mapaId)
+    const v = ler(`funil-vista-${mapaId}`)
+    api.carregar(mapaId).then(({ blocos: b, ligacoes: l }) => {
+      if (!vivo) return
+      setBlocos(Object.fromEntries(b.map((x) => [x.id, x])))
+      setLigacoes(Object.fromEntries(l.map((x) => [x.id, x])))
+      setCarregando(false)
+      if (v) { try { setVista(JSON.parse(v)) } catch { /* vista padrão */ } } else window.setTimeout(() => enquadrar(b), 30)
+    }).catch((e) => { if (vivo) { setErro(e instanceof Error ? e.message : 'Não consegui abrir o funil.'); setCarregando(false) } })
+    const parar = api.ouvir(mapaId, (m) => {
+      if (m.tipo === 'bloco') {
+        if (m.acao === 'apagou') setBlocos((s) => { if (!s[m.id]) return s; const n = { ...s }; delete n[m.id]; return n })
+        else if (!sujos.current.has(m.item.id) && arrasto.current?.id !== m.item.id) setBlocos((s) => ({ ...s, [m.item.id]: m.item }))
+      } else if (m.tipo === 'ligacao') {
+        if (m.acao === 'apagou') setLigacoes((s) => { if (!s[m.id]) return s; const n = { ...s }; delete n[m.id]; return n })
+        else setLigacoes((s) => ({ ...s, [m.item.id]: m.item }))
+      } else if (m.tipo === 'mapa') {
+        if (m.acao === 'apagou') { setMapas((s) => s.filter((x) => x.id !== m.id)); if (m.id === mapaId) { setBlocos({}); setLigacoes({}); setMapaId(null); avisar('Este funil foi apagado por outra pessoa.') } }
+        else setMapas((s) => (s.some((x) => x.id === m.item.id) ? s.map((x) => (x.id === m.item.id ? m.item : x)) : [...s, m.item]))
+      }
+    })
+    return () => { vivo = false; parar() }
+  }, [api, mapaId]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { if (mapaId) { const t = setTimeout(() => gravar(`funil-vista-${mapaId}`, JSON.stringify(vista)), 400); return () => clearTimeout(t) } }, [vista, mapaId])
+
+  // o parceiro dos números: quando a lista chega (ou o guardado não existe), o primeiro dela
+  useEffect(() => { if (parceiros.length && !parceiros.some((p) => p.codigo === parceiro)) setParceiro(parceiros[0].codigo) }, [parceiros, parceiro])
+
+  // números do período
+  useEffect(() => {
+    gravar('funil-periodo', String(periodo)); if (parceiro) gravar('funil-parceiro', parceiro)
+    let vivo = true
+    api.numeros(parceiro, hojeMenos(periodo - 1), hojeMenos(0)).then((n) => { if (vivo) setNumeros(n) }).catch(() => { if (vivo) setNumeros({}) })
+    return () => { vivo = false }
+  }, [api, periodo, parceiro])
+
+  const valorDe = useCallback((m: Metrica | null): number | null => {
+    if (!m) return null
+    if (m.fonte === 'manual') return typeof m.valor === 'number' ? m.valor : null
+    const v = numeros[m.fonte]
+    return typeof v === 'number' ? v : null
+  }, [numeros])
+
+  // ---------------------------------------------------------------- vista
+  const lista = useMemo(() => Object.values(blocos), [blocos])
+  const etapas = useMemo(() => lista.filter((b) => b.tipo === 'etapa').sort((a, b) => a.x - b.x), [lista])
+  const caixa = useCallback((b: Bloco) => ({ x: b.x, y: b.y, w: largDe(b), h: b.tipo === 'etapa' ? (b.altura ?? 600) : (alturas[b.id] ?? 120) }), [alturas])
+
+  const enquadrar = useCallback((alvo?: Bloco[]) => {
+    const l = alvo ?? Object.values(blocos)
+    const el = area.current
+    if (!el || !l.length) return
+    const r = el.getBoundingClientRect(), W = naPagina(r.width), H = naPagina(r.height)
+    const xs = l.map((b) => b.x), ys = l.map((b) => b.y)
+    const x2 = l.map((b) => b.x + largDe(b)), y2 = l.map((b) => b.y + (b.tipo === 'etapa' ? (b.altura ?? 600) : (alturas[b.id] ?? 140)))
+    const minX = Math.min(...xs), minY = Math.min(...ys), maxX = Math.max(...x2), maxY = Math.max(...y2)
+    const z = dentro(Math.min((W - 80) / (maxX - minX || 1), (H - 80) / (maxY - minY || 1)), ZMIN, 1)
+    setVista({ z, x: (W - (maxX - minX) * z) / 2 - minX * z, y: (H - (maxY - minY) * z) / 2 - minY * z })
+  }, [blocos, alturas])
+
+  const irPara = (b: Bloco) => {
+    const el = area.current; if (!el) return
+    const r = el.getBoundingClientRect(), W = naPagina(r.width), H = naPagina(r.height)
+    const c = caixa(b), z = dentro(Math.min((W - 80) / c.w, (H - 80) / c.h, 1), ZMIN, 1)
+    setVista({ z, x: W / 2 - (c.x + c.w / 2) * z, y: H / 2 - (c.y + c.h / 2) * z })
+  }
+
+  const ponto = (e: { clientX: number; clientY: number }) => {
+    const r = area.current!.getBoundingClientRect()
+    return { x: naPagina(e.clientX) - naPagina(r.left), y: naPagina(e.clientY) - naPagina(r.top) }
+  }
+  const noMundo = (p: { x: number; y: number }) => ({ x: (p.x - vistaRef.current.x) / vistaRef.current.z, y: (p.y - vistaRef.current.y) / vistaRef.current.z })
+
+  const zoomEm = (fator: number, p?: { x: number; y: number }) => setVista((v) => {
+    const el = area.current; const r = el?.getBoundingClientRect()
+    const c = p ?? { x: r ? naPagina(r.width) / 2 : 400, y: r ? naPagina(r.height) / 2 : 300 }
+    const z = dentro(v.z * fator, ZMIN, ZMAX), k = z / v.z
+    return { z, x: c.x - (c.x - v.x) * k, y: c.y - (c.y - v.y) * k }
+  })
+
+  useEffect(() => {
+    const el = area.current; if (!el) return
+    const roda = (e: WheelEvent) => {
+      e.preventDefault()
+      if (e.ctrlKey || e.metaKey) zoomEm(Math.exp(-e.deltaY * 0.01), ponto(e))
+      else setVista((v) => ({ ...v, x: v.x - e.deltaX, y: v.y - e.deltaY }))
+    }
+    // o quadro nunca rola por dentro: foco ou "rolar até o elemento" do navegador deslocava tudo (visto no celular)
+    const travar = () => { if (el.scrollTop || el.scrollLeft) { el.scrollTop = 0; el.scrollLeft = 0 } }
+    el.addEventListener('wheel', roda, { passive: false })
+    el.addEventListener('scroll', travar)
+    return () => { el.removeEventListener('wheel', roda); el.removeEventListener('scroll', travar) }
+  }) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---------------------------------------------------------------- salvar
+  /** Campos mudados de cada bloco, esperando o envio: só eles vão no PATCH (não apaga a edição de outra pessoa). */
+  const pendentes = useRef(new Map<string, Set<keyof NovoBloco>>())
+  const salvarDepois = useCallback((id: string, chaves: Array<keyof NovoBloco>, espera = 600) => {
+    sujos.current.add(id)
+    const p = pendentes.current.get(id) ?? new Set<keyof NovoBloco>(); for (const k of chaves) p.add(k); pendentes.current.set(id, p)
+    const t = timers.current.get(id); if (t) clearTimeout(t)
+    timers.current.set(id, setTimeout(() => {
+      timers.current.delete(id)
+      const atual = blocosRef.current[id]; const ks = pendentes.current.get(id); pendentes.current.delete(id)
+      if (!atual || !ks?.size) { if (!timers.current.has(id)) sujos.current.delete(id); return }
+      const campos: Partial<NovoBloco> = {}
+      for (const k of ks) (campos as Record<string, unknown>)[k] = (atual as unknown as Record<string, unknown>)[k]
+      void comSalvar(api.alterarBloco(id, campos)).catch(falhou)
+        .finally(() => { window.setTimeout(() => { if (!timers.current.has(id) && !pendentes.current.has(id)) sujos.current.delete(id) }, 1500) })
+    }, espera))
+  }, [api, comSalvar, falhou])
+  const blocosRef = useRef(blocos); blocosRef.current = blocos
+
+  const mudarBloco = (id: string, campos: Partial<Bloco>) => {
+    setBlocos((s) => (s[id] ? { ...s, [id]: { ...s[id], ...campos } } : s))
+    salvarDepois(id, Object.keys(campos) as Array<keyof NovoBloco>)
+  }
+
+  // ---------------------------------------------------------------- arrastar
+  const aoApertarFundo = (e: PE<HTMLDivElement>) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return
+    toques.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+    if (toques.current.size === 2) {
+      const [a, b] = [...toques.current.values()]
+      const p = ponto({ clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 })
+      pinca.current = { d: Math.hypot(a.x - b.x, a.y - b.y), z: vista.z, cx: p.x, cy: p.y, vx: vista.x, vy: vista.y }
+      arrasto.current = null
+      return
+    }
+    const alvo = (e.target as HTMLElement).closest('[data-bloco]') as HTMLElement | null
+    const pegaTamanho = (e.target as HTMLElement).closest('[data-tamanho]')
+    const b = alvo ? blocos[alvo.dataset.bloco!] : undefined
+    // a moldura da etapa se arrasta pelo título (e leva os blocos de dentro); o meio dela move o quadro, como no Miro
+    const pelaMoldura = b?.tipo === 'etapa' && !pegaTamanho && !(e.target as HTMLElement).closest('.fe-etapa-cab')
+    if (b && !pelaMoldura) {
+      const id = b.id
+      const filhos = b.tipo === 'etapa' && !pegaTamanho ? Object.values(blocos).filter((o) => o.tipo !== 'etapa' && o.x >= b.x && o.y >= b.y && o.x < b.x + largDe(b) && o.y < b.y + (b.altura ?? 600)).map((o) => ({ id: o.id, x: o.x, y: o.y })) : undefined
+      arrasto.current = { modo: pegaTamanho ? 'tamanho' : 'bloco', id, px: e.clientX, py: e.clientY, ox: pegaTamanho ? largDe(b) : b.x, oy: pegaTamanho ? (b.altura ?? 600) : b.y, mexeu: false, filhos }
+    } else {
+      arrasto.current = { modo: 'pan', px: e.clientX, py: e.clientY, ox: vista.x, oy: vista.y, mexeu: false }
+    }
+  }
+  const aoMover = (e: PE<HTMLDivElement>) => {
+    if (toques.current.has(e.pointerId)) toques.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (pinca.current && toques.current.size === 2) {
+      const [a, b] = [...toques.current.values()]
+      const p = pinca.current, z = dentro(p.z * Math.hypot(a.x - b.x, a.y - b.y) / (p.d || 1), ZMIN, ZMAX), k = z / p.z
+      setVista({ z, x: p.cx - (p.cx - p.vx) * k, y: p.cy - (p.cy - p.vy) * k })
+      return
+    }
+    if (ligando) { const m = noMundo(ponto(e)); setLigando({ ...ligando, x: m.x, y: m.y }); return }
+    const a = arrasto.current; if (!a) return
+    const dx = naPagina(e.clientX - a.px), dy = naPagina(e.clientY - a.py)
+    if (!a.mexeu && Math.hypot(dx, dy) < 4) return
+    a.mexeu = true
+    if (a.modo === 'pan') setVista((v) => ({ ...v, x: a.ox + dx, y: a.oy + dy }))
+    else if (a.id) {
+      const z = vistaRef.current.z
+      if (a.modo === 'bloco') setBlocos((s) => {
+        if (!s[a.id!]) return s
+        const n = { ...s, [a.id!]: { ...s[a.id!], x: a.ox + dx / z, y: a.oy + dy / z } }
+        for (const f of a.filhos ?? []) if (n[f.id]) n[f.id] = { ...n[f.id], x: f.x + dx / z, y: f.y + dy / z }
+        return n
+      })
+      else setBlocos((s) => (s[a.id!] ? { ...s, [a.id!]: { ...s[a.id!], largura: Math.max(320, a.ox + dx / z), altura: Math.max(220, a.oy + dy / z) } } : s))
+    }
+  }
+  const aoSoltar = (e: PE<HTMLDivElement>) => {
+    toques.current.delete(e.pointerId)
+    if (toques.current.size < 2) pinca.current = null
+    if (ligando) {
+      const alvo = (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest('[data-bloco]') as HTMLElement | null
+      const para = alvo?.dataset.bloco
+      const de = ligando.de
+      setLigando(null)
+      if (para && para !== de && blocos[para]?.tipo !== 'etapa' && mapaId) {
+        if (Object.values(ligacoes).some((l) => l.de === de && l.para === para)) { avisar('Esses dois blocos já estão ligados.'); return }
+        const rotulo = blocos[de]?.tipo === 'condicao' ? (Object.values(ligacoes).some((l) => l.de === de && l.rotulo === 'Sim') ? 'Não' : 'Sim') : ''
+        void comSalvar(api.ligar(mapaId, de, para, rotulo)).then((l) => setLigacoes((s) => ({ ...s, [l.id]: l }))).catch(falhou)
+      }
+      return
+    }
+    const a = arrasto.current; arrasto.current = null
+    if (!a) return
+    if (!a.mexeu) {
+      if (a.modo === 'pan') setSel(null)
+      else if (a.id) { setSel({ tipo: 'bloco', id: a.id }); setPaleta(false) }
+      return
+    }
+    if (a.id) { salvarDepois(a.id, a.modo === 'tamanho' ? ['largura', 'altura'] : ['x', 'y'], 50); for (const f of a.filhos ?? []) salvarDepois(f.id, ['x', 'y'], 80) }
+  }
+
+  const comecarLigacao = (e: PE, de: string) => {
+    e.stopPropagation()
+    ;(area.current as HTMLElement).setPointerCapture?.(e.pointerId)
+    const m = noMundo(ponto(e)); setLigando({ de, x: m.x, y: m.y })
+  }
+
+  // ---------------------------------------------------------------- criar e apagar
+  const criar = async (tipo: TipoBloco) => {
+    if (!mapaId) return
+    setPaleta(false)
+    const el = area.current; const r = el?.getBoundingClientRect()
+    const c = noMundo({ x: r ? naPagina(r.width) / 2 : 400, y: r ? naPagina(r.height) / 2 : 300 })
+    const t = TIPO[tipo]
+    const novo: NovoBloco = { id: novoId(), tipo, titulo: t.nome, subtitulo: '', situacao: 'construir', x: c.x - (t.largura ?? LARG) / 2, y: c.y - 60, largura: tipo === 'etapa' ? 900 : null, altura: tipo === 'etapa' ? 600 : null, conteudo: {}, metrica: null }
+    try { const b = await comSalvar(api.criarBloco(mapaId, novo)); setBlocos((s) => ({ ...s, [b.id]: b })); setSel({ tipo: 'bloco', id: b.id }); setAba('editar') } catch (e) { falhou(e) }
+  }
+  const duplicar = async (id: string) => {
+    const b = blocos[id]; if (!b || !mapaId) return
+    const { id: _id, mapaId: _m, atualizadoEm: _a, ...resto } = b
+    try { const n = await comSalvar(api.criarBloco(mapaId, { ...resto, id: novoId(), x: b.x + 40, y: b.y + 40, titulo: `${b.titulo} (cópia)` })); setBlocos((s) => ({ ...s, [n.id]: n })); setSel({ tipo: 'bloco', id: n.id }) } catch (e) { falhou(e) }
+  }
+  const apagarBloco = async (id: string) => {
+    const b = blocos[id]; if (!b || !mapaId) return
+    const ls = Object.values(ligacoes).filter((l) => l.de === id || l.para === id)
+    setBlocos((s) => { const n = { ...s }; delete n[id]; return n })
+    setLigacoes((s) => { const n = { ...s }; for (const l of ls) delete n[l.id]; return n })
+    setSel(null); setApagados((a) => [...a, id])
+    try {
+      await comSalvar(api.apagarBloco(id))
+      avisar(`"${b.titulo || TIPO[b.tipo].nome}" apagado.`, () => {
+        const { mapaId: _m, atualizadoEm: _a, ...resto } = b
+        void comSalvar(api.criarBloco(mapaId, resto)).then(async (nb) => {
+          setApagados((a) => a.filter((x) => x !== nb.id))
+          setBlocos((s) => ({ ...s, [nb.id]: nb }))
+          const nl = (await Promise.all(ls.map((l) => api.ligar(mapaId, l.de, l.para, l.rotulo).catch(() => null)))).filter(Boolean) as Ligacao[]
+          setLigacoes((s) => ({ ...s, ...Object.fromEntries(nl.map((x) => [x.id, x])) }))
+          setAviso(null)
+        }).catch(falhou)
+      })
+    } catch (e) { falhou(e) }
+  }
+  const apagarLigacao = async (id: string) => {
+    setLigacoes((s) => { const n = { ...s }; delete n[id]; return n }); setSel(null)
+    try { await comSalvar(api.desligar(id)) } catch (e) { falhou(e) }
+  }
+
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement
+      if (t.closest('input, textarea, select, button, [contenteditable="true"], .fe-painel')) return
+      if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); if (sel.tipo === 'bloco') void apagarBloco(sel.id); else void apagarLigacao(sel.id) }
+      else if (e.key === 'Escape') { setSel(null); setPaleta(false); setLigando(null) }
+      else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'd' && sel?.tipo === 'bloco') { e.preventDefault(); void duplicar(sel.id) }
+      else if (e.key === '+' || e.key === '=') zoomEm(1.2)
+      else if (e.key === '-') zoomEm(1 / 1.2)
+      else if (e.key === '0') enquadrar()
+    }
+    window.addEventListener('keydown', tecla)
+    return () => window.removeEventListener('keydown', tecla)
+  }) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---------------------------------------------------------------- funis
+  const novoFunil = async (comModelo: boolean) => {
+    try {
+      const m = await comSalvar(api.criarMapa(comModelo ? 'Funil perpétuo do Naor · Webinário' : 'Novo funil', comModelo ? 'n' : (parceiro || null)))
+      if (comModelo) {
+        const { blocos: bs, ligacoes: ls } = modeloDoFunilPerpetuo(novoId)
+        await comSalvar(api.criarBlocos(m.id, bs))
+        await comSalvar(api.criarLigacoes(m.id, ls))
+      }
+      setMapas((s) => [...s.filter((x) => x.id !== m.id), m]); setMapaId(m.id)
+      gravar(`funil-vista-${m.id}`, '')
+    } catch (e) { falhou(e) }
+  }
+  const mapa = mapas.find((m) => m.id === mapaId) ?? null
+
+  // ---------------------------------------------------------------- desenho
+  const selBloco = sel?.tipo === 'bloco' ? blocos[sel.id] ?? null : null
+  const selLig = sel?.tipo === 'ligacao' ? ligacoes[sel.id] ?? null : null
+
+  const medir = useCallback((id: string, el: HTMLElement | null) => {
+    if (!el) return
+    const h = el.offsetHeight
+    setAlturas((s) => (Math.abs((s[id] ?? 0) - h) > 1 ? { ...s, [id]: h } : s))
+  }, [])
+
+  const setas = Object.values(ligacoes).map((l) => {
+    const a = blocos[l.de], b = blocos[l.para]
+    if (!a || !b) return null
+    const ca = caixa(a), cb = caixa(b)
+    const x1 = ca.x + ca.w, y1 = ca.y + Math.min(ca.h / 2, 60), x2 = cb.x, y2 = cb.y + Math.min(cb.h / 2, 60)
+    const meio = Math.max(60, Math.abs(x2 - x1) / 2)
+    const d = `M${x1},${y1} C${x1 + meio},${y1} ${x2 - meio},${y2} ${x2},${y2}`
+    const va = valorDe(a.metrica), vb = valorDe(b.metrica)
+    const pct = va && vb != null && va > 0 && a.metrica?.fonte !== 'meta_gasto' ? `${((vb / va) * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%` : ''
+    const rot = [l.rotulo, pct].filter(Boolean).join(' · ')
+    return { l, d, mx: (x1 + x2) / 2, my: (y1 + y2) / 2, rot, ativa: sel?.id === l.id || sel?.id === a.id || sel?.id === b.id }
+  }).filter(Boolean) as Array<{ l: Ligacao; d: string; mx: number; my: number; rot: string; ativa: boolean }>
+
+  const ligandoDe = ligando ? blocos[ligando.de] : null
+  const linhaTemp = ligando && ligandoDe ? (() => { const c = caixa(ligandoDe); const x1 = c.x + c.w, y1 = c.y + Math.min(c.h / 2, 60); return `M${x1},${y1} C${x1 + 80},${y1} ${ligando.x - 80},${ligando.y} ${ligando.x},${ligando.y}` })() : ''
+
+  // minimapa
+  const mini = useMemo(() => {
+    if (!lista.length) return null
+    const cs = lista.map(caixa)
+    const minX = Math.min(...cs.map((c) => c.x)), minY = Math.min(...cs.map((c) => c.y))
+    const maxX = Math.max(...cs.map((c) => c.x + c.w)), maxY = Math.max(...cs.map((c) => c.y + c.h))
+    const k = Math.min(200 / (maxX - minX || 1), 120 / (maxY - minY || 1))
+    return { minX, minY, k, w: (maxX - minX) * k, h: (maxY - minY) * k }
+  }, [lista, caixa])
+  const [tamArea, setTamArea] = useState({ w: 1000, h: 700 })
+  useEffect(() => {
+    const el = area.current; if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => { const r = el.getBoundingClientRect(); setTamArea({ w: naPagina(r.width), h: naPagina(r.height) }) })
+    ro.observe(el); return () => ro.disconnect()
+  }, [carregando])
+
+  const contagem = useMemo(() => {
+    const c: Partial<Record<Situacao, number>> = {}
+    for (const b of lista) if (b.tipo !== 'etapa' && b.tipo !== 'nota') c[b.situacao] = (c[b.situacao] ?? 0) + 1
+    return c
+  }, [lista])
+
+  if (erro) return <div className="fe-vazio"><h3>Não deu para abrir o editor</h3><p>{erro}</p></div>
+  if (!carregando && !mapas.length) return <div className="fe-vazio">
+    <h3>Nenhum funil desenhado ainda</h3>
+    <p>Comece pelo modelo do funil perpétuo do Naor (anúncio, página, agenda, WhatsApp, e-mails, aula, oferta e ativação) ou por um quadro em branco.</p>
+    <div className="fe-vazio-acoes"><button className="fe-btn ouro" onClick={() => void novoFunil(true)}>Criar o funil do Naor (modelo pronto)</button><button className="fe-btn" onClick={() => void novoFunil(false)}>Quadro em branco</button></div>
+  </div>
+
+  return <div className={`fe ${sel ? 'com-painel' : ''}`}>
+    <div className="fe-barra">
+      <div className="fe-grupo">
+        {renomeando && mapa
+          ? <input className="fe-nome" autoFocus defaultValue={mapa.nome} onBlur={(e) => { setRenomeando(false); const v = e.target.value.trim(); if (v && v !== mapa.nome) void comSalvar(api.renomearMapa(mapa.id, v)).then((m) => setMapas((s) => s.map((x) => (x.id === m.id ? m : x)))).catch(falhou) }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
+          : <select className="fe-sel" value={mapaId ?? ''} onChange={(e) => { if (e.target.value === '__novo') void novoFunil(false); else if (e.target.value === '__modelo') void novoFunil(true); else setMapaId(e.target.value) }} aria-label="Funil">
+            {mapas.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
+            <option value="__novo">+ Novo funil em branco</option>
+            <option value="__modelo">+ Novo a partir do modelo do Naor</option>
+          </select>}
+        <button className="fe-btn icone" title="Renomear" onClick={() => setRenomeando(true)}>✎</button>
+        {confirmarApagarMapa && mapa
+          ? <span className="fe-confirma">Apagar "{mapa.nome}" e todos os blocos? <button className="fe-btn perigo" onClick={() => { setConfirmarApagarMapa(false); void comSalvar(api.apagarMapa(mapa.id)).then(() => { const resto = mapas.filter((x) => x.id !== mapa.id); setMapas(resto); setMapaId(resto[0]?.id ?? null); setBlocos({}); setLigacoes({}) }).catch(falhou) }}>Apagar</button><button className="fe-btn" onClick={() => setConfirmarApagarMapa(false)}>Cancelar</button></span>
+          : <button className="fe-btn icone" title="Apagar este funil" onClick={() => setConfirmarApagarMapa(true)}>🗑</button>}
+      </div>
+      <div className="fe-grupo">
+        <div className="fe-paleta-ancora">
+          <button className="fe-btn ouro" onClick={() => setPaleta((p) => !p)}>+ Bloco</button>
+          {paleta && <div className="fe-paleta" role="menu">{TIPOS.map((t) => <button key={t.id} role="menuitem" onClick={() => void criar(t.id)}><span className="fe-sigla" style={{ background: t.cor }}>{t.sigla}</span><span><b>{t.nome}</b><small>{t.explica}</small></span></button>)}</div>}
+        </div>
+        <select className="fe-sel" value="" onChange={(e) => { const b = blocos[e.target.value]; if (b) irPara(b) }} aria-label="Ir para a etapa">
+          <option value="">Ir para a etapa…</option>
+          {etapas.map((b) => <option key={b.id} value={b.id}>{b.titulo}</option>)}
+        </select>
+      </div>
+      <div className="fe-grupo">
+        {parceiros.length > 1 && <select className="fe-sel" value={parceiro} onChange={(e) => setParceiro(e.target.value)} aria-label="Números de">{parceiros.map((p) => <option key={p.codigo} value={p.codigo}>{p.nome}</option>)}</select>}
+        <select className="fe-sel" value={periodo} onChange={(e) => setPeriodo(Number(e.target.value))} aria-label="Período dos números">
+          <option value={1}>Hoje</option><option value={7}>Últimos 7 dias</option><option value={30}>Últimos 30 dias</option><option value={90}>Últimos 90 dias</option>
+        </select>
+        <span className="fe-salvo">{salvando > 0 ? 'Salvando…' : 'Tudo salvo'}</span>
+      </div>
+    </div>
+
+    <div className="fe-legenda">
+      {(Object.keys(NOME_DA_SITUACAO) as Situacao[]).map((s) => <span key={s} className={`fe-sit ${s}`}>{NOME_DA_SITUACAO[s]} · {contagem[s] ?? 0}</span>)}
+      <span className="fe-dica">Arraste o fundo para mover · Ctrl/⌘ + rolar ou pinça para aproximar · puxe a bolinha da direita para ligar · Delete apaga</span>
+    </div>
+
+    <div className="fe-corpo">
+      <div ref={area} className={`fe-area ${ligando ? 'ligando' : ''}`} onPointerDown={aoApertarFundo} onPointerMove={aoMover} onPointerUp={aoSoltar} onPointerCancel={aoSoltar}>
+        <div className="fe-grade" style={{ backgroundSize: `${24 * vista.z}px ${24 * vista.z}px`, backgroundPosition: `${vista.x}px ${vista.y}px` }} />
+        {carregando && <p className="fe-carregando">Abrindo o funil…</p>}
+        <div className="fe-mundo" style={{ transform: `translate(${vista.x}px, ${vista.y}px) scale(${vista.z})` }}>
+          {etapas.map((b) => <div key={b.id} data-bloco={b.id} className={`fe-etapa ${sel?.id === b.id ? 'sel' : ''}`} style={{ left: b.x, top: b.y, width: largDe(b), height: b.altura ?? 600 }}>
+            <div className="fe-etapa-cab"><b>{b.titulo}</b>{b.subtitulo && <small>{b.subtitulo}</small>}</div>
+            <span className="fe-tamanho" data-tamanho title="Arraste para mudar o tamanho" />
+          </div>)}
+          <svg className="fe-setas" width="1" height="1">
+            <defs><marker id="fe-ponta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" /></marker></defs>
+            {setas.map((s) => <g key={s.l.id} className={`fe-seta ${s.ativa ? 'ativa' : ''}`}>
+              <path className="fe-seta-toque" d={s.d} onPointerDown={(e) => { e.stopPropagation(); setSel({ tipo: 'ligacao', id: s.l.id }) }} />
+              <path className="fe-seta-linha" d={s.d} markerEnd="url(#fe-ponta)" />
+            </g>)}
+            {linhaTemp && <path className="fe-seta-temp" d={linhaTemp} />}
+          </svg>
+          {setas.filter((s) => s.rot).map((s) => <span key={`r${s.l.id}`} className={`fe-rotulo ${s.ativa ? 'ativa' : ''}`} style={{ left: s.mx, top: s.my }} onPointerDown={(e) => { e.stopPropagation(); setSel({ tipo: 'ligacao', id: s.l.id }) }}>{s.rot}</span>)}
+          {lista.filter((b) => b.tipo !== 'etapa').map((b) => {
+            const t = TIPO[b.tipo]; const v = valorDe(b.metrica)
+            return <div key={b.id} data-bloco={b.id} ref={(el) => medir(b.id, el)} className={`fe-bloco t-${b.tipo} ${sel?.id === b.id ? 'sel' : ''} ${apagados.includes(b.id) ? 'saindo' : ''}`} style={{ left: b.x, top: b.y, width: largDe(b), ['--cor' as string]: t.cor }}
+              onDoubleClick={() => { setSel({ tipo: 'bloco', id: b.id }); setAba('editar') }}>
+              <div className="fe-bloco-cab"><span className="fe-sigla" style={{ background: t.cor }}>{t.sigla}</span><span className="fe-bloco-tipo">{t.nome}</span><span className={`fe-sit ${b.situacao}`} title={NOME_DA_SITUACAO[b.situacao]} /></div>
+              <b className="fe-bloco-tit">{b.titulo || t.nome}</b>
+              {b.subtitulo && <p className="fe-bloco-sub">{b.subtitulo}</p>}
+              <Miniatura b={b} />
+              {b.metrica && <div className="fe-metrica"><b>{v == null ? '—' : fmt(v, b.metrica.fonte)}</b><small>{b.metrica.rotulo || NOME_DA_FONTE[b.metrica.fonte]}</small></div>}
+              <span className="fe-porta entra" aria-hidden="true" />
+              <span className="fe-porta sai" title="Puxe até outro bloco para ligar" onPointerDown={(e) => comecarLigacao(e, b.id)} />
+            </div>
+          })}
+        </div>
+
+        <div className="fe-zoom" onPointerDown={(e) => e.stopPropagation()}>
+          <button onClick={() => zoomEm(1 / 1.2)} aria-label="Afastar">−</button>
+          <span>{Math.round(vista.z * 100)}%</span>
+          <button onClick={() => zoomEm(1.2)} aria-label="Aproximar">+</button>
+          <button onClick={() => enquadrar()} className="larga">Enquadrar</button>
+        </div>
+        {mini && <div className="fe-mini" style={{ width: mini.w + 12, height: mini.h + 12 }} onPointerDown={(e) => {
+          e.stopPropagation()
+          const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
+          const mx = (naPagina(e.clientX - r.left) - 6) / mini.k + mini.minX, my = (naPagina(e.clientY - r.top) - 6) / mini.k + mini.minY
+          setVista((v) => ({ ...v, x: tamArea.w / 2 - mx * v.z, y: tamArea.h / 2 - my * v.z }))
+        }}>
+          {lista.map((b) => { const c = caixa(b); return <span key={b.id} className={b.tipo === 'etapa' ? 'e' : ''} style={{ left: 6 + (c.x - mini.minX) * mini.k, top: 6 + (c.y - mini.minY) * mini.k, width: Math.max(2, c.w * mini.k), height: Math.max(2, c.h * mini.k), background: b.tipo === 'etapa' ? undefined : TIPO[b.tipo].cor }} /> })}
+          <i style={{ left: 6 + (-vista.x / vista.z - mini.minX) * mini.k, top: 6 + (-vista.y / vista.z - mini.minY) * mini.k, width: (tamArea.w / vista.z) * mini.k, height: (tamArea.h / vista.z) * mini.k }} />
+        </div>}
+        {aviso && <div className="fe-aviso" role="status" onPointerDown={(e) => e.stopPropagation()}>{aviso.texto}{aviso.desfazer && <button onClick={aviso.desfazer}>Desfazer</button>}</div>}
+      </div>
+
+      {selBloco && <Painel bloco={selBloco} aba={aba} setAba={setAba} valor={valorDe(selBloco.metrica)} parceiros={parceiros}
+        aoMudar={(c) => mudarBloco(selBloco.id, c)} aoFechar={() => setSel(null)} aoApagar={() => void apagarBloco(selBloco.id)} aoDuplicar={() => void duplicar(selBloco.id)} aoCentralizar={() => irPara(selBloco)}
+        ligacoes={Object.values(ligacoes).filter((l) => l.de === selBloco.id || l.para === selBloco.id)} blocos={blocos} />}
+      {selLig && <div className="fe-painel estreito">
+        <div className="fe-painel-cab"><div><small>Ligação</small><b>{blocos[selLig.de]?.titulo} → {blocos[selLig.para]?.titulo}</b></div><button className="fe-btn icone" onClick={() => setSel(null)} aria-label="Fechar">✕</button></div>
+        <label className="fe-campo"><span>Rótulo da seta</span><input defaultValue={selLig.rotulo} placeholder="Ex.: Sim, Não, 10 min depois" onBlur={(e) => { const v = e.target.value; if (v !== selLig.rotulo) { setLigacoes((s) => ({ ...s, [selLig.id]: { ...selLig, rotulo: v } })); void comSalvar(api.alterarLigacao(selLig.id, v)).catch(falhou) } }} /></label>
+        <button className="fe-btn perigo" onClick={() => void apagarLigacao(selLig.id)}>Apagar a ligação</button>
+      </div>}
+    </div>
+  </div>
+}
+
+/** O pedacinho do mockup que aparece no próprio bloco. */
+function Miniatura({ b }: { b: Bloco }) {
+  const c = b.conteudo
+  if (b.tipo === 'whatsapp') { const m = Array.isArray(c.mensagens) ? c.mensagens as Array<Record<string, unknown>> : []; const t = m.find((x) => x?.de !== 'cliente'); return t ? <p className="fe-mini-wa">{txt(t, 'texto').slice(0, 110)}{txt(t, 'texto').length > 110 ? '…' : ''}</p> : null }
+  if (b.tipo === 'email') return txt(c, 'assunto') ? <p className="fe-mini-mail"><b>{txt(c, 'assunto')}</b>{txt(c, 'quando') && <small>{txt(c, 'quando')}</small>}</p> : null
+  if (b.tipo === 'anuncio' && txt(c, 'capa')) return <img className="fe-mini-capa" src={txt(c, 'capa')} alt="" draggable={false} />
+  if (b.tipo === 'pagina') { const s = Array.isArray(c.secoes) ? c.secoes as Array<Record<string, unknown>> : []; return s.length ? <ol className="fe-mini-secoes">{s.slice(0, 6).map((x, i) => <li key={i}>{txt(x, 'titulo')}</li>)}{s.length > 6 && <li>+ {s.length - 6}</li>}</ol> : null }
+  if (b.tipo === 'nota') return <p className="fe-mini-nota">{txt(c, 'texto')}</p>
+  if (b.tipo === 'condicao' && txt(c, 'pergunta')) return <p className="fe-mini-cond">{txt(c, 'pergunta')}</p>
+  if ((b.tipo === 'espera') && txt(c, 'duracao')) return <p className="fe-mini-cond">{txt(c, 'duracao')}</p>
+  return null
+}
+
+function Painel({ bloco, aba, setAba, valor, parceiros, aoMudar, aoFechar, aoApagar, aoDuplicar, aoCentralizar, ligacoes, blocos }: {
+  bloco: Bloco; aba: 'previa' | 'editar'; setAba: (a: 'previa' | 'editar') => void; valor: number | null; parceiros: ParceiroDoFunil[]
+  aoMudar: (c: Partial<Bloco>) => void; aoFechar: () => void; aoApagar: () => void; aoDuplicar: () => void; aoCentralizar: () => void
+  ligacoes: Ligacao[]; blocos: Record<string, Bloco>
+}) {
+  const t = TIPO[bloco.tipo]
+  const mudarConteudo = (k: string, v: unknown) => aoMudar({ conteudo: { ...bloco.conteudo, [k]: v } })
+  const semMockup = bloco.tipo === 'etapa' || bloco.tipo === 'nota'
+  const abaAtual = semMockup ? 'editar' : aba
+  return <aside className="fe-painel" onPointerDown={(e) => e.stopPropagation()}>
+    <div className="fe-painel-cab">
+      <div><small><span className="fe-sigla" style={{ background: t.cor }}>{t.sigla}</span> {t.nome}</small>
+        <input className="fe-titulo" value={bloco.titulo} onChange={(e) => aoMudar({ titulo: e.target.value })} placeholder={t.nome} aria-label="Título do bloco" /></div>
+      <button className="fe-btn icone" onClick={aoFechar} aria-label="Fechar">✕</button>
+    </div>
+    {!semMockup && <div className="fe-abas" role="tablist"><button role="tab" aria-selected={abaAtual === 'previa'} className={abaAtual === 'previa' ? 'on' : ''} onClick={() => setAba('previa')}>Como a pessoa vê</button><button role="tab" aria-selected={abaAtual === 'editar'} className={abaAtual === 'editar' ? 'on' : ''} onClick={() => setAba('editar')}>Editar</button></div>}
+    <div className="fe-painel-corpo">
+      {abaAtual === 'previa' ? <div className="fe-previa"><Mockup bloco={bloco} /></div> : <>
+        <label className="fe-campo"><span>Frase curta (aparece no bloco)</span><input value={bloco.subtitulo} onChange={(e) => aoMudar({ subtitulo: e.target.value })} /></label>
+        <div className="fe-campo"><span>Situação</span><div className="fe-segmento">{(Object.keys(NOME_DA_SITUACAO) as Situacao[]).map((s) => <button key={s} className={`fe-sit-btn ${s} ${bloco.situacao === s ? 'on' : ''}`} onClick={() => aoMudar({ situacao: s })}>{NOME_DA_SITUACAO[s]}</button>)}</div></div>
+        {t.campos.map((c) => <CampoDoBloco key={c.chave} campo={c} valor={bloco.conteudo[c.chave]} aoMudar={(v) => mudarConteudo(c.chave, v)} />)}
+        {bloco.tipo !== 'etapa' && bloco.tipo !== 'nota' && <fieldset className="fe-metrica-campo"><legend>Número do bloco</legend>
+          <select value={bloco.metrica?.fonte ?? ''} onChange={(e) => aoMudar({ metrica: e.target.value ? { ...(bloco.metrica ?? {}), fonte: e.target.value as FonteDaMetrica } : null })}>
+            <option value="">Sem número</option>
+            {(Object.keys(NOME_DA_FONTE) as FonteDaMetrica[]).map((f) => <option key={f} value={f}>{NOME_DA_FONTE[f]}</option>)}
+          </select>
+          {bloco.metrica?.fonte === 'manual' && <input type="number" inputMode="numeric" value={bloco.metrica.valor ?? ''} onChange={(e) => aoMudar({ metrica: { ...bloco.metrica!, valor: e.target.value === '' ? undefined : Number(e.target.value) } })} placeholder="Valor" />}
+          {bloco.metrica && <input value={bloco.metrica.rotulo ?? ''} onChange={(e) => aoMudar({ metrica: { ...bloco.metrica!, rotulo: e.target.value } })} placeholder={NOME_DA_FONTE[bloco.metrica.fonte]} />}
+          {bloco.metrica && <p className="fe-nota">Agora: <b>{valor == null ? 'sem dado no período' : valor.toLocaleString('pt-BR')}</b>{parceiros.length > 1 ? ' (do parceiro escolhido no topo)' : ''}</p>}
+        </fieldset>}
+        {(bloco.tipo === 'whatsapp' || bloco.tipo === 'email') && <p className="fe-nota alerta">Por enquanto este bloco só desenha a mensagem: ele não envia nada. O disparo automático entra numa próxima fase, com aprovação.</p>}
+      </>}
+      {ligacoes.length > 0 && <div className="fe-ligados"><small>Ligado a</small>{ligacoes.map((l) => { const o = blocos[l.de === bloco.id ? l.para : l.de]; return o ? <span key={l.id}>{l.de === bloco.id ? '→' : '←'} {o.titulo}{l.rotulo ? ` (${l.rotulo})` : ''}</span> : null })}</div>}
+    </div>
+    <div className="fe-painel-pe"><button className="fe-btn" onClick={aoCentralizar}>Centralizar</button><button className="fe-btn" onClick={aoDuplicar}>Duplicar</button><button className="fe-btn perigo" onClick={aoApagar}>Apagar</button></div>
+  </aside>
+}
+
+function CampoDoBloco({ campo, valor, aoMudar }: { campo: Campo; valor: unknown; aoMudar: (v: unknown) => void }): ReactNode {
+  if (campo.tipo === 'lista') {
+    const itens = Array.isArray(valor) ? (valor as Array<Record<string, unknown>>) : []
+    const trocar = (i: number, k: string, v: string) => aoMudar(itens.map((x, j) => (j === i ? { ...x, [k]: v } : x)))
+    const mover = (i: number, d: number) => { const n = [...itens]; const [x] = n.splice(i, 1); n.splice(i + d, 0, x); aoMudar(n) }
+    return <fieldset className="fe-lista"><legend>{campo.rotulo}</legend>
+      {itens.map((it, i) => <div key={i} className="fe-item">
+        <div className="fe-item-cab"><b>{campo.item} {i + 1}</b><span><button disabled={i === 0} onClick={() => mover(i, -1)} aria-label="Subir">↑</button><button disabled={i === itens.length - 1} onClick={() => mover(i, 1)} aria-label="Descer">↓</button><button onClick={() => aoMudar(itens.filter((_, j) => j !== i))} aria-label="Tirar">✕</button></span></div>
+        {campo.itens!.map((s) => <label key={s.chave} className="fe-campo"><span>{s.rotulo}</span>{s.tipo === 'area'
+          ? <textarea rows={4} value={txt(it, s.chave)} onChange={(e) => trocar(i, s.chave, e.target.value)} placeholder={s.dica} />
+          : <input value={txt(it, s.chave)} onChange={(e) => trocar(i, s.chave, e.target.value)} placeholder={s.dica} />}</label>)}
+      </div>)}
+      <button className="fe-btn" onClick={() => aoMudar([...itens, Object.fromEntries(campo.itens!.map((s) => [s.chave, s.chave === 'de' ? 'gf' : '']))])}>+ {campo.item}</button>
+    </fieldset>
+  }
+  const v = typeof valor === 'string' ? valor : valor == null ? '' : String(valor)
+  return <label className="fe-campo"><span>{campo.rotulo}</span>{campo.tipo === 'area'
+    ? <textarea rows={5} value={v} onChange={(e) => aoMudar(e.target.value)} placeholder={campo.dica} />
+    : <input value={v} inputMode={campo.tipo === 'numero' ? 'numeric' : undefined} onChange={(e) => aoMudar(e.target.value)} placeholder={campo.dica} />}</label>
+}

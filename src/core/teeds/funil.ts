@@ -1,0 +1,212 @@
+/**
+ * Editor de funis (Administração > Funil), 30/11/2026.
+ *
+ * Pedido do Tiago: "mapa mental editável... como se fosse um Miro / n8n: ligar as
+ * coisas uma na outra, clicar numa etapa e abrir o mockup da página, da mensagem
+ * do WhatsApp, do e-mail". Um funil é um quadro com blocos e setas; cada bloco tem
+ * o tipo, a situação (já existe, parte pronta, a construir, a decidir), o conteúdo
+ * que o mockup desenha e, quando houver, a fonte do número real (Meta ou banco).
+ *
+ * Fase 1 (esta): desenhar, editar, ver e medir. Os blocos de WhatsApp e e-mail
+ * guardam o texto e o momento do envio, mas NÃO disparam nada: disparo de verdade
+ * é a fase 2, só com o OK do Tiago (manda mensagem para cliente real).
+ *
+ * A tela fala com `FunilApi`: o site usa o banco (`funilDoBanco`); o laboratório
+ * usa dados em memória.
+ */
+import { SUPABASE } from './config'
+import type { SessaoTeeds } from './conta'
+import { assinarMudancas } from './realtime'
+import { MARCA } from '../../marca'
+
+export type TipoBloco = 'etapa' | 'anuncio' | 'pagina' | 'formulario' | 'agenda' | 'whatsapp' | 'email' | 'aula' | 'oferta' | 'checkout' | 'espera' | 'condicao' | 'acao' | 'nota'
+export type Situacao = 'existe' | 'parte' | 'construir' | 'decidir'
+
+/** De onde vem o número do bloco. `manual` = digitado; o resto é lido no período escolhido. */
+export type FonteDaMetrica =
+  | 'manual'
+  | 'meta_gasto' | 'meta_impressoes' | 'meta_cliques' | 'meta_cadastros'
+  | 'cadastros' | 'cadastros_anuncio' | 'contas' | 'live' | 'liberados'
+export interface Metrica { fonte: FonteDaMetrica; parceiro?: string; valor?: number; rotulo?: string }
+
+export interface Bloco {
+  id: string
+  mapaId: string
+  tipo: TipoBloco
+  titulo: string
+  subtitulo: string
+  situacao: Situacao
+  x: number
+  y: number
+  largura: number | null
+  altura: number | null
+  conteudo: Record<string, unknown>
+  metrica: Metrica | null
+  atualizadoEm: string
+}
+export interface Ligacao { id: string; mapaId: string; de: string; para: string; rotulo: string }
+export interface Mapa { id: string; nome: string; descricao: string; parceiro: string | null; atualizadoEm: string }
+
+export type MudancaDoFunil =
+  | { tipo: 'bloco'; acao: 'salvou'; item: Bloco } | { tipo: 'bloco'; acao: 'apagou'; id: string }
+  | { tipo: 'ligacao'; acao: 'salvou'; item: Ligacao } | { tipo: 'ligacao'; acao: 'apagou'; id: string }
+  | { tipo: 'mapa'; acao: 'salvou'; item: Mapa } | { tipo: 'mapa'; acao: 'apagou'; id: string }
+
+export type NovoBloco = Omit<Bloco, 'id' | 'mapaId' | 'atualizadoEm'> & { id?: string }
+
+/** Os números do período, na forma que os blocos leem. */
+export type Numeros = Partial<Record<Exclude<FonteDaMetrica, 'manual'>, number>>
+
+export interface FunilApi {
+  listarMapas: () => Promise<Mapa[]>
+  criarMapa: (nome: string, parceiro: string | null) => Promise<Mapa>
+  renomearMapa: (id: string, nome: string) => Promise<Mapa>
+  apagarMapa: (id: string) => Promise<void>
+  carregar: (mapaId: string) => Promise<{ blocos: Bloco[]; ligacoes: Ligacao[] }>
+  criarBloco: (mapaId: string, b: NovoBloco) => Promise<Bloco>
+  /** Vários de uma vez (o modelo pronto e o duplicar): os ids vêm do próprio pedido. */
+  criarBlocos: (mapaId: string, b: NovoBloco[]) => Promise<Bloco[]>
+  alterarBloco: (id: string, campos: Partial<NovoBloco>) => Promise<Bloco>
+  apagarBloco: (id: string) => Promise<void>
+  ligar: (mapaId: string, de: string, para: string, rotulo?: string) => Promise<Ligacao>
+  criarLigacoes: (mapaId: string, l: Array<{ de: string; para: string; rotulo?: string }>) => Promise<Ligacao[]>
+  alterarLigacao: (id: string, rotulo: string) => Promise<Ligacao>
+  desligar: (id: string) => Promise<void>
+  numeros: (parceiro: string, de: string, ate: string) => Promise<Numeros>
+  /** Ao vivo: o que outra pessoa muda chega aqui. Devolve a função que fecha. */
+  ouvir: (mapaId: string, aoMudar: (m: MudancaDoFunil) => void) => () => void
+}
+
+const doBloco = (r: any): Bloco => ({
+  id: r.id, mapaId: r.mapa_id, tipo: r.tipo, titulo: r.titulo ?? '', subtitulo: r.subtitulo ?? '', situacao: r.situacao ?? 'construir',
+  x: Number(r.x) || 0, y: Number(r.y) || 0, largura: r.largura == null ? null : Number(r.largura), altura: r.altura == null ? null : Number(r.altura),
+  conteudo: r.conteudo && typeof r.conteudo === 'object' ? r.conteudo : {}, metrica: r.metrica ?? null, atualizadoEm: r.atualizado_em ?? '',
+})
+const paraBloco = (b: Partial<NovoBloco>) => {
+  const o: Record<string, unknown> = {}
+  if (b.id !== undefined) o.id = b.id
+  if (b.tipo !== undefined) o.tipo = b.tipo
+  if (b.titulo !== undefined) o.titulo = b.titulo.slice(0, 200)
+  if (b.subtitulo !== undefined) o.subtitulo = b.subtitulo.slice(0, 300)
+  if (b.situacao !== undefined) o.situacao = b.situacao
+  if (b.x !== undefined) o.x = Math.round(b.x)
+  if (b.y !== undefined) o.y = Math.round(b.y)
+  if (b.largura !== undefined) o.largura = b.largura
+  if (b.altura !== undefined) o.altura = b.altura
+  if (b.conteudo !== undefined) o.conteudo = b.conteudo
+  if (b.metrica !== undefined) o.metrica = b.metrica
+  return o
+}
+const daLigacao = (r: any): Ligacao => ({ id: r.id, mapaId: r.mapa_id, de: r.de, para: r.para, rotulo: r.rotulo ?? '' })
+const doMapa = (r: any): Mapa => ({ id: r.id, nome: r.nome, descricao: r.descricao ?? '', parceiro: r.parceiro ?? null, atualizadoEm: r.atualizado_em ?? '' })
+
+export function funilDoBanco(sessao: SessaoTeeds, marca: string = MARCA.id): FunilApi {
+  const rest = async <T>(caminho: string, init: RequestInit = {}): Promise<T> => {
+    const r = await fetch(`${SUPABASE.url}/rest/v1${caminho}`, {
+      ...init,
+      headers: { apikey: SUPABASE.anonKey, Authorization: `Bearer ${sessao.token}`, 'Content-Type': 'application/json', ...(init.headers as Record<string, string> ?? {}) },
+    })
+    if (!r.ok) {
+      const c = await r.json().catch(() => ({}))
+      throw new Error(String(c?.message || `Não consegui salvar agora (${r.status}). Tente de novo.`))
+    }
+    return r.status === 204 ? (undefined as T) : ((await r.json().catch(() => undefined)) as T)
+  }
+  const rpc = <T>(nome: string, corpo: unknown) => rest<T>(`/rpc/${nome}`, { method: 'POST', body: JSON.stringify(corpo) })
+  const devolver = { Prefer: 'return=representation' }
+  const um = <T>(l: T[] | undefined) => {
+    if (!l || !l.length) throw new Error('Não encontrei esse item. Ele pode ter sido apagado por outra pessoa.')
+    return l[0]
+  }
+  return {
+    async listarMapas() { return ((await rest<any[]>(`/funil_mapas?marca=eq.${marca}&select=*&order=criado_em.asc`)) ?? []).map(doMapa) },
+    async criarMapa(nome, parceiro) { return doMapa(um(await rest<any[]>('/funil_mapas', { method: 'POST', headers: devolver, body: JSON.stringify({ nome, parceiro, marca }) }))) },
+    async renomearMapa(id, nome) { return doMapa(um(await rest<any[]>(`/funil_mapas?id=eq.${id}`, { method: 'PATCH', headers: devolver, body: JSON.stringify({ nome }) }))) },
+    async apagarMapa(id) { await rest(`/funil_mapas?id=eq.${id}`, { method: 'DELETE' }) },
+    async carregar(mapaId) {
+      const [b, l] = await Promise.all([
+        rest<any[]>(`/funil_blocos?mapa_id=eq.${mapaId}&select=*`),
+        rest<any[]>(`/funil_ligacoes?mapa_id=eq.${mapaId}&select=*`),
+      ])
+      return { blocos: (b ?? []).map(doBloco), ligacoes: (l ?? []).map(daLigacao) }
+    },
+    async criarBloco(mapaId, b) { return doBloco(um(await rest<any[]>('/funil_blocos', { method: 'POST', headers: devolver, body: JSON.stringify({ ...paraBloco(b), mapa_id: mapaId, marca }) }))) },
+    async criarBlocos(mapaId, lista) {
+      if (!lista.length) return []
+      return ((await rest<any[]>('/funil_blocos', { method: 'POST', headers: devolver, body: JSON.stringify(lista.map((b) => ({ ...paraBloco(b), mapa_id: mapaId, marca }))) })) ?? []).map(doBloco)
+    },
+    async alterarBloco(id, campos) { return doBloco(um(await rest<any[]>(`/funil_blocos?id=eq.${id}`, { method: 'PATCH', headers: devolver, body: JSON.stringify(paraBloco(campos)) }))) },
+    async apagarBloco(id) { await rest(`/funil_blocos?id=eq.${id}`, { method: 'DELETE' }) },
+    async ligar(mapaId, de, para, rotulo = '') { return daLigacao(um(await rest<any[]>('/funil_ligacoes', { method: 'POST', headers: devolver, body: JSON.stringify({ mapa_id: mapaId, marca, de, para, rotulo }) }))) },
+    async criarLigacoes(mapaId, lista) {
+      if (!lista.length) return []
+      return ((await rest<any[]>('/funil_ligacoes', { method: 'POST', headers: devolver, body: JSON.stringify(lista.map((l) => ({ mapa_id: mapaId, marca, de: l.de, para: l.para, rotulo: l.rotulo ?? '' }))) })) ?? []).map(daLigacao)
+    },
+    async alterarLigacao(id, rotulo) { return daLigacao(um(await rest<any[]>(`/funil_ligacoes?id=eq.${id}`, { method: 'PATCH', headers: devolver, body: JSON.stringify({ rotulo: rotulo.slice(0, 80) }) }))) },
+    async desligar(id) { await rest(`/funil_ligacoes?id=eq.${id}`, { method: 'DELETE' }) },
+    async numeros(parceiro, de, ate) {
+      const n: Numeros = {}
+      // o caminho dos cadastros (banco): cadastros, contas, live, liberados; e só os que vieram de anúncio
+      const f = await rpc<any>('teeds_meta_funil', { p_marca: marca, p_parceiro: parceiro, p_de: de, p_ate: ate }).catch(() => null)
+      if (f?.total) {
+        n.cadastros = Number(f.total.cadastros) || 0
+        n.contas = Number(f.total.contas) || 0
+        n.live = Number(f.total.live) || 0
+        n.liberados = Number(f.total.liberados) || 0
+      }
+      if (f?.anuncio) n.cadastros_anuncio = Number(f.anuncio.cadastros) || 0
+      // a Meta (mesma função da aba Anúncios; sem chave, os números da Meta ficam em branco)
+      const r = await fetch(`${SUPABASE.url}/functions/v1/meta-ads`, {
+        method: 'POST', headers: { apikey: SUPABASE.anonKey, Authorization: `Bearer ${sessao.token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ marca, acao: 'resumo', parceiro, de, ate }),
+      }).then((x) => x.json()).catch(() => null)
+      const t = r?.total
+      if (t) {
+        n.meta_gasto = Number(t.gasto) || 0
+        n.meta_impressoes = Number(t.impressoes) || 0
+        n.meta_cliques = Number(t.cliquesLink) || 0
+        n.meta_cadastros = Number(t.cadastros) || 0
+      }
+      return n
+    },
+    ouvir(mapaId, aoMudar) {
+      const a = assinarMudancas({
+        token: sessao.token,
+        canal: `funil-${mapaId.slice(0, 8)}-${Math.random().toString(36).slice(2, 8)}`,
+        tabelas: [
+          ...['funil_blocos', 'funil_ligacoes'].flatMap((tabela) => [
+            { tabela, filtro: `mapa_id=eq.${mapaId}`, evento: 'INSERT' as const },
+            { tabela, filtro: `mapa_id=eq.${mapaId}`, evento: 'UPDATE' as const },
+            { tabela, evento: 'DELETE' as const },
+          ]),
+          { tabela: 'funil_mapas', filtro: `marca=eq.${marca}`, evento: '*' as const },
+        ],
+        aoMudar: (m) => {
+          const apagou = m.tipo === 'DELETE'
+          const id = (apagou ? m.antiga?.id : m.linha?.id) as string | undefined
+          if (!id) return
+          if (m.tabela === 'funil_blocos') aoMudar(apagou ? { tipo: 'bloco', acao: 'apagou', id } : { tipo: 'bloco', acao: 'salvou', item: doBloco(m.linha) })
+          else if (m.tabela === 'funil_ligacoes') aoMudar(apagou ? { tipo: 'ligacao', acao: 'apagou', id } : { tipo: 'ligacao', acao: 'salvou', item: daLigacao(m.linha) })
+          else if (m.tabela === 'funil_mapas') aoMudar(apagou ? { tipo: 'mapa', acao: 'apagou', id } : { tipo: 'mapa', acao: 'salvou', item: doMapa(m.linha) })
+        },
+      })
+      return () => a.fechar()
+    },
+  }
+}
+
+/** Rótulos da fonte do número, como aparecem no bloco. */
+export const NOME_DA_FONTE: Record<FonteDaMetrica, string> = {
+  manual: 'Digitado',
+  meta_gasto: 'Investido na Meta (R$)',
+  meta_impressoes: 'Impressões na Meta',
+  meta_cliques: 'Cliques no link',
+  meta_cadastros: 'Cadastros pela Meta',
+  cadastros: 'Cadastros na plataforma',
+  cadastros_anuncio: 'Cadastros vindos de anúncio',
+  contas: 'Contas na corretora',
+  live: 'Assistiram à aula',
+  liberados: 'Acessos liberados',
+}
+
+export const NOME_DA_SITUACAO: Record<Situacao, string> = { existe: 'Já existe', parte: 'Parte pronta', construir: 'A construir', decidir: 'A decidir' }

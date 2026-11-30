@@ -108,6 +108,7 @@ const AdminPendentesLab = lazy(() => import('./components/AdminPendentes').then(
 const LabAoVivo = lazy(() => import('./components/aovivo/AoVivo').then((m) => ({ default: m.LabAoVivo })))
 const LabInicio = lazy(() => import('./components/inicio/LabInicio'))
 const LabOrganizacao = lazy(() => import('./components/organizacao/LabOrganizacao'))
+const LabFunil = lazy(() => import('./components/funil/LabFunil'))
 const LabPlanos = lazy(() => import('./components/LabPlanos'))
 const LabCarteira = lazy(() => import('./components/LabCarteira'))
 function LabSeletor() {
@@ -809,6 +810,7 @@ function Laboratorio() {
   // ?tela=assessor-chat: o chat do Assessor no ADM (25/11/2026) com as conversas de exemplo da central
   if (qual === 'assessor-chat') return <Suspense fallback={null}><LabAssessorChat /></Suspense>
   if (qual === 'organizacao') return <Suspense fallback={null}><LabOrganizacao /></Suspense>
+  if (qual === 'funil') return <Suspense fallback={null}><LabFunil /></Suspense>
   // ?tela=planos: Administração > Planos com o banco de mentira
   if (qual === 'planos') return <Suspense fallback={null}><LabPlanos /></Suspense>
   // ?tela=carteira (&sem=1): a carteira da Deriv, com e sem a permissão `payment`
