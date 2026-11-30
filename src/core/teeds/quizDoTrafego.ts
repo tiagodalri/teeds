@@ -36,10 +36,16 @@ export interface VideoDoQuiz {
 }
 
 export interface QuizDoParceiro {
-  /** As 3 partes da VSL: etapa 9 (história), etapa 12 (resultados) e etapa 15 (aprovado). */
-  videos: readonly [VideoDoQuiz, VideoDoQuiz, VideoDoQuiz]
+  /**
+   * As 3 partes da VSL: etapa 9 (história), etapa 12 (resultados) e etapa 15 (aprovado).
+   * Ou um vídeo só (30/11/2026, Victor: VSL única): as etapas de vídeo do meio (9 e 12) são puladas e o
+   * vídeo inteiro toca no aprovado, com o botão no segundo em que o parceiro chama.
+   */
+  videos: readonly [VideoDoQuiz, VideoDoQuiz, VideoDoQuiz] | readonly [VideoDoQuiz]
   /** O WhatsApp do atendimento (DDI + DDD + número), ou null para o fim levar aos planos. */
   whatsapp: string | null
+  /** A mensagem pronta do WhatsApp (sem ela, a do Naor: MENSAGEM_DO_WHATSAPP). */
+  mensagem?: string
 }
 
 export interface PaginaDeTrafego {
@@ -96,8 +102,15 @@ export const PAGINAS_DE_TRAFEGO: Record<string, PaginaDeTrafego> = {
   v: {
     codigo: 'v',
     nome: 'Victor Cordeiro',
-    quiz: null,
-    vsl: { src: '/aulas-globalfly/vsl/victor-v1/index.m3u8', capa: '/aulas-globalfly/vsl/victor.webp', botaoAos: 508, duracao: 573 },
+    /* 30/11/2026 (Tiago e Naor: "liga os dois"): o quiz entra no /v também, com a VSL única do Victor no
+     * aprovado (as etapas 9 e 12 são puladas), e o botão verde abre o WhatsApp do atendimento do Victor:
+     * o número ligado ao NicoChat pela Z-API (instância "Atendimento Comercial VC - GF"), onde a I.A.
+     * atende como ele. Antes (24/11) era só a VSL e o botão levava aos planos (VslUnica). */
+    quiz: {
+      videos: [{ src: '/aulas-globalfly/vsl/victor-v1/index.m3u8', capa: '/aulas-globalfly/vsl/victor.webp', botaoAos: 508, duracao: 573 }],
+      whatsapp: '5511915181394',
+      mensagem: 'Oi Victor, assisti o vídeo e quero fazer parte do projeto!',
+    },
   },
 
   /* ---------------------------------------------------------------- /d/trafego · Douglas
@@ -132,7 +145,7 @@ export function linkDoWhatsapp(pagina: PaginaDeTrafego, codigo = ''): string | n
   const numero = pagina.quiz?.whatsapp
   // 18/11/2026 (Tiago: "não precisa do código"): a mensagem vai limpa; o código segue só no rastreio (quiz-concluiu)
   void codigo
-  const texto = MENSAGEM_DO_WHATSAPP
+  const texto = pagina.quiz?.mensagem ?? MENSAGEM_DO_WHATSAPP
   return numero ? `https://wa.me/${numero}?text=${encodeURIComponent(texto)}` : null
 }
 

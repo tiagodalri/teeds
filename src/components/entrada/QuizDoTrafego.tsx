@@ -282,11 +282,16 @@ function QuizComEtapas({ pagina, aoConcluir, semRegistro = false }: { pagina: Pa
   const ceuAtivo = useRef(true)
   useCeu(canvas, ceuAtivo)
   const atual = ETAPAS_DO_QUIZ[etapa]
+  // VSL única (30/11/2026, Victor): sem os vídeos do meio; o único toca no aprovado
+  const videoUnico = videos.length === 1
+  const videoDoAprovado = videos[videos.length - 1]
 
   const irPara = useCallback((n: number) => {
     setEscolhida(null); setBotaoDoVideo(false); setVerificar(false)
-    setEtapa(Math.max(0, Math.min(TOTAL_DO_QUIZ, n)))
-  }, [])
+    let alvo = Math.max(0, Math.min(TOTAL_DO_QUIZ, n))
+    if (videoUnico) while (ETAPAS_DO_QUIZ[alvo]?.tipo === 'video' && alvo < TOTAL_DO_QUIZ) alvo++
+    setEtapa(alvo)
+  }, [videoUnico])
 
   // ---------- rastreio: a chegada (como a página de planos faz) e a saída no meio do caminho
   useEffect(() => {
@@ -471,7 +476,7 @@ function QuizComEtapas({ pagina, aoConcluir, semRegistro = false }: { pagina: Pa
           <section className="qzt-painel qzt-centro qzt-com-video" key={etapa}>
             <p className="qzt-olho">Vídeo {atual.video + 1} de 3</p>
             <h2 ref={titulo} tabIndex={-1}>{atual.titulo}</h2>
-            <PlayerDoQuiz key={etapa} video={videos[atual.video]} aoMarco={(pct, mudo) => marcoDoVideo(atual.video + 1, pct, mudo)}
+            <PlayerDoQuiz key={etapa} video={videos[atual.video] ?? videoDoAprovado} aoMarco={(pct, mudo) => marcoDoVideo(atual.video + 1, pct, mudo)}
               aoLiberar={() => { setBotaoDoVideo(true); rastro('quiz-video-botao', { etapa, video: atual.video + 1 }) }} />
             <div className={`qzt-depois ${botaoDoVideo ? 'qzt-visivel' : ''}`} aria-hidden={!botaoDoVideo}>
               <button type="button" className="qzt-btn qzt-btn-ouro qzt-grande" tabIndex={botaoDoVideo ? 0 : -1} onClick={() => irPara(etapa + 1)}>Continuar <Seta /></button>
@@ -497,8 +502,8 @@ function QuizComEtapas({ pagina, aoConcluir, semRegistro = false }: { pagina: Pa
             <h2 ref={titulo} tabIndex={-1}>Parabéns! Seu perfil é <b className="qzt-verde">89% compatível.</b></h2>
             <p className="qzt-forte">Você foi selecionado para se tornar um dos meus sócios.</p>
             <p className="qzt-desc">Assista ao vídeo abaixo para entender os últimos detalhes da nossa parceria.</p>
-            <PlayerDoQuiz key={etapa} video={videos[2]} aoMarco={(pct, mudo) => marcoDoVideo(3, pct, mudo)}
-              aoLiberar={() => { setBotaoDoVideo(true); rastro('quiz-video-botao', { etapa, video: 3 }) }} />
+            <PlayerDoQuiz key={etapa} video={videoDoAprovado} aoMarco={(pct, mudo) => marcoDoVideo(videoUnico ? 1 : 3, pct, mudo)}
+              aoLiberar={() => { setBotaoDoVideo(true); rastro('quiz-video-botao', { etapa, video: videoUnico ? 1 : 3 }) }} />
             <div className={`qzt-depois ${botaoDoVideo ? 'qzt-visivel' : ''}`} aria-hidden={!botaoDoVideo}>
               {whatsapp
                 ? <a className="qzt-btn qzt-btn-verde qzt-grande qzt-vaga" href={whatsapp} target="_blank" rel="noopener noreferrer" tabIndex={botaoDoVideo ? 0 : -1} onClick={concluir}>Garantir minha vaga <Seta /></a>
