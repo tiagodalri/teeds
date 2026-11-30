@@ -57,6 +57,8 @@ export interface DadosFin { categorias: Categoria[]; contas: Conta[]; socios: So
 /** Tudo o que a tela pede ao banco. O laboratório troca por uma versão em memória. */
 export interface FinApi {
   marca: string
+  /** quem está usando (o parceiro limitado só mexe no que ele mesmo lançou) */
+  meuId: string
   meuAcesso(): Promise<MeuAcesso>
   criarMinhaSenha(senha: string): Promise<void>
   entrar(senha: string): Promise<ResultadoEntrada>
@@ -179,6 +181,7 @@ export function finDoBanco(sessao: SessaoTeeds, marca: string): FinApi {
 
   return {
     marca,
+    meuId: sessao.usuario.id,
     meuAcesso: () => rpc<MeuAcesso>('fin_meu_acesso', { p_marca: marca }),
     criarMinhaSenha: async (senha) => { await rpc('fin_criar_minha_senha', { p_senha: senha }) },
     entrar: async (senha) => {

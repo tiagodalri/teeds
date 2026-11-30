@@ -15,7 +15,7 @@ type Repeticao = 'nao' | 'mensal' | 'parcelado'
 
 const novoId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12}).*$/, '$1-$2-$3-$4-$5'))
 
-export function EditorLancamento({ api, dados, lancamento, rascunho, podeEditar, aoFechar, aoSalvar, nomeDoCaixa = 'Caixa da plataforma' }: {
+export function EditorLancamento({ api, dados, lancamento, rascunho, podeEditar, limitado = false, aoFechar, aoSalvar, nomeDoCaixa = 'Caixa da plataforma' }: {
   api: FinApi; dados: DadosFin
   /** "Caixa da GlobalFly": o nome do caixa na lista de fontes pagadoras */
   nomeDoCaixa?: string
@@ -24,18 +24,20 @@ export function EditorLancamento({ api, dados, lancamento, rascunho, podeEditar,
   /** Lançamento novo com alguns campos já escolhidos (Registrar retirada, Nova receita…). */
   rascunho?: Rascunho
   podeEditar: boolean
+  /** parceiro que vê só o projeto dele (30/11/2026): lança só despesa do projeto, paga por ele, e mexe só no que ele lançou */
+  limitado?: boolean
   aoFechar: () => void
   aoSalvar: (mensagem: string) => void
 }) {
   const l = lancamento
-  const [tipo, setTipo] = useState<TipoLancamento>(l?.tipo ?? rascunho?.tipo ?? 'despesa')
+  const [tipo, setTipo] = useState<TipoLancamento>(l?.tipo ?? (limitado ? 'despesa' : rascunho?.tipo) ?? 'despesa')
   const [valorTxt, setValorTxt] = useState(escreverValor(l?.valor ?? rascunho?.valor ?? null))
   const [descricao, setDescricao] = useState(l?.descricao ?? rascunho?.descricao ?? '')
   const [vencimento, setVencimento] = useState(l?.vencimento ?? hoje())
   const [pago, setPago] = useState(l ? !!l.pago_em : true)
   const [pagoEm, setPagoEm] = useState(l?.pago_em ?? hoje())
   const [categoria, setCategoria] = useState(l?.categoria_id ?? '')
-  const [projeto, setProjeto] = useState(l?.projeto_id ?? rascunho?.projeto_id ?? '')
+  const [projeto, setProjeto] = useState(l?.projeto_id ?? rascunho?.projeto_id ?? (limitado ? dados.projetos.find((p) => p.ativo)?.id ?? '' : ''))
   const contasAtivas = dados.contas.filter((c) => c.ativo || c.id === l?.conta_id)
   const [conta, setConta] = useState(l?.conta_id ?? contasAtivas[0]?.id ?? '')
   const [socio, setSocio] = useState<string>(l?.socio_id ?? rascunho?.socio_id ?? '')
@@ -67,8 +69,14 @@ export function EditorLancamento({ api, dados, lancamento, rascunho, podeEditar,
   const sociosAtivos = dados.socios.filter((s) => s.ativo || s.id === socio)
   const categorias = dados.categorias.filter((c) => c.tipo === (entrada ? 'entrada' : 'saida') && (c.ativo || c.id === categoria))
   const fontes = useMemo(() => fontesPagadoras(dados, nomeDoCaixa), [dados, nomeDoCaixa])
-  const regra = regraDoPagamento(dados, fonte, projeto || null)
-  const nomeDaFonte = fontes.find((f) => f.id === fonte)?.nome ?? ''
+  // o parceiro limitado só mexe no que ele mesmo lançou; no que ele lança, quem pagou é sempre ele (o parceiro do projeto)
+  const daEquipe = limitado && !!l && l.criado_por !== api.meuId
+  const fixo = limitado && !daEquipe
+  const parceiroDoProjetoEscolhido = dados.projetos.find((x) => x.id === projeto)?.parceiro ?? null
+  const fonteUsada = fixo ? (parceiroDoProjetoEscolhido ? `p:${parceiroDoProjetoEscolhido}` : 'caixa') : fonte
+  const regra = regraDoPagamento(dados, fonteUsada, projeto || null)
+  const nomeDaFonte = fixo ? dados.projetos.find((x) => x.id === projeto)?.responsavel ?? 'Você'
+    : fontes.find((f) => f.id === fonteUsada)?.nome ?? (fonteUsada === 'caixa' ? nomeDoCaixa : 'Equipe da plataforma')
   const parceirosQueDevolvem = fontes.filter((f) => f.tipo === 'parceiro')
   // despesa: quem pagou decide; receita: sócio = caiu na conta pessoal
   const noBolso = tipo === 'despesa' ? regra.efeito === 'plataforma-devolve' : tipo === 'receita' && !!socio
@@ -99,6 +107,7 @@ export function EditorLancamento({ api, dados, lancamento, rascunho, podeEditar,
     if (pago && !pagoEm) return 'Informe a data do pagamento.'
     if (!operacional && !socio) return 'Escolha o sócio.'
     if (tipo === 'devolucao' && !devolveu) return 'Escolha quem devolveu.'
+    if (fixo && !parceiroDoProjetoEscolhido) return 'Escolha o projeto.'
     return null
   }
 
@@ -203,7 +212,7 @@ export function EditorLancamento({ api, dados, lancamento, rascunho, podeEditar,
   const efeito = tipo !== 'despesa' ? null
     : regra.efeito === 'caixa' ? <>Sai do caixa da plataforma, pela conta escolhida abaixo.</>
     : <>{nomeDoProjeto ? <>O <b>{nomeDoProjeto}</b></> : <>A plataforma</>} devolve <b>{v}</b> a <b>{nomeDaFonte}</b> antes de dividir o lucro. Entra nas despesas{nomeDoProjeto ? ' do projeto' : ''}, sem mexer no saldo das contas.</>
-  const somenteLeitura = !podeEditar
+  const somenteLeitura = !podeEditar || daEquipe
 
   return (
     <Janela titulo={titulo} tom={tom} aoFechar={aoFechar}
@@ -217,11 +226,12 @@ export function EditorLancamento({ api, dados, lancamento, rascunho, podeEditar,
           <button type="button" className="fin-btn" onClick={aoFechar} disabled={salvando}>Cancelar</button>
           <button type="button" className="fin-btn primario" onClick={() => void salvar()} disabled={salvando}>{salvando ? 'Salvando…' : serie ? `Criar ${serie.n} lançamentos` : 'Salvar'}</button></>}>
       <fieldset className="fin-form" disabled={somenteLeitura || salvando}>
-        <Segmentado rotulo="Tipo" className="fin-seg-tipo" valor={tipo} aoMudar={trocarTipo} opcoes={[
+        {daEquipe && <p className="fin-aviso-mini fin-aviso-equipe">Este lançamento foi feito pela equipe da plataforma. Só quem lançou pode mudar.</p>}
+        {!limitado && <Segmentado rotulo="Tipo" className="fin-seg-tipo" valor={tipo} aoMudar={trocarTipo} opcoes={[
           { id: 'despesa', nome: 'Despesa', tom: 'saida' }, { id: 'receita', nome: 'Receita', tom: 'entrada' },
           { id: 'retirada', nome: 'Retirada', tom: 'socio', dica: 'Dinheiro que um sócio tirou do projeto' }, { id: 'aporte', nome: 'Aporte', tom: 'socio', dica: 'Dinheiro que um sócio colocou no projeto' },
           ...(tipo === 'devolucao' ? [{ id: 'devolucao' as TipoLancamento, nome: 'Devolução', tom: 'socio', dica: 'Um parceiro devolveu a um sócio o que o sócio pagou pelo projeto dele' }] : []),
-        ]} />
+        ]} />}
 
         <div className="fin-form-grade">
           <Campo rotulo="Valor" className="fin-campo-valor">
@@ -253,7 +263,7 @@ export function EditorLancamento({ api, dados, lancamento, rascunho, podeEditar,
           </Campo>}
           {tipo !== 'devolucao' && <Campo rotulo="Projeto">
             <select value={projeto} onChange={(e) => setProjeto(e.target.value)}>
-              <option value="">Custo geral (sem projeto)</option>
+              {!limitado && <option value="">Custo geral (sem projeto)</option>}
               {dados.projetos.filter((p) => p.ativo || p.id === projeto).map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
             </select>
           </Campo>}
@@ -265,7 +275,12 @@ export function EditorLancamento({ api, dados, lancamento, rascunho, podeEditar,
             </select>
           </Campo>
 
-          {tipo === 'despesa' && <div className="fin-campo largo">
+          {tipo === 'despesa' && limitado && <div className="fin-campo largo">
+            <span className="fin-campo-rot">Quem pagou</span>
+            <p className="fin-pagou-fixo"><i className="fin-ponto" style={{ ['--fin-cor' as string]: dados.projetos.find((x) => x.id === projeto)?.cor }} /><b>{nomeDaFonte}</b>{fixo && <small>Do próprio bolso</small>}</p>
+            <p className={`fin-efeito ${regra.efeito}`}>{efeito}</p>
+          </div>}
+          {tipo === 'despesa' && !limitado && <div className="fin-campo largo">
             <Campo rotulo="Fonte pagadora">
               <select value={fonte} onChange={(e) => {
                 const f = e.target.value
@@ -302,7 +317,7 @@ export function EditorLancamento({ api, dados, lancamento, rascunho, podeEditar,
             {tipo === 'devolucao' && <small className="fin-campo-dica">Abate o que o parceiro deve ao sócio. Fica fora do caixa e do resultado da plataforma.</small>}
           </div>}
 
-          {!noBolso && !fora && <Campo rotulo={entrada ? 'Conta que recebeu' : 'Conta que pagou'} largo={!operacional}>
+          {!noBolso && !fora && !limitado && <Campo rotulo={entrada ? 'Conta que recebeu' : 'Conta que pagou'} largo={!operacional}>
             <select value={conta} onChange={(e) => setConta(e.target.value)}>
               <option value="">Nenhuma conta</option>
               {contasAtivas.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}

@@ -38,6 +38,8 @@ export function Resumo({ api, restrito = false, dados, todos, projeto, aoProjeto
 }) {
   // o saldo das contas é sempre o de todas as contas, com ou sem filtro de projeto
   const r = useMemo(() => ({ ...resumir(dados, periodo), saldoContas: resumir(todos, periodo).saldoContas }), [dados, todos, periodo])
+  // quem vê só o projeto dele marca como pago só o que ele mesmo lançou
+  const podeMexer = (l: Lancamento) => podeEditar && (!restrito || l.criado_por === api.meuId)
   const projetos = useMemo(() => porProjeto(todos, periodo), [todos, periodo])
   const meses = useMemo(() => mesAMes(dados, periodo.ate > hoje() ? hoje() : periodo.ate, 12), [dados, periodo.ate])
   const despesas = useMemo(() => porCategoria(dados, periodo, 'despesa'), [dados, periodo])
@@ -57,8 +59,8 @@ export function Resumo({ api, restrito = false, dados, todos, projeto, aoProjeto
         texto={<>Comece pelo que já aconteceu: os anúncios pagos, as ferramentas, o markup que entrou. Os números deste resumo aparecem conforme você lança.</>}
         acoes={podeEditar ? <>
           <button className="fin-btn primario" onClick={() => aoNovo('despesa')}><Icone nome="mais" />Lançar despesa</button>
-          <button className="fin-btn" onClick={() => aoNovo('receita')}><Icone nome="mais" />Lançar receita</button>
-          <button className="fin-btn texto" onClick={() => aoIr('cadastros')}>Cadastrar sócios e contas</button>
+          {!restrito && <button className="fin-btn" onClick={() => aoNovo('receita')}><Icone nome="mais" />Lançar receita</button>}
+          {!restrito && <button className="fin-btn texto" onClick={() => aoIr('cadastros')}>Cadastrar sócios e contas</button>}
         </> : undefined} />
     </section>
   }
@@ -172,7 +174,7 @@ export function Resumo({ api, restrito = false, dados, todos, projeto, aoProjeto
               <span><b>{l.descricao}</b><small className={s === 'vencido' ? 'vencido' : ''}>{situacaoTxt(l)}{l.contraparte ? ` · ${l.contraparte}` : ''}</small></span>
             </button>
             <strong className={ehEntrada(l.tipo) ? 'fin-entra' : 'fin-sai'}>{reais(l.valor)}</strong>
-            {podeEditar && <button type="button" className="fin-btn pequeno" onClick={() => aoPagar(l)}><Icone nome="certo" />{ehEntrada(l.tipo) ? 'Recebido' : 'Pago'}</button>}
+            {podeMexer(l) && <button type="button" className="fin-btn pequeno" onClick={() => aoPagar(l)}><Icone nome="certo" />{ehEntrada(l.tipo) ? 'Recebido' : 'Pago'}</button>}
           </li>
         })}
       </ul> : <p className="fin-cartao-vazio">{abertos === 'pagar' ? 'Nenhuma conta a pagar.' : 'Nada a receber.'}</p>}

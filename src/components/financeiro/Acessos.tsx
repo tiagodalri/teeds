@@ -93,10 +93,10 @@ function EditorAcesso({ api, projetos, acesso, candidatos, aoFechar, aoSalvar, a
   const [erro, setErro] = useState<string | null>(null)
   const [salvando, setSalvando] = useState(false)
   const [confirmarTirar, setConfirmarTirar] = useState(false)
-  // o que vê: todos os projetos (null) ou só alguns (só como leitor; o banco corta o resto)
+  // o que vê: todos os projetos (null) ou só alguns (como leitor ou editor, nunca dono; o banco corta o resto)
   const [soProjetos, setSoProjetos] = useState<string[] | null>(acesso?.projetos ?? null)
   const projetosAtivos = projetos.filter((p) => p.ativo || soProjetos?.includes(p.id))
-  const papelFinal: Papel = soProjetos ? 'leitor' : papel
+  const papelFinal: Papel = soProjetos && papel === 'dono' ? 'leitor' : papel
 
   // trocar a pessoa escolhida já marca as plataformas em que ela é administradora
   useEffect(() => { if (!acesso && escolhido) setMarcas(escolhido.marcas.filter((m) => m !== 'teeds')) }, [email]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -109,7 +109,7 @@ function EditorAcesso({ api, projetos, acesso, candidatos, aoFechar, aoSalvar, a
     setSalvando(true); setErro(null)
     const senha = (acesso ? novaSenha : !convite) ? gerarSenha().replace(/^(....)/, (m) => m[0].toUpperCase() + m.slice(1)) : null
     try {
-      // tirar o limite antes de subir o papel; pôr o limite depois de virar leitor (o banco exige leitor)
+      // tirar o limite antes de virar dono; pôr o limite depois de sair de dono (o banco não deixa dono com limite)
       if (!soProjetos && acesso?.projetos) await api.limitarProjetos(email, null)
       await api.darAcesso(email, papelFinal, marcas, senha)
       const antes = acesso?.projetos ?? null
@@ -143,13 +143,13 @@ function EditorAcesso({ api, projetos, acesso, candidatos, aoFechar, aoSalvar, a
         </Campo>}
         <div className="fin-campo largo"><span className="fin-campo-rot">Papel</span>
           <div className="fin-escolha coluna">
-            {PAPEIS.map((p) => <button key={p.id} type="button" className={papelFinal === p.id ? 'on' : ''} disabled={!!soProjetos && p.id !== 'leitor'} onClick={() => setPapel(p.id)}><b>{p.nome}</b><small>{p.desc}</small></button>)}
+            {PAPEIS.map((p) => <button key={p.id} type="button" className={papelFinal === p.id ? 'on' : ''} disabled={!!soProjetos && p.id === 'dono'} onClick={() => setPapel(p.id)}><b>{p.nome}</b><small>{p.desc}</small></button>)}
           </div>
         </div>
         {projetosAtivos.length > 0 && <div className="fin-campo largo"><span className="fin-campo-rot">O que vê</span>
           <div className="fin-escolha coluna">
             <button type="button" className={!soProjetos ? 'on' : ''} onClick={() => setSoProjetos(null)}><b>Tudo</b><small>Todos os projetos, o custo geral, as contas e o acerto entre os sócios.</small></button>
-            <button type="button" className={soProjetos ? 'on' : ''} onClick={() => setSoProjetos((l) => l ?? [])}><b>Só alguns projetos</b><small>Vê só os lançamentos e a divisão dos projetos marcados. Não vê contas, custo geral, sócios nem outros projetos. Entra como leitor.</small></button>
+            <button type="button" className={soProjetos ? 'on' : ''} onClick={() => setSoProjetos((l) => l ?? [])}><b>Só alguns projetos</b><small>Vê só os lançamentos e a divisão dos projetos marcados. Não vê contas, custo geral, sócios nem outros projetos. Como editor, lança só o que ele mesmo pagou no projeto e atualiza o Revenue Share.</small></button>
           </div>
           {soProjetos && <div className="fin-marcas">
             {projetosAtivos.map((p) => <label key={p.id} className="fin-check"><input type="checkbox" checked={soProjetos.includes(p.id)}

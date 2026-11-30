@@ -21,9 +21,11 @@ type FSituacao = 'todas' | 'pago' | 'aberto' | 'vencido'
 
 const semAcento = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
-export function Lancamentos({ restrito = false, dados, periodo, rotuloPeriodo, filtroInicial, podeEditar, aoAbrir, aoPagar, aoNovo, nomeDoCaixa = 'Caixa da plataforma' }: {
+export function Lancamentos({ restrito = false, meuId, dados, periodo, rotuloPeriodo, filtroInicial, podeEditar, aoAbrir, aoPagar, aoNovo, nomeDoCaixa = 'Caixa da plataforma' }: {
   /** vê só alguns projetos: sem o filtro de sócios, de conta e de quem pagou */
   restrito?: boolean
+  /** quem está usando: o restrito marca como pago só o que ele mesmo lançou */
+  meuId?: string
   nomeDoCaixa?: string
   dados: DadosFin; periodo: Periodo; rotuloPeriodo: string; filtroInicial: FiltroInicial; podeEditar: boolean
   aoAbrir: (l: Lancamento) => void
@@ -199,7 +201,7 @@ export function Lancamentos({ restrito = false, dados, periodo, rotuloPeriodo, f
               <span role="cell"><em className={`fin-situacao ${s}`}>{situacaoTxt(l)}</em></span>
               <span role="cell" className={`fin-linha-valor ${l.pago_fora ? 'fora' : entrada ? 'fin-entra' : 'fin-sai'}`} title={l.pago_fora ? 'Não passou pelo caixa' : undefined}>{l.pago_fora ? '' : entrada ? '+' : '−'}{reais(l.valor)}</span>
               <span role="cell" className="fin-linha-acoes" onClick={(ev) => ev.stopPropagation()}>
-                {podeEditar && s !== 'pago' && <button type="button" className="fin-btn pequeno" onClick={() => aoPagar(l)} title={entrada ? 'Marcar como recebido hoje' : 'Marcar como pago hoje'}><Icone nome="certo" />{entrada ? 'Recebido' : 'Pago'}</button>}
+                {podeEditar && s !== 'pago' && (!restrito || l.criado_por === meuId) && <button type="button" className="fin-btn pequeno" onClick={() => aoPagar(l)} title={entrada ? 'Marcar como recebido hoje' : 'Marcar como pago hoje'}><Icone nome="certo" />{entrada ? 'Recebido' : 'Pago'}</button>}
               </span>
             </div>
           })}

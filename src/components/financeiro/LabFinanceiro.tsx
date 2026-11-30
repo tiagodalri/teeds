@@ -13,6 +13,8 @@ import '../admin-topo.css'
 const q = new URLSearchParams(location.search)
 const ESTADO = q.get('estado') ?? 'aberto'
 const PAPEL = (q.get('papel') ?? 'dono') as Papel
+// &restrito=1 é o Naor: os lançamentos de exemplo são da equipe, os novos são dele
+const MEU_ID = q.get('restrito') === '1' ? 'u-naor' : 'u1'
 const id = () => crypto.randomUUID()
 
 function semente(vazio: boolean): DadosFin {
@@ -97,6 +99,7 @@ function apiEmMemoria(): FinApi {
   const registrar = (acao: Historico['acao'], antes: Lancamento | null, depois: Lancamento | null) => hist.unshift({ id: hist.length + 1, lancamento_id: (depois ?? antes)!.id, acao, por: 'u1', em: new Date().toISOString(), antes, depois })
   return {
     marca: 'globalfly',
+    meuId: MEU_ID,
     meuAcesso: () => espera(acesso),
     criarMinhaSenha: async (s) => { senha = s; acesso = ESTADO === 'convite' ? { ...acesso, criar: false, trocar_senha: false } : { admin: true, geral: true, tem: true, ativo: true, papel: 'dono', marcas: ['*'], trocar_senha: false } },
     entrar: async (s) => {
@@ -117,7 +120,7 @@ function apiEmMemoria(): FinApi {
         revshare: dados.revshare.filter((x) => ids.includes(x.projeto_id)), lancamentos: dados.lancamentos.filter((l) => l.projeto_id && ids.includes(l.projeto_id)) }))
     },
     salvarLancamentos: async (l: NovoLancamento[]) => {
-      const novos = l.map((x) => ({ ...x, id: x.id ?? id(), criado_por: 'u1', criado_em: new Date().toISOString(), atualizado_por: 'u1', atualizado_em: new Date().toISOString() }) as Lancamento)
+      const novos = l.map((x) => ({ ...x, id: x.id ?? id(), criado_por: MEU_ID, criado_em: new Date().toISOString(), atualizado_por: MEU_ID, atualizado_em: new Date().toISOString() }) as Lancamento)
       dados = { ...dados, lancamentos: [...novos, ...dados.lancamentos] }
       novos.forEach((n) => registrar('criou', null, n))
       return espera(novos)
