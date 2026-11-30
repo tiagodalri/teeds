@@ -9,6 +9,8 @@ const CHAVE_SAIU = `${MARCA.id}.deriv.saiu`
 const saiuDePropósito = () => { try { return !!localStorage.getItem(CHAVE_SAIU) } catch { return false } }
 const marcarSaida = () => { try { localStorage.setItem(CHAVE_SAIU, String(Date.now())) } catch { /* sem armazenamento: conecta direto */ } }
 const esquecerSaida = () => { try { localStorage.removeItem(CHAVE_SAIU) } catch { /* idem */ } }
+/** Faixa enquanto a Deriv não responde: a tela segue tentando sozinha e a faixa some quando ela volta. */
+const AVISO_RECONECTANDO = 'A Deriv está instável agora. Estamos reconectando sozinhos; não precisa recarregar a página.'
 import { fetchAccounts, fetchTradingSocketUrl, resetDemoBalance, type TradingAccount } from '../core/deriv/account'
 import { TeedsSocket } from '../core/deriv/client'
 import { buscarNascimentoNaDeriv } from '../core/deriv/nascimento'
@@ -181,7 +183,7 @@ export function useAccount(acesso: { email?: string | null; simulador?: boolean;
     let espera = 0
     // 06/11/2026: com a Deriv instável, a lista de contas falhava uma vez e a faixa vermelha ficava até
     // recarregar a página. Agora tenta de novo sozinha (8 s, 16 s, 24 s…) e a faixa some quando volta.
-    const carregar = (tentativa: number) => fetchAccounts(session)
+    const carregar = (tentativa: number, comecou = Date.now()) => fetchAccounts(session)
       .then((list) => {
         if (!alive) return
         /*
@@ -204,19 +206,48 @@ export function useAccount(acesso: { email?: string | null; simulador?: boolean;
       })
       .catch((e: Error) => {
         if (!alive) return
-        setError(e.message)
         const status = (e as { status?: number }).status ?? 0
         if (/401|token/i.test(e.message) || status === 401) {
+          setError(e.message)
           clearSession()
           setSession(null)
           setStatus('deslogado')
           return
         }
         const instavel = status >= 500 || status === 429 || /instável/.test(e.message)
-        if (instavel && tentativa < 8) espera = window.setTimeout(() => void carregar(tentativa + 1), 8000 * tentativa)
+        if (!instavel) { setError(e.message); return }
+        /*
+          30/11/2026 (print do Tiago, Deriv fora das 12h15 às 12h21): a faixa vermelha aparecia na
+          1ª falha e a tela desistia depois de 8 tentativas. Os engasgos da Deriv costumam durar
+          segundos ou poucos minutos: a 1ª falha fica em silêncio (a chamada já repetiu uma vez),
+          a faixa só aparece se continuar, diz que estamos reconectando, e a tela tenta sem
+          desistir (4 s, 8 s… até 30 s; com a aba escondida espera ela voltar; ao voltar ou a rede
+          voltar, tenta na hora). Quando a Deriv responde, a faixa some sozinha. Se a 1ª falha já
+          demorou (a Deriv calada estoura 12 s duas vezes), a pessoa já esperou: a faixa vem logo.
+        */
+        if (tentativa >= 2 || Date.now() - comecou >= 5000) setError(AVISO_RECONECTANDO)
+        proxima = tentativa + 1
+        espera = window.setTimeout(tentarAgora, Math.min(4000 * tentativa, 30_000))
       })
+    let proxima = 0
+    const tentarAgora = () => {
+      if (!alive || !proxima) return
+      window.clearTimeout(espera)
+      if (document.visibilityState === 'hidden') return // a volta da aba chama de novo
+      const n = proxima
+      proxima = 0
+      void carregar(n)
+    }
+    const aoVoltar = () => { if (document.visibilityState === 'visible') tentarAgora() }
+    document.addEventListener('visibilitychange', aoVoltar)
+    window.addEventListener('online', tentarAgora)
     void carregar(1)
-    return () => { alive = false; window.clearTimeout(espera) }
+    return () => {
+      alive = false
+      window.clearTimeout(espera)
+      document.removeEventListener('visibilitychange', aoVoltar)
+      window.removeEventListener('online', tentarAgora)
+    }
   }, [session])
 
   // --- conexao autenticada da conta escolhida

@@ -40,6 +40,7 @@ import { ligarSincronizadorDeComissoes } from './comissoes'
 import { ligarFechamentoDasManuais } from './manuais-vencidas'
 import { coletarTudo, dataOuPadrao, desvincular, diaUtc, ligarColetorDeAfiliados, painelDeAfiliados, podeVincular, RecusaDeAfiliado, somarDiasA, vincular } from './afiliados'
 import { ligarFaxinaDoEspelho } from './espelho'
+import { ligarVigiaDaDeriv } from './saude-deriv'
 import { aplicarNoBanco, assinaturaConfere, ehOSimulador, lerAviso, tokenDoGancho } from './kiwify'
 import { apagarPelaEquipe, arquivoPelaEquipe, bloquearContato, contatoPelaEquipe, localizacaoPelaEquipe, editarPelaEquipe, encaminharPelaEquipe, enviarPelaEquipe, fotoDoWhatsapp, marcarLidaPelaEquipe, numeroNoWhatsapp, pausarAssessorGeral, postarStatus, presencasRecentes, reagirPelaEquipe, sugerirResposta } from './zapi'
 import { fichaCompleta, talvezSeja } from './ficha-cliente'
@@ -1602,6 +1603,13 @@ if (supabaseConfigurado() && process.env.ESPELHO_DESLIGADO !== '1') {
   console.log('Espelho operacional: ligado (eventos 30 dias, fotos 30 dias, auditoria 365)')
 } else {
   console.log('Espelho operacional: desligado')
+}
+
+// Diário das quedas da Deriv (30/11/2026): uma leitura por minuto, sem login, e cada queda anotada
+// com começo, fim e duração em /var/lib/teeds/quedas-deriv.jsonl. SAUDE_DERIV_DESLIGADA=1 desliga.
+if (process.env.SAUDE_DERIV_DESLIGADA !== '1') {
+  ligarVigiaDaDeriv()
+  console.log('Saúde da Deriv: conferida a cada 1 min, quedas anotadas')
 }
 
 // Só a própria máquina: quem vem de fora passa pelo Caddy (HTTPS).
