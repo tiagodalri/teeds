@@ -761,7 +761,7 @@ const CartaoDoBloco = memo(function CartaoDoBloco({ b, sel, saindo, perto, valor
   const video = temVideo(b)
   return <div ref={ref} data-bloco={b.id} className={`fe-bloco t-${b.tipo} ${sel ? 'sel' : ''} ${saindo ? 'saindo' : ''}`} style={{ left: b.x, top: b.y, width: largDe(b), ['--cor' as string]: t.cor }}
     onDoubleClick={() => acoes.editar(b.id)}>
-    <div className="fe-bloco-cab"><span className="fe-sigla" style={{ background: t.cor }}>{t.sigla}</span><span className="fe-bloco-tipo">{t.nome}</span><span className={`fe-sit ${b.situacao}`} title={NOME_DA_SITUACAO[b.situacao]} /></div>
+    <div className="fe-bloco-cab"><span className="fe-sigla" style={{ background: t.cor }}>{t.sigla}</span><span className="fe-bloco-tipo">{t.nome}</span><span className={`fe-sit ${b.situacao}`} title={NOME_DA_SITUACAO[b.situacao]} /><button className="fe-lapis" title="Editar este bloco (URL, textos, número)" aria-label="Editar" onPointerDown={(e) => e.stopPropagation()} onClick={() => acoes.editar(b.id)}>✎</button></div>
     <b className="fe-bloco-tit">{b.titulo || t.nome}</b>
     {b.subtitulo && <p className="fe-bloco-sub">{b.subtitulo}</p>}
     <div className="fe-bloco-midia">

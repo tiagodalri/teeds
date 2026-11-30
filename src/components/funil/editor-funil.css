@@ -273,8 +273,14 @@
 }
 
 /* ================================================================ 30/11 (2ª versão): identidade GF, imersão e visões */
-.fe-corpo {
+.fe-corpo, .fe.cheia, .fe-visao {
+  /* o palco do funil é sempre o escuro da GF (nos dois temas): as variáveis do tema também viram as escuras,
+     senão o painel e a barra ficavam com fundo branco do modo claro e letra clara (30/11, "tudo branco") */
+  --surface: #08172B; --bg: #030A16; --border: #1A2D45; --text: #F3F0E9; --muted: #93A6BD;
   --fe-card: #0C1D33; --fe-card2: #08172B; --fe-txt: #F3F0E9; --fe-mut: #93A6BD; --fe-borda: #1A2D45;
+  color-scheme: dark;
+}
+.fe-corpo {
   background: radial-gradient(1200px 700px at 30% 20%, #0C1D33 0%, #051528 45%, #030A16 100%); border-color: #172C47; color: var(--fe-txt);
 }
 .fe-grade { background-image: radial-gradient(circle, rgba(183,141,57,.28) 1px, transparent 1.3px); opacity: .7; }
@@ -464,3 +470,7 @@
 .fm-ad:has(.fp.tocando) .fm-ad-pe { opacity: 0; transition: opacity .3s; }
 .fm-vsl { aspect-ratio: 9 / 13; border-radius: 14px; overflow: hidden; border: 1px solid #1A2D45; }
 .fm-video.sem span { background: #1A2D45; color: #93A6BD; box-shadow: none; font-size: 12px; }
+
+.fe-lapis { margin-left: 6px; width: 26px; height: 26px; flex: none; display: grid; place-items: center; border-radius: 8px; border: 1px solid #1A2D45; background: #051528; color: #F0C463; font-size: 13px; cursor: pointer; }
+.fe-lapis:hover { background: #B78D39; color: #051528; border-color: #B78D39; }
+.fe-area.longe .fe-lapis { width: 44px; height: 44px; font-size: 22px; }
