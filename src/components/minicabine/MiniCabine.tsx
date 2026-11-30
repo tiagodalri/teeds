@@ -254,7 +254,7 @@ export function MiniCabine({ sessoes, sessao, aoAbrirCabine, aoParar, demo, demo
                     <img src={`${import.meta.env.BASE_URL}robos-globalfly/${s.roboId}-pequena.webp`} alt="" decoding="async" onError={(ev) => { ev.currentTarget.style.visibility = 'hidden' }} />
                     <span className="mcb-robo-nome">
                       <b><NomeDoRobo nome={s.roboNome} /></b>
-                      <small className={e.emOperacao ? 'operando' : 'analisando'}><i aria-hidden="true" />{e.emOperacao ? 'Em operação' : (() => { const k = contagemDoEstado(e); return k && !k.sequencia ? `Analisando ${k.n}/${k.alvo}` : 'Analisando o mercado' })()} · {(rotulosTrocados ? !s.demo : s.demo && !demoComoReal) ? 'Demo' : 'Real'}</small>
+                      <small className={e.emOperacao ? 'operando' : 'analisando'}><i aria-hidden="true" />{e.emOperacao ? 'Em operação' : (() => { const k = contagemDoEstado(e); return k && !k.sequencia ? `Analisando ${k.n}/${k.alvo}` : 'Analisando o mercado' })()}{/* 29/11/2026, Tiago: na GF a tag fica só com o estado, sem "· Demo"/"· Real" */}{MARCA.id !== 'globalfly' && <> · {(rotulosTrocados ? !s.demo : s.demo && !demoComoReal) ? 'Demo' : 'Real'}</>}</small>
                     </span>
                     <span className="mcb-robo-res">
                       <b className={ocultos ? '' : e.resultado >= 0 ? 'sobe' : 'cai'}>{v(e.resultado)}</b>
