@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#051528" />
+  <meta name="robots" content="noindex" />
+  <title>Vaga garantida · Aula gratuita · GlobalFly Trade</title>
+  <meta name="description" content="A sua vaga na aula gratuita está garantida." />
+  <meta property="og:title" content="Vaga garantida · Aula gratuita · GlobalFly Trade" />
+  <meta property="og:description" content="A sua vaga na aula gratuita está garantida." />
+  <meta property="og:image" content="https://globalflytrade.com/superlive/img/naor-estudio.webp" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/pwa-globalfly/favicon-32.png" />
+  <link rel="apple-touch-icon" href="/pwa-globalfly/icon-180.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Arimo:wght@400;700&family=Bebas+Neue&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../estilo.css" />
+  <link rel="stylesheet" href="../webinario.css" />
+</head>
+<body class="wb">
+  <div class="wb-pagina">
+  <header class="wb-topo"><img src="/globalfly-assinatura.png" alt="GlobalFly Trade" width="900" height="283" /><span class="wb-passo">Passo 3 de 4 <i><b class="on"></b><b class="on"></b><b class="on"></b><b></b></i></span></header>
+
+  <section class="wb-heroi" aria-labelledby="titulo">
+    <div class="wb-heroi-texto">
+      <span class="wb-selo"><i aria-hidden="true"></i>Vaga garantida</span>
+      <h1 id="titulo" class="wb-h1"><span data-nome-lead></span>a sua vaga está <span class="wb-ouro">garantida</span></h1>
+      <p class="wb-lide"><b data-quando>Hoje às 19h</b>. Falta só um passo para não perder: confirme no WhatsApp, que é por lá que chega o link da sala 10 minutos antes.</p>
+      <div class="wb-relogio" data-relogio aria-label="Tempo até a aula"><div><b data-d>0</b><span>dias</span></div><div><b data-h>00</b><span>horas</span></div><div><b data-m>00</b><span>min</span></div><div><b data-s>00</b><span>seg</span></div></div>
+    </div>
+    <div class="wb-passos">
+      <div class="wb-passo-item"><div><b>Confirme no WhatsApp</b><p>Toque no botão e envie a mensagem que já vai pronta. Assim o link da sala chega pra você.</p><div class="wb-acoes"><a class="wb-btn verde" data-whats target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.1-4.6-4-4.7-4.2-.1-.2-1.1-1.5-1.1-2.8s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.3 0 .5l-.4.6-.4.4c-.1.2-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.6-.1l.9-1c.2-.3.4-.2.7-.1l1.9.9c.3.1.5.2.5.3.1.2.1.7-.1 1.3z"/></svg> Confirmar no WhatsApp</a></div></div></div>
+      <div class="wb-passo-item"><div><b>Coloque na agenda</b><p>O celular te avisa 15 minutos antes.</p><div class="wb-acoes"><a class="wb-btn" data-google target="_blank" rel="noopener">Agenda do Google</a><a class="wb-btn" data-ics download="aula-globalfly.ics">iPhone e outros</a></div></div></div>
+      <div class="wb-passo-item"><div><b>Entre na comunidade</b><p>Avisos, bastidores e quem já está dentro.</p><div class="wb-acoes"><a class="wb-btn" data-comunidade target="_blank" rel="noopener">Entrar na comunidade</a></div></div></div>
+      <div class="wb-passo-item"><div><b>Na hora, é só entrar na sala</b><p>Guarde este link: a sala abre 10 minutos antes.</p><div class="wb-acoes"><a class="wb-btn ouro" data-sala>Ir para a sala <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a><a class="wb-btn" data-pagina="horario">Trocar o horário</a></div></div></div>
+    </div>
+  </section>
+  <footer class="wb-rodape">
+    <p>Operar no mercado financeiro envolve risco. Resultados passados não garantem resultados futuros, e a GlobalFly Trade não promete ganhos. Só use dinheiro que você pode deixar aplicado.</p>
+    <p><a href="/termos/#termos-de-uso" target="_blank" rel="noopener">Termos de Uso</a> · <a href="/termos/#politica-de-privacidade" target="_blank" rel="noopener">Política de Privacidade</a> · GlobalFly Trade</p>
+  </footer>
+  </div>
+  <script src="../captura.js"></script>
+  <script src="../webinario.js"></script>
+  <script>
+    WB.pintar()
+    GF.pixel(); GF.passo('webinario-confirmado')
+    var t = WB.turmaEscolhida()
+    if (!t) location.replace(GF.proxima('../horario/'))
+    else {
+      var quando = WB.nomeDoDia(t) + ' às ' + WB.hora(t)
+      document.querySelector('[data-quando]').textContent = quando
+      var nome = WB.primeiroNome()
+      var w = document.querySelector('[data-whats]')
+      w.href = WB.whats('Oi! ' + (nome ? 'Sou ' + nome + ', ' : '') + 'confirmei minha vaga na aula gratuita de ' + quando.toLowerCase() + '. Quero receber o link da sala.')
+      w.addEventListener('click', function () { GF.rastro('confirmou-whatsapp', { turma: t.toISOString() }, GF.ler().email); GF.passo('confirmou-whatsapp'); w.closest('.wb-passo-item').classList.add('feito') })
+      document.querySelector('[data-google]').href = WB.agendaGoogle(t)
+      document.querySelector('[data-ics]').href = WB.agendaIcs(t)
+      document.querySelector('[data-comunidade]').href = GF.COMUNIDADE
+      var s = new URL(GF.proxima('../sala/'), location.href); s.searchParams.set('t', t.toISOString()); document.querySelector('[data-sala]').href = s.toString()
+      WB.relogio(t, document.querySelector('[data-relogio]'))
+    }
+  </script>
+</body>
+</html>

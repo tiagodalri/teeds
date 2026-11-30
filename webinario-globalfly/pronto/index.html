@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#051528" />
+  <meta name="robots" content="noindex" />
+  <title>Bem-vindo ao GF Member · GlobalFly Trade</title>
+  <meta name="description" content="Bem-vindo ao GF Member." />
+  <meta property="og:title" content="Bem-vindo ao GF Member · GlobalFly Trade" />
+  <meta property="og:description" content="Bem-vindo ao GF Member." />
+  <meta property="og:image" content="https://globalflytrade.com/superlive/img/naor-estudio.webp" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/pwa-globalfly/favicon-32.png" />
+  <link rel="apple-touch-icon" href="/pwa-globalfly/icon-180.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Arimo:wght@400;700&family=Bebas+Neue&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../estilo.css" />
+  <link rel="stylesheet" href="../webinario.css" />
+</head>
+<body class="wb">
+  <div class="wb-pagina">
+  <header class="wb-topo"><img src="/globalfly-assinatura.png" alt="GlobalFly Trade" width="900" height="283" /></header>
+
+  <section class="wb-heroi" aria-labelledby="titulo">
+    <div class="wb-heroi-texto">
+      <span class="wb-selo"><i aria-hidden="true"></i>Print recebido</span>
+      <h1 id="titulo" class="wb-h1">Bem-vindo ao <span class="wb-ouro">GF Member</span></h1>
+      <p class="wb-lide"><span data-nome-lead></span>assim que a equipe conferir o seu print, o seu Gold é liberado e você recebe a confirmação no e-mail e no WhatsApp.</p>
+      <div class="wb-passos" style="margin-top:24px">
+        <div class="wb-passo-item"><div><b>Entre na transmissão com os alunos</b><p>Ainda hoje tem transmissão ao vivo com os alunos, ou amanhã cedo. Entre com a sua conta ativa e opere junto.</p><div class="wb-acoes"><a class="wb-btn ouro" data-aovivo>Ir para o ao vivo <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div></div></div>
+        <div class="wb-passo-item"><div><b>Entre na comunidade</b><p>É por lá que saem os avisos das transmissões.</p><div class="wb-acoes"><a class="wb-btn" data-comunidade target="_blank" rel="noopener">Entrar na comunidade</a></div></div></div>
+        <div class="wb-passo-item"><div><b>Deixe a plataforma na tela do celular</b><p>No iPhone: Compartilhar › Adicionar à Tela de Início. No Android: menu › Instalar app.</p></div></div>
+      </div>
+    </div>
+    <figure class="wb-protagonista"><img src="/superlive/img/naor-estudio.webp" alt="Naor Bezerra" width="1400" height="1400" data-foto-eu="estudio" /><figcaption>Bem-vindo, de <b data-eu="curto">Naor</b> e <b data-outro="curto">Victor</b></figcaption></figure>
+  </section>
+  <footer class="wb-rodape">
+    <p>Operar no mercado financeiro envolve risco. Resultados passados não garantem resultados futuros, e a GlobalFly Trade não promete ganhos. Só use dinheiro que você pode deixar aplicado.</p>
+    <p><a href="/termos/#termos-de-uso" target="_blank" rel="noopener">Termos de Uso</a> · <a href="/termos/#politica-de-privacidade" target="_blank" rel="noopener">Política de Privacidade</a> · GlobalFly Trade</p>
+  </footer>
+  </div>
+  <script src="../captura.js"></script>
+  <script src="../webinario.js"></script>
+  <script>
+    WB.pintar()
+    GF.pixel(); GF.passo('webinario-pronto'); GF.rastro('mandou-print', null, GF.ler().email)
+    document.querySelector('[data-aovivo]').href = '/' + WB.DONO + '/aovivo/'
+    document.querySelector('[data-comunidade]').href = GF.COMUNIDADE
+  </script>
+</body>
+</html>

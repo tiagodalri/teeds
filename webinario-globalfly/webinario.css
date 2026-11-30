@@ -1,0 +1,205 @@
+/* Funil do webinário (30/11/2026): as 7 páginas. Mesma linha da Super Live e da captação:
+   Azul GF nas superfícies, Marfim para ler, Aço para apoio, Ouro só como acento. Títulos em Bebas Neue. */
+.wb [hidden] { display: none !important; }
+html:has(body.wb) { overflow-x: hidden; }
+.wb-heroi-movel { display: none; }
+@media (max-width: 860px) { .wb-heroi-movel { display: block; } }
+body.wb { overflow-x: hidden; }
+.wb-pagina { width: min(1180px, 100%); margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) clamp(16px, 4vw, 40px) max(32px, env(safe-area-inset-bottom)); display: grid; gap: clamp(44px, 7vw, 88px); }
+.wb-topo { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding-top: 6px; }
+.wb-topo img { width: 176px; height: auto; margin-left: -10px; }
+.wb-passo { display: inline-flex; align-items: center; gap: 8px; color: var(--aco); font-size: 12.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.wb-passo i { display: inline-flex; gap: 4px; }
+.wb-passo i b { width: 18px; height: 4px; border-radius: 4px; background: rgba(156,177,199,.25); }
+.wb-passo i b.on { background: var(--ouro-claro); }
+
+.wb-selo { display: inline-flex; align-items: center; gap: 10px; padding: 7px 14px 7px 10px; border: 1px solid rgba(183,141,57,.45); border-radius: 999px; background: rgba(183,141,57,.1); font-size: 13px; font-weight: 700; letter-spacing: .02em; }
+.wb-selo i { width: 8px; height: 8px; border-radius: 50%; background: #F1828A; box-shadow: 0 0 0 0 rgba(241,130,138,.6); animation: wb-pulso 2s infinite; }
+@keyframes wb-pulso { 70% { box-shadow: 0 0 0 9px rgba(241,130,138,0); } 100% { box-shadow: 0 0 0 0 rgba(241,130,138,0); } }
+.wb-h1 { margin: 16px 0 0; font: 400 clamp(46px, 6.6vw, 92px)/.92 "Bebas Neue", Arimo, sans-serif; letter-spacing: .005em; text-transform: uppercase; text-wrap: balance; }
+.wb-h2 { margin: 0; font: 400 clamp(36px, 4.6vw, 60px)/.95 "Bebas Neue", Arimo, sans-serif; text-transform: uppercase; text-wrap: balance; }
+.wb-ouro { background: linear-gradient(180deg, #F6D88C, #D4A64A 55%, #B78D39); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.wb-lide { margin: 18px 0 0; max-width: 560px; font-size: clamp(17px, 1.6vw, 19px); line-height: 1.55; color: #DCE3EC; }
+.wb-lide b { color: var(--marfim); }
+.wb-rotulo { display: inline-block; color: var(--ouro-claro); font-size: 12.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.wb-com { display: inline-flex; align-items: center; gap: 10px; margin-top: 18px; color: var(--aco); font-size: 14px; }
+.wb-com img { width: 38px; height: 38px; border-radius: 50%; object-fit: cover; border: 2px solid rgba(183,141,57,.6); }
+.wb-com b { color: var(--marfim); }
+
+/* cartaz: o protagonista fundido no azul, sem caixa (o Tiago chamou de amador a foto em caixa) */
+.wb-heroi { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: clamp(20px, 4vw, 56px); align-items: start; }
+.wb-heroi-texto { padding-top: clamp(8px, 4vw, 56px); }
+.wb-heroi-lado { display: grid; }
+.wb-heroi-lado .wb-protagonista { margin-bottom: -150px; width: min(500px, 100%); }
+.wb-heroi-lado .wb-cartao { position: relative; z-index: 2; }
+.wb-heroi-texto { min-width: 0; }
+.wb-protagonista { position: relative; margin: 0; isolation: isolate; justify-self: center; width: min(520px, 100%); }
+.wb-protagonista::before { content: ""; position: absolute; z-index: -1; inset: 6% -16% 4%; background: radial-gradient(closest-side, rgba(242,178,92,.28), transparent 72%); }
+.wb-protagonista img { width: 100%; height: auto; aspect-ratio: 1 / 1; object-fit: cover;
+  -webkit-mask-image: radial-gradient(closest-side at 50% 44%, #000 52%, rgba(0,0,0,.55) 74%, transparent 100%); mask-image: radial-gradient(closest-side at 50% 44%, #000 52%, rgba(0,0,0,.55) 74%, transparent 100%); }
+.wb-protagonista figcaption { position: absolute; left: 50%; bottom: 6%; transform: translateX(-50%); white-space: nowrap; padding: 8px 16px; border-radius: 999px; background: rgba(5,21,40,.82); border: 1px solid rgba(183,141,57,.45); font-size: 13.5px; }
+.wb-protagonista figcaption b { color: var(--ouro-claro); }
+
+/* cartão (formulário, escolha, passos) */
+.wb-cartao { position: relative; border-radius: 22px; padding: clamp(20px, 3vw, 30px); background: linear-gradient(180deg, rgba(18,48,79,.92), rgba(10,32,56,.96)); border: 1px solid rgba(183,141,57,.35); box-shadow: 0 30px 80px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.05); }
+.wb-cartao h2 { margin: 0; font-size: 24px; line-height: 1.2; }
+.wb-cartao .sub { margin: 6px 0 18px; color: var(--aco); font-size: 14.5px; }
+.wb-campo { display: grid; gap: 6px; margin-bottom: 14px; }
+.wb-campo > span { font-size: 13px; font-weight: 700; color: #C9D5E2; }
+.wb-entrada { display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 14px; border-radius: 14px; background: rgba(3,10,21,.55); border: 1px solid rgba(156,177,199,.25); transition: border-color .15s; }
+.wb-entrada:focus-within { border-color: var(--ouro-claro); box-shadow: 0 0 0 3px rgba(212,166,74,.18); }
+.wb-entrada svg { width: 20px; height: 20px; flex: none; color: var(--aco); }
+.wb-entrada input { flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: none; color: var(--marfim); font-size: 16px; }
+.wb-entrada input::placeholder { color: #6F849B; }
+.wb-campo small { min-height: 0; color: var(--erro); font-size: 12.5px; }
+.wb-campo:has([aria-invalid="true"]) .wb-entrada { border-color: var(--erro); }
+.wb-cartao .botao { width: 100%; min-height: 60px; font-size: 17px; }
+.wb-garantias { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; margin: 14px 0 0; padding: 0; color: var(--aco); font-size: 12.5px; }
+.wb-garantias li::before { content: "✓ "; color: var(--ouro-claro); font-weight: 700; }
+
+/* seções */
+.wb-secao { display: grid; gap: 26px; }
+.wb-secao > header { display: grid; gap: 10px; max-width: 760px; }
+.wb-secao > header p { margin: 0; color: #C9D5E2; font-size: 17px; }
+.wb-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+.wb-item { padding: 20px; border-radius: 18px; background: rgba(10,32,56,.7); border: 1px solid var(--linha); display: grid; gap: 8px; align-content: start; }
+.wb-item b { font-size: 17px; }
+.wb-item p { margin: 0; color: #C9D5E2; font-size: 15px; }
+.wb-item .wb-num { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: rgba(183,141,57,.16); color: var(--ouro-claro); font-weight: 700; }
+.wb-persona { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.wb-persona div { padding: 18px; border-radius: 16px; border: 1px solid rgba(183,141,57,.28); background: linear-gradient(180deg, rgba(183,141,57,.09), rgba(183,141,57,.02)); }
+.wb-persona b { display: block; font-size: 16px; }
+.wb-persona span { color: #C9D5E2; font-size: 14.5px; }
+
+/* quem apresenta */
+.wb-dupla { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.wb-pessoa { position: relative; overflow: hidden; border-radius: 22px; min-height: 420px; display: flex; align-items: flex-end; border: 1px solid var(--linha); isolation: isolate; }
+.wb-pessoa img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -2; }
+.wb-pessoa::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, transparent 30%, rgba(5,21,40,.92) 78%); }
+.wb-pessoa div { padding: 22px; display: grid; gap: 6px; }
+.wb-pessoa b { font: 400 34px/1 "Bebas Neue", Arimo, sans-serif; letter-spacing: .02em; }
+.wb-pessoa small { color: var(--ouro-claro); font-weight: 700; font-size: 12.5px; letter-spacing: .08em; text-transform: uppercase; }
+.wb-pessoa p { margin: 0; color: #DCE3EC; font-size: 15px; }
+
+/* perguntas */
+.wb-faq { display: grid; gap: 10px; }
+.wb-faq details { border-radius: 14px; border: 1px solid var(--linha); background: rgba(10,32,56,.6); }
+.wb-faq summary { cursor: pointer; list-style: none; padding: 16px 18px; font-weight: 700; display: flex; justify-content: space-between; gap: 12px; }
+.wb-faq summary::after { content: "+"; color: var(--ouro-claro); font-size: 20px; line-height: 1; }
+.wb-faq details[open] summary::after { content: "−"; }
+.wb-faq p { margin: 0; padding: 0 18px 16px; color: #C9D5E2; }
+
+.wb-final { text-align: center; display: grid; justify-items: center; gap: 16px; padding: clamp(28px, 5vw, 56px) 20px; border-radius: 26px; background: radial-gradient(80% 120% at 50% 0%, rgba(183,141,57,.22), transparent 65%), rgba(10,32,56,.6); border: 1px solid rgba(183,141,57,.3); }
+.wb-final .botao { min-height: 60px; padding: 0 28px; font-size: 17px; text-decoration: none; }
+.wb-rodape { display: grid; gap: 8px; justify-items: center; text-align: center; color: #7F93AA; font-size: 12.5px; line-height: 1.55; padding-top: 10px; border-top: 1px solid var(--linha); }
+.wb-rodape a { color: inherit; }
+
+/* relógio */
+.wb-relogio { display: flex; gap: 10px; margin-top: 22px; }
+.wb-relogio div { min-width: 70px; padding: 10px 8px; border-radius: 14px; text-align: center; background: rgba(3,10,21,.5); border: 1px solid var(--linha); }
+.wb-relogio b { display: block; font: 400 38px/1 "Bebas Neue", Arimo, sans-serif; }
+.wb-relogio span { color: var(--aco); font-size: 11.5px; text-transform: uppercase; letter-spacing: .08em; }
+.wb-relogio.sem-dias div:first-child { display: none; }
+
+/* vídeo */
+.wb-video { position: relative; overflow: hidden; border-radius: 18px; background: #000; aspect-ratio: 16 / 9; border: 1px solid rgba(183,141,57,.35); box-shadow: 0 24px 70px rgba(0,0,0,.5); }
+.wb-video.vertical { aspect-ratio: 9 / 16; max-height: 620px; justify-self: center; width: auto; }
+.wb-video video { width: 100%; height: 100%; object-fit: contain; display: block; }
+.wb-play { position: absolute; inset: 0; display: grid; place-items: center; border: 0; background: rgba(3,10,21,.25); cursor: pointer; }
+.wb-play span { width: 84px; height: 84px; display: grid; place-items: center; border-radius: 50%; background: var(--ouro); color: var(--azul); font-size: 30px; padding-left: 5px; box-shadow: 0 0 0 12px rgba(183,141,57,.25); }
+
+/* turmas */
+.wb-turmas { display: grid; gap: 18px; }
+.wb-dia { display: grid; gap: 8px; }
+.wb-dia > span { font-size: 13px; font-weight: 700; color: var(--aco); text-transform: uppercase; letter-spacing: .06em; }
+.wb-horas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.wb-turma { position: relative; display: grid; gap: 2px; justify-items: center; padding: 14px 8px; border-radius: 14px; border: 1px solid rgba(183,141,57,.45); background: rgba(183,141,57,.08); color: var(--marfim); cursor: pointer; font: inherit; transition: transform .12s, background .12s; }
+.wb-turma b { font: 400 30px/1 "Bebas Neue", Arimo, sans-serif; }
+.wb-turma small { color: #E7C77F; font-size: 12px; font-weight: 700; }
+.wb-turma:hover { background: rgba(183,141,57,.2); transform: translateY(-1px); }
+.wb-turma.on { background: var(--ouro); color: var(--azul); border-color: var(--ouro); }
+.wb-turma.on small { color: var(--azul); }
+.wb-turma:disabled { cursor: not-allowed; border-color: var(--linha); background: rgba(3,10,21,.4); color: #5E7189; transform: none; }
+.wb-turma:disabled small { color: #5E7189; }
+.wb-turma:disabled b { text-decoration: line-through; text-decoration-thickness: 2px; }
+.wb-mais { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+/* passos (confirmado, ativar) */
+.wb-passos { display: grid; gap: 12px; counter-reset: passo; }
+.wb-passo-item { display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 14px; align-items: start; padding: 18px; border-radius: 18px; background: rgba(10,32,56,.75); border: 1px solid var(--linha); }
+.wb-passo-item::before { counter-increment: passo; content: counter(passo); width: 46px; height: 46px; display: grid; place-items: center; border-radius: 14px; background: rgba(183,141,57,.16); color: var(--ouro-claro); font: 400 26px/1 "Bebas Neue", Arimo, sans-serif; }
+.wb-passo-item.feito::before { content: "✓"; background: rgba(46,204,140,.16); color: #4BD69B; font-family: Arimo, sans-serif; font-size: 20px; font-weight: 700; }
+.wb-passo-item > div > b { display: block; font-size: 17px; }
+.wb-passo-item p { margin: 4px 0 12px; color: #C9D5E2; font-size: 15px; }
+.wb-passo-item p:last-child { margin-bottom: 0; }
+.wb-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.wb-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 18px; border-radius: 12px; border: 1px solid rgba(156,177,199,.3); background: rgba(3,10,21,.45); color: var(--marfim); font-weight: 700; font-size: 15px; text-decoration: none; cursor: pointer; }
+.wb-btn:hover { border-color: var(--ouro-claro); }
+.wb-btn.verde { background: #1FA855; border-color: #1FA855; color: #fff; }
+.wb-btn.verde:hover { background: #22BD60; }
+.wb-btn.ouro { background: var(--ouro); border-color: var(--ouro); color: var(--azul); }
+.wb-btn svg { width: 20px; height: 20px; }
+
+/* sala */
+.wb-sala { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+.wb-sala-lado { display: grid; gap: 12px; }
+.wb-ao-lado { padding: 18px; border-radius: 18px; background: rgba(10,32,56,.8); border: 1px solid var(--linha); display: grid; gap: 10px; }
+.wb-ao-lado b { font-size: 16px; }
+.wb-ao-lado p { margin: 0; color: #C9D5E2; font-size: 14.5px; }
+.wb-espera { position: absolute; inset: 0; display: grid; place-items: center; align-content: center; gap: 12px; text-align: center; padding: 20px; background: radial-gradient(70% 90% at 50% 40%, rgba(18,48,79,.85), rgba(3,10,21,.96)); }
+.wb-espera img { width: 92px; height: 92px; border-radius: 50%; object-fit: cover; border: 2px solid var(--ouro); }
+.wb-espera .wb-relogio { margin-top: 4px; justify-content: center; }
+.wb-oferta { display: none; }
+.wb-oferta.on { display: grid; animation: wb-entra .5s ease-out; }
+@keyframes wb-entra { from { opacity: 0; transform: translateY(10px); } }
+.wb-faixa-sala { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.wb-faixa-sala h1 { margin: 0; font-size: clamp(19px, 2.2vw, 24px); }
+
+/* planos */
+.wb-planos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: stretch; }
+.wb-plano { position: relative; display: grid; gap: 12px; align-content: start; padding: 24px; border-radius: 22px; background: rgba(10,32,56,.78); border: 1px solid var(--linha); }
+.wb-plano.destaque { background: linear-gradient(180deg, rgba(183,141,57,.2), rgba(10,32,56,.92) 45%); border: 1.5px solid var(--ouro); box-shadow: 0 24px 70px rgba(183,141,57,.18); }
+.wb-plano .wb-tag { position: absolute; top: -13px; left: 50%; transform: translateX(-50%); white-space: nowrap; padding: 6px 12px; border-radius: 999px; background: var(--ouro); color: var(--azul); font-size: 12px; font-weight: 700; }
+.wb-plano h3 { margin: 0; font: 400 40px/1 "Bebas Neue", Arimo, sans-serif; letter-spacing: .02em; }
+.wb-plano .de { color: #7F93AA; text-decoration: line-through; font-size: 14px; }
+.wb-plano .preco { font: 400 46px/1 "Bebas Neue", Arimo, sans-serif; color: var(--marfim); }
+.wb-plano .preco small { font: 700 14px Arimo, sans-serif; color: var(--aco); }
+.wb-plano ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; color: #DCE3EC; font-size: 14.5px; }
+.wb-plano li::before { content: "✓"; color: var(--ouro-claro); font-weight: 700; margin-right: 8px; }
+.wb-plano .botao, .wb-plano .wb-btn { width: 100%; min-height: 54px; text-decoration: none; margin-top: auto; }
+
+.wb-nota { padding: 14px 16px; border-radius: 14px; background: rgba(183,141,57,.1); border: 1px solid rgba(183,141,57,.35); color: #E9DDBF; font-size: 14px; }
+
+@media (max-width: 860px) {
+  .wb-heroi { grid-template-columns: 1fr; }
+  .wb-protagonista { order: -1; width: min(380px, 92%); margin: -8px auto -40px; }
+  .wb-heroi-texto { padding-top: 0; }
+  .wb-heroi-lado .wb-protagonista { display: none; }
+  .wb-protagonista figcaption { bottom: 14%; }
+  .wb-dupla { grid-template-columns: 1fr; }
+  .wb-pessoa { min-height: 380px; }
+  .wb-sala { grid-template-columns: 1fr; }
+  .wb-planos { grid-template-columns: 1fr; gap: 22px; }
+  .wb-topo img { width: 148px; }
+}
+@media (max-width: 420px) {
+  .wb-relogio div { min-width: 62px; }
+  .wb-horas { gap: 6px; }
+  .wb-turma b { font-size: 26px; }
+}
+.wb-pessoa img { object-position: 50% 8%; }
+.wb-final .botao { width: auto; }
+.wb-selo { justify-self: start; width: fit-content; }
+.wb-plano { display: flex; flex-direction: column; }
+/* celular: o formulário logo depois do título (como na Super Live: primeira tela) */
+@media (max-width: 860px) {
+  .wb-heroi { gap: 14px; }
+  .wb-heroi-texto { display: contents; }
+  .wb-heroi-texto > .wb-heroi-movel { order: -3; width: min(300px, 78%); margin: -6px auto -56px; }
+  .wb-heroi-texto > .wb-selo { order: -2; }
+  .wb-heroi-texto > .wb-h1 { order: -1; margin-top: 0; font-size: clamp(40px, 11vw, 56px); }
+  .wb-heroi-lado { order: 1; }
+  .wb-heroi-texto > .wb-lide { order: 2; margin-top: 4px; }
+  .wb-heroi-texto > .wb-com { order: 3; margin-top: 0; }
+  .wb-heroi-texto > .wb-video { order: 4; }
+}

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#051528" />
+  <meta name="robots" content="noindex" />
+  <title>Escolha o seu horário · Aula gratuita · GlobalFly Trade</title>
+  <meta name="description" content="Escolha o horário da sua aula gratuita." />
+  <meta property="og:title" content="Escolha o seu horário · Aula gratuita · GlobalFly Trade" />
+  <meta property="og:description" content="Escolha o horário da sua aula gratuita." />
+  <meta property="og:image" content="https://globalflytrade.com/superlive/img/naor-estudio.webp" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/pwa-globalfly/favicon-32.png" />
+  <link rel="apple-touch-icon" href="/pwa-globalfly/icon-180.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Arimo:wght@400;700&family=Bebas+Neue&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../estilo.css" />
+  <link rel="stylesheet" href="../webinario.css" />
+</head>
+<body class="wb">
+  <div class="wb-pagina">
+  <header class="wb-topo"><img src="/globalfly-assinatura.png" alt="GlobalFly Trade" width="900" height="283" /><span class="wb-passo">Passo 2 de 4 <i><b class="on"></b><b class="on"></b><b></b><b></b></i></span></header>
+
+  <section class="wb-heroi" aria-labelledby="titulo">
+    <div class="wb-heroi-texto">
+      <span class="wb-selo"><i aria-hidden="true"></i>Inscrição feita · falta o horário</span>
+      <h1 id="titulo" class="wb-h1"><span data-nome-lead></span>escolha o seu <span class="wb-ouro">horário</span></h1>
+      <p class="wb-lide">A aula dura cerca de 65 minutos e é a mesma em todos os horários. Escolha o que cabe na sua rotina: cada turma tem vaga limitada.</p>
+      <p class="wb-com"><img src="/superlive/img/naor.webp" alt="" width="400" height="400" data-foto-eu="rosto" /><span>Com <b data-eu="nome">Naor Bezerra</b> e <b data-outro="nome">Victor Cordeiro</b></span></p>
+    </div>
+    <div class="wb-cartao">
+      <h2>Turmas abertas</h2>
+      <p class="sub">Horário de Brasília.</p>
+      <div class="wb-turmas" data-turmas></div>
+      <div style="margin-top:18px"><button class="botao" type="button" data-confirmar disabled>Escolha um horário</button></div>
+      <p class="aviso" data-futuras></p>
+    </div>
+  </section>
+  <footer class="wb-rodape">
+    <p>Operar no mercado financeiro envolve risco. Resultados passados não garantem resultados futuros, e a GlobalFly Trade não promete ganhos. Só use dinheiro que você pode deixar aplicado.</p>
+    <p><a href="/termos/#termos-de-uso" target="_blank" rel="noopener">Termos de Uso</a> · <a href="/termos/#politica-de-privacidade" target="_blank" rel="noopener">Política de Privacidade</a> · GlobalFly Trade</p>
+  </footer>
+  </div>
+  <script src="../captura.js"></script>
+  <script src="../webinario.js"></script>
+  <script>
+    WB.pintar()
+    GF.pixel(); GF.passo('webinario-horario')
+    var escolhida = null, caixa = document.querySelector('[data-turmas]'), botao = document.querySelector('[data-confirmar]')
+    var t = WB.turmas(), dias = {}
+    t.proximas.forEach(function (x) { var k = WB.nomeDoDia(x.quando); (dias[k] = dias[k] || []).push(x) })
+    caixa.innerHTML = Object.keys(dias).map(function (k) {
+      return '<div class="wb-dia"><span>' + k + '</span><div class="wb-horas">' + dias[k].map(function (x) {
+        return '<button type="button" class="wb-turma" data-t="' + x.quando.toISOString() + '"' + (x.aberta ? '' : ' disabled') + '><b>' + WB.hora(x.quando) + '</b><small>' + (x.aberta ? 'Vagas abertas' : 'Turma cheia') + '</small></button>'
+      }).join('') + '</div></div>'
+    }).join('') + '<div class="wb-dia"><span>Próximas turmas</span><div class="wb-mais">' + t.futuras.map(function (x) {
+      return '<button type="button" class="wb-turma" data-t="' + x.quando.toISOString() + '"><b>' + WB.nomeDoDia(x.quando).replace(/^[^,]*, /, '') + '</b><small>' + WB.hora(x.quando) + ' · vagas abertas</small></button>'
+    }).join('') + '</div></div>'
+    caixa.addEventListener('click', function (ev) {
+      var b = ev.target.closest('.wb-turma'); if (!b || b.disabled) return
+      caixa.querySelectorAll('.wb-turma.on').forEach(function (o) { o.classList.remove('on') }); b.classList.add('on')
+      escolhida = b.getAttribute('data-t'); var q = new Date(escolhida)
+      botao.disabled = false; botao.textContent = 'Confirmar ' + WB.nomeDoDia(q).toLowerCase().replace(/^hoje$/, 'hoje') + ' às ' + WB.hora(q)
+    })
+    botao.addEventListener('click', function () {
+      if (!escolhida) return
+      GF.guardar({ turma: escolhida }); GF.rastro('horario', { turma: escolhida }, GF.ler().email); GF.passo('horario'); GF.pixel('Schedule', { content_name: 'webinario' })
+      WB.ir('../confirmado/', escolhida)
+    })
+  </script>
+</body>
+</html>

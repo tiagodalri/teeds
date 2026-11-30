@@ -478,6 +478,26 @@ export default defineConfig({
           }
           rmSync(join(destinoSuperLive, 'superlive.css'), { force: true })
         }
+        // Funil do webinário (30/11/2026, Tiago + Naor): 7 páginas em /n/<página>/ e /v/<página>/
+        // (aula → horario → confirmado → sala → planos → ativar → pronto). Estilo e scripts embutidos
+        // em cada página, como na Super Live. Só no site da GlobalFly; o protagonista sai do endereço.
+        const PAGINAS_DO_WEBINARIO = ['aula', 'horario', 'confirmado', 'sala', 'planos', 'ativar', 'pronto']
+        const destinoWebinario = join(SAIDA, '.webinario')
+        rmSync(destinoWebinario, { recursive: true, force: true })
+        if (MARCA.id === 'globalfly' && existsSync(join(RAIZ, 'webinario-globalfly'))) {
+          const base = readFileSync(join(RAIZ, 'captura-globalfly', 'estilo.css'), 'utf8')
+          const comum = readFileSync(join(RAIZ, 'captura-globalfly', 'captura.js'), 'utf8')
+          const estilo = readFileSync(join(RAIZ, 'webinario-globalfly', 'webinario.css'), 'utf8')
+          const funil = readFileSync(join(RAIZ, 'webinario-globalfly', 'webinario.js'), 'utf8')
+          for (const pagina of PAGINAS_DO_WEBINARIO) {
+            mkdirSync(join(destinoWebinario, pagina), { recursive: true })
+            writeFileSync(join(destinoWebinario, pagina, 'index.html'), readFileSync(join(RAIZ, 'webinario-globalfly', pagina, 'index.html'), 'utf8')
+              .replace('<link rel="stylesheet" href="../estilo.css" />', () => `<style>${base}</style>`)
+              .replace('<link rel="stylesheet" href="../webinario.css" />', () => `<style>${estilo}</style>`)
+              .replace('<script src="../captura.js"></script>', () => `<script>${comum}</script>`)
+              .replace('<script src="../webinario.js"></script>', () => `<script>${funil}</script>`))
+          }
+        }
         for (const outra of Object.values(MARCAS)) {
           if (outra.id === MARCA.id) continue
           // As peças da família ficam (a Legacy Pro usa as da GlobalFly enquanto não tem as suas).
@@ -528,6 +548,8 @@ export default defineConfig({
           if (existsSync(join(SAIDA, 'cadastro'))) cpSync(join(SAIDA, 'cadastro'), join(pasta, 'cadastro'), { recursive: true })
           // a Super Live também no endereço do parceiro (/v/superlive/): o pixel e a comunidade são os dele
           if (existsSync(destinoSuperLive)) cpSync(destinoSuperLive, join(pasta, 'superlive'), { recursive: true })
+          // as 7 páginas do funil do webinário, só no /n e no /v (o Naor e o Victor são os protagonistas)
+          if (existsSync(destinoWebinario) && (codigo === 'n' || codigo === 'v')) cpSync(destinoWebinario, pasta, { recursive: true })
           // 16/11/2026 (Tiago): /n/trafego e /v/trafego são a página de venda do tráfego pago. Abre o mesmo
           // cadastro com planos, marcada como 'trafego' (entradaInicial.ts: paginaDeVenda), para ganhar a VSL
           // e ser medida à parte; a /n/cadastro continua como está.
@@ -539,6 +561,7 @@ export default defineConfig({
         // O CNAME e o que diz ao GitHub Pages qual dominio serve esta pasta.
         // Sai da tabela de marcas, nao de um arquivo escrito a mao: dominio
         // trocado num lugar so.
+        rmSync(destinoWebinario, { recursive: true, force: true })
         writeFileSync(join(SAIDA, 'CNAME'), new URL(MARCA.redirectUri).hostname + '\n')
         // Endereço que não existe (/robos, /aulas...) cai no app em vez do 404 cru do GitHub:
         // a primeira parte do caminho vira a tela pedida (?tela=), o app ignora o que não conhece.

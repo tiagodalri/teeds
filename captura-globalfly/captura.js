@@ -64,7 +64,8 @@ var GF = (function () {
   // só na primeira página (/n/cadastro/), não no questionário nem no obrigado.
   ;(function anotarClique() {
     var q = new URLSearchParams(location.search)
-    var primeira = /^\/[a-z0-9]+\/cadastro\/?$/.test(location.pathname)
+    // 30/11/2026: a página da aula do webinário (/n/aula/) também é porta de entrada do parceiro
+    var primeira = /^\/[a-z0-9]+\/(cadastro|aula)\/?$/.test(location.pathname)
     var codigo = DO_ENDERECO && (primeira || q.get('parceiro')) ? DO_ENDERECO : null
     if (!codigo) return
     var visitante = null

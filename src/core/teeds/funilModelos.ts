@@ -71,7 +71,7 @@ export function modeloDoFunilPerpetuo(novoId: () => string): { blocos: NovoBloco
 
   // 4 · Confirmação e lembretes ---------------------------------------------------
   etapa('e4', 3, '4 · Confirmação e lembretes', 'Antes da aula: WhatsApp e e-mail', 1180)
-  b('obrigado', 'pagina', 3, 40, 90, 'Confirmação', '/n/aula/obrigado · falta 1 passo', 'construir', { url: 'globalflytrade.com/n/aula/obrigado', secoes: [
+  b('obrigado', 'pagina', 3, 40, 90, 'Confirmação', '/n/aula/obrigado · falta 1 passo', 'construir', { url: 'globalflytrade.com/n/confirmado', secoes: [
     { titulo: 'Falta 1 passo para garantir a sua vaga', texto: 'Confirme a sua presença no WhatsApp. É por lá que chega o link da aula das {horario}.', botao: 'Confirmar no WhatsApp' },
     { titulo: 'Coloque na sua agenda', texto: 'A aula começa no horário marcado. Entre 5 minutos antes.', botao: 'Adicionar ao calendário' },
   ] })
@@ -116,7 +116,7 @@ export function modeloDoFunilPerpetuo(novoId: () => string): { blocos: NovoBloco
 
   // 7 · Ativação do Gold ------------------------------------------------------------
   etapa('e7', 6, '7 · Ativação do Gold', 'Conta, depósito de US$ 20, vínculo e print', 1180)
-  b('ativar', 'pagina', 6, 40, 90, 'Ativação do Gold', '/n/aula/ativar · os 4 passos', 'construir', { url: 'globalflytrade.com/n/aula/ativar', secoes: [
+  b('ativar', 'pagina', 6, 40, 90, 'Ativação do Gold', '/n/aula/ativar · os 4 passos', 'construir', { url: 'globalflytrade.com/n/ativar', secoes: [
     { titulo: 'Ative o seu acesso em 4 passos', texto: '- 1. Abra a sua conta na corretora (link abaixo)\n- 2. Deposite no Pix (no mínimo US$ 20)\n- 3. Vincule a conta na GFT\n- 4. Mande o print no WhatsApp' },
     { titulo: 'Veja como fazer em menos de 5 minutos', texto: 'O Victor mostra o passo a passo.', midia: 'vsl' },
     { titulo: 'Ninguém da equipe pede a sua senha', texto: 'A conta é sua e o dinheiro fica no seu nome.', botao: 'Mandar o print no WhatsApp' },

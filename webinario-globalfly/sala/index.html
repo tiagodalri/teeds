@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#051528" />
+  <meta name="robots" content="noindex" />
+  <title>Sala da aula · GlobalFly Trade</title>
+  <meta name="description" content="A sala da aula gratuita." />
+  <meta property="og:title" content="Sala da aula · GlobalFly Trade" />
+  <meta property="og:description" content="A sala da aula gratuita." />
+  <meta property="og:image" content="https://globalflytrade.com/superlive/img/naor-estudio.webp" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/pwa-globalfly/favicon-32.png" />
+  <link rel="apple-touch-icon" href="/pwa-globalfly/icon-180.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Arimo:wght@400;700&family=Bebas+Neue&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../estilo.css" />
+  <link rel="stylesheet" href="../webinario.css" />
+</head>
+<body class="wb">
+  <div class="wb-pagina">
+  <header class="wb-topo"><img src="/globalfly-assinatura.png" alt="GlobalFly Trade" width="900" height="283" /><span class="wb-passo">Passo 4 de 4 <i><b class="on"></b><b class="on"></b><b class="on"></b><b class="on"></b></i></span></header>
+
+  <section class="wb-heroi" data-porta aria-labelledby="titulo-porta">
+    <div class="wb-heroi-texto">
+      <span class="wb-selo"><i aria-hidden="true"></i>Sala da aula</span>
+      <h1 id="titulo-porta" class="wb-h1">Confirme seus dados pra <span class="wb-ouro">entrar</span></h1>
+      <p class="wb-lide">É rapidinho: assim a gente libera a sua entrada e manda o material da aula pra você.</p>
+    </div>
+    <form class="wb-cartao" id="form" novalidate>
+      <h2>Entrar na sala</h2>
+      <p class="sub" data-turma-txt>Sua turma</p>
+        <label class="wb-campo"><span>Nome completo</span>
+          <span class="wb-entrada"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><input id="nome" name="nome" autocomplete="name" autocapitalize="words" maxlength="120" enterkeyhint="next" placeholder="Nome e sobrenome" required /></span>
+          <small data-erro="nome"></small>
+        </label>
+        <label class="wb-campo"><span>WhatsApp com DDD</span>
+          <span class="wb-entrada"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 15.5v3a2 2 0 0 1-2.2 2A17 17 0 0 1 3.5 6.2 2 2 0 0 1 5.5 4h3a1.5 1.5 0 0 1 1.5 1.2l.6 2.8a1.5 1.5 0 0 1-.4 1.4l-1.4 1.4a13 13 0 0 0 5.4 5.4l1.4-1.4a1.5 1.5 0 0 1 1.4-.4l2.8.6a1.5 1.5 0 0 1 1.2 1.5z"/></svg><input id="telefone" name="telefone" type="tel" inputmode="tel" autocomplete="tel-national" maxlength="16" enterkeyhint="next" placeholder="(11) 91234-5678" required /></span>
+          <small data-erro="telefone"></small>
+        </label>
+        <label class="wb-campo"><span>Seu melhor e-mail</span>
+          <span class="wb-entrada"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M4 7l8 6 8-6"/></svg><input id="email" name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="180" enterkeyhint="send" placeholder="voce@email.com" required /></span>
+          <small data-erro="email"></small>
+        </label>
+        <input class="armadilha" id="empresa" name="empresa" tabindex="-1" autocomplete="off" aria-hidden="true" />
+      <button class="botao" type="submit">Entrar na sala <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+      <p class="mensagem" role="status" aria-live="polite"></p>
+    </form>
+  </section>
+
+  <section class="wb-secao" data-sala hidden aria-labelledby="titulo-sala">
+    <div class="wb-faixa-sala"><h1 id="titulo-sala">Aula gratuita com <span data-eu="nome">Naor Bezerra</span> e <span data-outro="nome">Victor Cordeiro</span></h1><span class="wb-selo" data-estado><i aria-hidden="true"></i>Sala aberta</span></div>
+    <div class="wb-sala">
+      <div class="wb-video" data-tela>
+        <div class="wb-espera" data-espera>
+          <img src="/superlive/img/naor.webp" alt="" data-foto-eu="rosto" />
+          <b data-espera-titulo>A aula começa em</b>
+          <div class="wb-relogio" data-relogio><div><b data-d>0</b><span>dias</span></div><div><b data-h>00</b><span>horas</span></div><div><b data-m>00</b><span>min</span></div><div><b data-s>00</b><span>seg</span></div></div>
+          <p data-espera-texto style="margin:0;color:#C9D5E2">Fique nesta tela: a aula começa sozinha.</p>
+        </div>
+      </div>
+      <aside class="wb-sala-lado">
+        <div class="wb-ao-lado wb-oferta" data-oferta>
+          <span class="wb-rotulo">Só pra quem está na aula</span>
+          <b>Gold sem adesão: de R$ 997 por R$ 0</b>
+          <p>Você só compartilha 10% quando lucra. A condição vale pra quem está aqui agora.</p>
+          <a class="botao" data-pagina="planos" style="text-decoration:none">Quero garantir <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        </div>
+        <div class="wb-ao-lado"><b data-turma-lado>Sua turma</b><p>Anote as dúvidas: no fim da aula você recebe o passo a passo no WhatsApp.</p><a class="wb-btn verde" data-whats target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.1-4.6-4-4.7-4.2-.1-.2-1.1-1.5-1.1-2.8s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.3 0 .5l-.4.6-.4.4c-.1.2-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.6-.1l.9-1c.2-.3.4-.2.7-.1l1.9.9c.3.1.5.2.5.3.1.2.1.7-.1 1.3z"/></svg> Tirar dúvida no WhatsApp</a></div>
+      </aside>
+    </div>
+  </section>
+  <footer class="wb-rodape">
+    <p>Operar no mercado financeiro envolve risco. Resultados passados não garantem resultados futuros, e a GlobalFly Trade não promete ganhos. Só use dinheiro que você pode deixar aplicado.</p>
+    <p><a href="/termos/#termos-de-uso" target="_blank" rel="noopener">Termos de Uso</a> · <a href="/termos/#politica-de-privacidade" target="_blank" rel="noopener">Política de Privacidade</a> · GlobalFly Trade</p>
+  </footer>
+  </div>
+  <script src="../captura.js"></script>
+  <script src="../webinario.js"></script>
+  <script>
+    /* o formulário de inscrição (o mesmo envio da Super Live: motor /publico/leads, sem senha) */
+    function wbFormulario(form, campanha, depois) {
+      var inicio = Date.now(), tel = form.elements.telefone, botao = form.querySelector('.botao'), mensagem = form.querySelector('.mensagem'), rotulo = botao.innerHTML
+      var g = GF.ler()
+      if (g.email) { form.elements.email.value = g.email; if (g.nome) form.elements.nome.value = (g.nome + ' ' + (g.sobrenome || '')).trim() }
+      tel.addEventListener('input', function () {
+        var d = tel.value.replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '').slice(0, 11)
+        tel.value = d.length <= 2 ? (d ? '(' + d : '') : d.length <= 6 ? '(' + d.slice(0, 2) + ') ' + d.slice(2) : d.length <= 10 ? '(' + d.slice(0, 2) + ') ' + d.slice(2, 6) + '-' + d.slice(6) : '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7)
+      })
+      if (g.tel) { tel.value = g.tel; tel.dispatchEvent(new Event('input')) }
+      function erro(c, t) { var el = form.elements[c]; el.setAttribute('aria-invalid', t ? 'true' : 'false'); form.querySelector('[data-erro="' + c + '"]').textContent = t || ''; return !t }
+      ;['nome', 'email', 'telefone'].forEach(function (c) { form.elements[c].addEventListener('input', function () { erro(c, '') }) })
+      form.addEventListener('submit', function (ev) {
+        ev.preventDefault()
+        var nome = form.elements.nome.value.trim().replace(/\s+/g, ' '), email = form.elements.email.value.trim().toLowerCase(), dig = tel.value.replace(/\D/g, '')
+        var ok = erro('nome', nome.split(' ').filter(function (p) { return p.length >= 2 }).length < 2 ? 'Escreva o nome e o sobrenome.' : '')
+        ok = erro('telefone', dig.length < 10 || dig.length > 11 || /^0/.test(dig) ? 'Coloque o DDD e o número.' : '') && ok
+        ok = erro('email', /^[^\s@<>,;]+@[^\s@<>,;]+\.[a-z]{2,24}$/i.test(email) ? '' : 'Confira o e-mail.') && ok
+        if (!ok) { var p = form.querySelector('[aria-invalid="true"]'); if (p) p.focus(); GF.rastro('erro-campos', { webinario: campanha }); return }
+        botao.disabled = true; botao.textContent = 'Um instante…'; mensagem.textContent = ''; mensagem.className = 'mensagem'
+        var utm = new URLSearchParams(location.search), visitas = 1
+        try { visitas = Math.min(1000, Number(localStorage.getItem('visitas-webinario-globalfly') || 0) + 1); localStorage.setItem('visitas-webinario-globalfly', String(visitas)) } catch (e) {}
+        GF.rastro('enviou', { webinario: campanha })
+        fetch(GF.MOTOR, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
+          marca: 'globalfly', nome: nome, email: email, telefone: tel.value, consentiu: true, empresa: form.elements.empresa.value,
+          tempo: Math.round((Date.now() - inicio) / 1000), profundidade: 100, visitas: visitas, pagina: GF.paginaComParceiro(),
+          campanha: utm.get('utm_campaign') || campanha, origem: utm.get('utm_source'), meio: utm.get('utm_medium'), conteudo: utm.get('utm_content'), termo: utm.get('utm_term') }) })
+          .then(function (r) { return r.json().catch(function () { return {} }).then(function (c) { if (!r.ok) throw new Error(c.erro || 'Não foi possível enviar agora.'); return c }) })
+          .then(function (c) {
+            var conta = c.conta === 'criada' || c.conta === 'existente' ? c.conta : 'provisoria', partes = nome.split(' ')
+            GF.guardar({ nome: partes[0], sobrenome: partes.length > 1 ? partes[partes.length - 1] : '', email: email, tel: dig, conta: conta, quando: Date.now(),
+              cad: g.cad || Date.now().toString(36) + Math.random().toString(36).slice(2, 10), webinario: true })
+            GF.rastro('cadastro', { conta: conta, webinario: campanha }, email)
+            depois()
+          })
+          .catch(function (e) {
+            mensagem.textContent = e instanceof TypeError || !e.message ? 'Sem conexão com a internet. Tente de novo.' : e.message; mensagem.className = 'mensagem erro'
+            GF.rastro('erro-cadastro', { erro: String(mensagem.textContent).slice(0, 90), webinario: campanha }); botao.disabled = false; botao.innerHTML = rotulo
+          })
+      })
+    }
+  </script>
+  <script>
+    WB.pintar()
+    GF.pixel(); GF.passo('webinario-sala')
+    var q = new URLSearchParams(location.search), previa = q.get('previa') === '1'
+    var t = WB.turmaEscolhida() || new Date(Date.now() + 5 * 60e3)
+    var quando = WB.nomeDoDia(t) + ' às ' + WB.hora(t)
+    document.querySelector('[data-turma-txt]').textContent = 'Sua turma: ' + quando.toLowerCase()
+    document.querySelector('[data-turma-lado]').textContent = 'Sua turma: ' + quando.toLowerCase()
+    document.querySelector('[data-whats]').href = WB.whats('Oi! Estou na aula de ' + quando.toLowerCase() + ' e tenho uma dúvida.')
+    function abrirSala() {
+      document.querySelector('[data-porta]').hidden = true; document.querySelector('[data-sala]').hidden = false
+      GF.rastro('entrou-na-sala', { turma: t.toISOString() }, GF.ler().email); GF.passo('entrou-na-sala')
+      var tela = document.querySelector('[data-tela]'), espera = document.querySelector('[data-espera]'), oferta = document.querySelector('[data-oferta]')
+      var fim = t.getTime() + WB.DURACAO * 1000
+      function mostrarOferta() { if (!oferta.classList.contains('on')) { oferta.classList.add('on'); GF.rastro('viu-oferta', null, GF.ler().email); GF.pixel('ViewContent', { content_name: 'oferta' }) } }
+      if (previa) mostrarOferta()
+      function comecar() {
+        if (Date.now() > fim) {
+          document.querySelector('[data-espera-titulo]').textContent = 'Esta turma terminou'
+          document.querySelector('[data-relogio]').hidden = true
+          document.querySelector('[data-espera-texto]').innerHTML = 'Escolha outro horário e assista do começo. <a href="' + GF.proxima('../horario/') + '" style="color:#D4A64A">Escolher horário</a>'
+          return
+        }
+        if (!WB.VIDEOS.aula) {
+          document.querySelector('[data-espera-titulo]').textContent = 'A transmissão começa em instantes'
+          document.querySelector('[data-relogio]').hidden = true
+          document.querySelector('[data-espera-texto]').textContent = 'Fique nesta tela. Não feche e não atualize a página.'
+          return
+        }
+        // a aula gravada entra no ponto em que a turma está: quem chega atrasado não volta ao começo
+        espera.hidden = true
+        var v = document.createElement('video'); v.playsInline = true; v.autoplay = true; v.src = WB.VIDEOS.aula
+        v.addEventListener('loadedmetadata', function () { v.currentTime = Math.max(0, (Date.now() - t.getTime()) / 1000) })
+        v.addEventListener('timeupdate', function () { if (v.currentTime >= WB.OFERTA_AOS) mostrarOferta() })
+        tela.appendChild(v)
+        v.play().catch(function () {
+          v.muted = true; v.play()
+          var som = document.createElement('button'); som.type = 'button'; som.className = 'wb-btn ouro'; som.textContent = '🔇 Toque para ouvir'
+          som.style.cssText = 'position:absolute;left:50%;top:16px;transform:translateX(-50%)'
+          som.onclick = function () { v.muted = false; som.remove() }; tela.appendChild(som)
+        })
+      }
+      var abre = new Date(t.getTime())
+      if (Date.now() < abre.getTime()) WB.relogio(abre, document.querySelector('[data-relogio]'), comecar); else comecar()
+    }
+    var g = GF.ler()
+    wbFormulario(document.getElementById('form'), 'webinario-sala', abrirSala)
+  </script>
+</body>
+</html>
