@@ -100,18 +100,15 @@
 .rc-pontos i { width: 22px; height: 3px; border-radius: 99px; background: rgba(156, 177, 199, .25); transition: background .15s, box-shadow .15s; }
 .rc-pontos i.aceso { background: var(--rc-ouro-claro); box-shadow: 0 0 10px rgba(232, 191, 99, .7); }
 
-/* a revelação: sobe em sequência, o nome chega desfocado e assenta, com um brilho que passa */
+/* a revelação: sobe em sequência, o nome chega desfocado e assenta */
 .rc-revela { display: grid; gap: 12px; }
 .rc-revela > * { animation: rc-sobe .75s cubic-bezier(.2, .8, .2, 1) both; }
 .rc-revela > :nth-child(2) { animation: rc-chega .95s .06s cubic-bezier(.16, .9, .2, 1) both; }
 .rc-revela > :nth-child(3) { animation-delay: .32s; }
 @keyframes rc-sobe { from { opacity: 0; transform: translateY(16px); } }
 @keyframes rc-chega { from { opacity: 0; transform: translateY(10px) scale(.94); filter: blur(10px) drop-shadow(0 4px 18px rgba(5, 21, 40, .7)); letter-spacing: .08em; } }
-.rc-revela .rc-nome { position: relative; }
-.rc-revela .rc-nome::after { content: ''; position: absolute; inset: -12% -4%; pointer-events: none;
-  background: linear-gradient(105deg, transparent 38%, rgba(255, 240, 205, .6) 50%, transparent 62%); mix-blend-mode: overlay;
-  transform: translateX(-130%); animation: rc-brilho 1.5s .7s ease-out forwards, rc-brilho 1.5s 9s ease-out infinite; }
-@keyframes rc-brilho { from { transform: translateX(-130%); } to { transform: translateX(130%); } }
+/* 30/11/2026: o brilho que passava no nome saiu. Era uma faixa da altura da linha do nome que escapava
+   para a direita e virava um retângulo por cima do jato. O reflexo do cartão inteiro faz esse papel. */
 
 .rc-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 6px; }
 .rc .in-pilula { min-height: 48px; }
