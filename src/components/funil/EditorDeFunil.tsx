@@ -59,6 +59,10 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   const [roda, setRoda] = useState<'zoom' | 'mover'>(() => (ler('funil-roda') === 'mover' ? 'mover' : 'zoom'))
   const [suave, setSuave] = useState(false)
   const [cheia, setCheia] = useState(false)
+  const [movimento, setMovimento] = useState(() => ler('funil-movimento') !== 'parado' && !(typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches))
+  const [atualizado, setAtualizado] = useState<Date | null>(null)
+  const [subiu, setSubiu] = useState<Record<string, number>>({})
+  const anteriores = useRef<Numeros>({})
   const raiz = useRef<HTMLDivElement>(null)
   const suavizar = () => { setSuave(true); window.setTimeout(() => setSuave(false), 420) }
 
@@ -123,13 +127,24 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   // o parceiro dos números: quando a lista chega (ou o guardado não existe), o primeiro dela
   useEffect(() => { if (parceiros.length && !parceiros.some((p) => p.codigo === parceiro)) setParceiro(parceiros[0].codigo) }, [parceiros, parceiro])
 
-  // números do período
+  // números do período, ao vivo: buscam de novo a cada 30 s; o que subiu acende por uns segundos
   useEffect(() => {
     gravar('funil-periodo', String(periodo)); if (parceiro) gravar('funil-parceiro', parceiro)
     let vivo = true
-    api.numeros(parceiro, hojeMenos(periodo - 1), hojeMenos(0)).then((n) => { if (vivo) setNumeros(n) }).catch(() => { if (vivo) setNumeros({}) })
-    return () => { vivo = false }
+    const buscar = () => api.numeros(parceiro, hojeMenos(periodo - 1), hojeMenos(0)).then((n) => {
+      if (!vivo) return
+      const antes = anteriores.current, agora = Date.now(), acendeu: Record<string, number> = {}
+      for (const [k, v] of Object.entries(n)) if (typeof v === 'number' && typeof antes[k as keyof Numeros] === 'number' && v > (antes[k as keyof Numeros] as number)) acendeu[k] = agora
+      anteriores.current = n
+      setNumeros(n); setAtualizado(new Date())
+      if (Object.keys(acendeu).length) setSubiu((s) => ({ ...s, ...acendeu }))
+    }).catch(() => { /* mantém os últimos números */ })
+    anteriores.current = {}
+    void buscar()
+    const t = window.setInterval(() => { if (document.visibilityState === 'visible') void buscar() }, 30000)
+    return () => { vivo = false; window.clearInterval(t) }
   }, [api, periodo, parceiro])
+  useEffect(() => { gravar('funil-movimento', movimento ? 'vivo' : 'parado') }, [movimento])
 
   const valorDe = useCallback((m: Metrica | null): number | null => {
     if (!m) return null
@@ -423,6 +438,14 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     return { l, d, mx: (x1 + x2) / 2, my: (y1 + y2) / 2, rot, ativa: sel?.id === l.id || sel?.id === a.id || sel?.id === b.id }
   }).filter(Boolean) as Array<{ l: Ligacao; d: string; mx: number; my: number; rot: string; ativa: boolean }>
 
+  // o fluxo de cada seta: o número do bloco de destino ou, sem ele, quem entra na etapa do destino
+  const etapaDe = (b: Bloco) => etapas.find((e) => b.x >= e.x && b.y >= e.y && b.x < e.x + largDe(e) && b.y < e.y + (e.altura ?? 600))
+  const fluxoDe = (l: Ligacao): number => {
+    const b = blocos[l.para]; if (!b) return 0
+    const v = valorDe(b.metrica); if (v != null) return v
+    const e = etapaDe(b); const le = e ? lerEtapa(e, numeros) : null
+    return le?.entrada ?? 0
+  }
   const ligandoDe = ligando ? blocos[ligando.de] : null
   const linhaTemp = ligando && ligandoDe ? (() => { const c = caixa(ligandoDe); const x1 = c.x + c.w, y1 = c.y + Math.min(c.h / 2, 60); return `M${x1},${y1} C${x1 + 80},${y1} ${ligando.x - 80},${ligando.y} ${ligando.x},${ligando.y}` })() : ''
 
@@ -498,6 +521,8 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
       <span className="fe-dica">{roda === 'zoom' ? 'Role para aproximar · arraste o fundo para andar' : 'Role para andar · Ctrl/⌘ + rolar para aproximar'} · duplo clique no fundo aproxima · puxe a bolinha para ligar</span>
       <button className="fe-btn mini" onClick={() => setRoda((r) => (r === 'zoom' ? 'mover' : 'zoom'))}>{roda === 'zoom' ? 'Rolar: aproxima' : 'Rolar: move'}</button>
       <button className="fe-btn mini" onClick={() => void organizar()}>Organizar</button>
+      <button className={`fe-btn mini ${movimento ? 'on' : ''}`} onClick={() => setMovimento((m) => !m)}>{movimento ? 'Movimento: ligado' : 'Movimento: parado'}</button>
+      <span className="fe-aovivo-sel" title="Os números buscam de novo a cada 30 segundos"><i />Ao vivo{atualizado ? ` · ${atualizado.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : ''}</span>
     </div>
 
     {visao === 'funil' && <VisaoFunil blocos={lista} numeros={numeros} aoAbrir={(b) => { setVisao('quadro'); setSel({ tipo: 'bloco', id: b.id }); window.setTimeout(() => irPara(b), 60) }} />}
@@ -509,15 +534,24 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
         {carregando && <p className="fe-carregando">Abrindo o funil…</p>}
         <div className={`fe-mundo ${suave ? 'suave' : ''}`} style={{ transform: `translate(${vista.x}px, ${vista.y}px) scale(${vista.z})` }}>
           {etapas.map((b) => <div key={b.id} data-bloco={b.id} className={`fe-etapa ${sel?.id === b.id ? 'sel' : ''}`} style={{ left: b.x, top: b.y, width: largDe(b), height: b.altura ?? 600 }}>
-            <EtapaCab b={b} numeros={numeros} />
+            <EtapaCab b={b} numeros={numeros} subiu={subiu} />
+            <Abandono b={b} numeros={numeros} movimento={movimento} />
             <span className="fe-tamanho" data-tamanho title="Arraste para mudar o tamanho" />
           </div>)}
           <svg className="fe-setas" width="1" height="1">
             <defs><marker id="fe-ponta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" /></marker></defs>
-            {setas.map((s) => <g key={s.l.id} className={`fe-seta ${s.ativa ? 'ativa' : ''}`}>
-              <path className="fe-seta-toque" d={s.d} onPointerDown={(e) => { e.stopPropagation(); setSel({ tipo: 'ligacao', id: s.l.id }) }} />
-              <path className="fe-seta-linha" d={s.d} markerEnd="url(#fe-ponta)" />
-            </g>)}
+            {setas.map((s) => {
+              const f = fluxoDe(s.l)
+              const k = movimento && vista.z > 0.12 ? (f > 0 ? Math.max(1, Math.min(7, Math.round(Math.log10(f + 1) * 2))) : 1) : 0
+              const dur = 4.2
+              return <g key={s.l.id} className={`fe-seta ${s.ativa ? 'ativa' : ''} ${f > 0 ? 'com-fluxo' : ''}`}>
+                <path className="fe-seta-toque" d={s.d} onPointerDown={(e) => { e.stopPropagation(); setSel({ tipo: 'ligacao', id: s.l.id }) }} />
+                <path className="fe-seta-linha" d={s.d} markerEnd="url(#fe-ponta)" />
+                {Array.from({ length: k }, (_, i) => <circle key={i} className={`fe-pessoa ${f > 0 ? '' : 'fantasma'}`} r={f > 0 ? 7 : 5}>
+                  <animateMotion dur={`${dur}s`} begin={`${-(i * dur) / k}s`} repeatCount="indefinite" path={s.d} />
+                </circle>)}
+              </g>
+            })}
             {linhaTemp && <path className="fe-seta-temp" d={linhaTemp} />}
           </svg>
           {setas.filter((s) => s.rot).map((s) => <span key={`r${s.l.id}`} className={`fe-rotulo ${s.ativa ? 'ativa' : ''}`} style={{ left: s.mx, top: s.my }} onPointerDown={(e) => { e.stopPropagation(); setSel({ tipo: 'ligacao', id: s.l.id }) }}>{s.rot}</span>)}
@@ -640,10 +674,13 @@ function CampoDoBloco({ campo, valor, aoMudar }: { campo: Campo; valor: unknown;
 }
 
 /** O topo da moldura da etapa: título, frase e, quando a etapa tem indicador, os números e a leitura. */
-function EtapaCab({ b, numeros }: { b: Bloco; numeros: Numeros }) {
+function EtapaCab({ b, numeros, subiu }: { b: Bloco; numeros: Numeros; subiu: Record<string, number> }) {
   const l = lerEtapa(b, numeros)
+  const fonte = typeof b.conteudo.entrada === 'string' ? b.conteudo.entrada : ''
+  const acesa = fonte && subiu[fonte] && Date.now() - subiu[fonte] < 6000
   const desc = typeof b.conteudo.descricao === 'string' ? b.conteudo.descricao : ''
   return <div className="fe-etapa-cab">
+    {l && l.entrada != null && <span className={`fe-etapa-gente ${acesa ? 'acesa' : ''}`}><i />{l.entrada.toLocaleString('pt-BR')} <small>pessoas nesta etapa</small></span>}
     <b>{b.titulo}</b>{b.subtitulo && <small>{b.subtitulo}</small>}
     {l && <div className={`fe-etapa-kpis tom-${l.tom}`}>
       <span><em>{l.entrada == null ? '—' : l.entrada.toLocaleString('pt-BR')}</em>{l.rotuloEntrada}</span>
@@ -652,5 +689,17 @@ function EtapaCab({ b, numeros }: { b: Bloco; numeros: Numeros }) {
       {l.custo != null && <span><em>{reais(l.custo)}</em>por {typeof b.conteudo.rotuloCusto === 'string' ? b.conteudo.rotuloCusto : 'resultado'}</span>}
     </div>}
     {(l?.frase || desc) && <p className="fe-etapa-leitura">{l?.frase || desc}</p>}
+  </div>
+}
+
+/** Quem não segue para a próxima etapa: as pessoas escorrem para fora pela base da moldura, com o total. */
+function Abandono({ b, numeros, movimento }: { b: Bloco; numeros: Numeros; movimento: boolean }) {
+  const l = lerEtapa(b, numeros)
+  if (!l || l.mesmaFonte || l.entrada == null || l.saida == null || l.saida >= l.entrada) return null
+  const sairam = l.entrada - l.saida, perc = (sairam / l.entrada) * 100
+  const k = Math.max(2, Math.min(9, Math.round(Math.log10(sairam + 1) * 2.4)))
+  return <div className="fe-abandono" style={{ left: '50%', top: '100%' }}>
+    {movimento && <div className="fe-ralo" aria-hidden="true">{Array.from({ length: k }, (_, i) => <i key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${-(i * 2.1) / k}s` }} />)}</div>}
+    <span className="fe-abandono-txt">−{sairam.toLocaleString('pt-BR')} saíram aqui <em>{pct(perc)}</em></span>
   </div>
 }

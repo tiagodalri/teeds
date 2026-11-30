@@ -9,6 +9,8 @@ import { NOME_DA_SITUACAO } from '../../core/teeds/funil'
 import { Mockup } from './Mockups'
 import { lerEtapa, pct, reais } from './leitura'
 import { TIPO, txt } from './tipos'
+import { Funil3D, type EtapaDoFunil } from '../anuncios/Funil3D'
+import './funil3d.css'
 
 const n = (v: number | null | undefined) => (v == null ? '—' : v.toLocaleString('pt-BR'))
 const dentroDe = (e: Bloco, b: Bloco) => b.x >= e.x && b.y >= e.y && b.x < e.x + (e.largura ?? 700) && b.y < e.y + (e.altura ?? 600)
@@ -30,8 +32,20 @@ export function VisaoFunil({ blocos, numeros, aoAbrir }: { blocos: Bloco[]; nume
   const etapas = blocos.filter((b) => b.tipo === 'etapa').sort((a, b) => a.x - b.x)
   const leituras = etapas.map((e) => ({ e, l: lerEtapa(e, numeros), dentro: blocos.filter((b) => b.tipo !== 'etapa' && dentroDe(e, b)) }))
   const maior = Math.max(1, ...leituras.map(({ l }) => l?.entrada ?? 0))
+  // o funil 3D da aba Anúncios: as bolinhas descem na proporção real e as que não seguem escapam pela parede
+  const g = numeros.meta_gasto ?? null
+  const passos: Array<[string, string, number | undefined, EtapaDoFunil['fonte'], string]> = [
+    ['imp', 'Viram o anúncio', numeros.meta_impressoes, 'Meta', 'Impressões na Meta'],
+    ['cli', 'Clicaram', numeros.meta_cliques, 'Meta', 'Cliques no link'],
+    ['cad', 'Se inscreveram', numeros.cadastros, 'Plataforma', 'Deixaram os dados'],
+    ['aula', 'Entraram na aula', numeros.live, 'Plataforma', 'Na sala'],
+    ['conta', 'Abriram a conta', numeros.contas, 'Plataforma', 'Conta na corretora'],
+    ['lib', 'Acesso liberado', numeros.liberados, 'Plataforma', 'Ativos'],
+  ]
+  const etapas3d: EtapaDoFunil[] = passos.filter(([, , v]) => typeof v === 'number').map(([id, nome, v, fonte, dica]) => ({ id, nome, valor: v as number, fonte, dica, custo: g && v ? g / v : null }))
   return <div className="fe-visao fe-visao-funil">
     <TotaisDoFunil numeros={numeros} />
+    {etapas3d.length >= 2 && <div className="fe-funil3d"><Funil3D etapas={etapas3d} mostrarCusto={g != null} /></div>}
     <ol className="fe-degraus">
       {leituras.map(({ e, l, dentro }, i) => {
         const larg = l?.entrada ? Math.max(8, Math.sqrt(l.entrada / maior) * 100) : 8

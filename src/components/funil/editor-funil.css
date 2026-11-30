@@ -398,3 +398,26 @@
 .fe-corpo > .fe-totais { top: auto; bottom: 14px; left: 230px; right: 240px; justify-content: center; }
 .fe.com-painel .fe-corpo > .fe-totais { right: 660px; }
 .fe-metrica b { white-space: nowrap; }
+
+/* ================================================================ 30/11 (3ª): pessoas andando no funil */
+.fe-pessoa { fill: #F0C463; filter: drop-shadow(0 0 6px rgba(240,196,99,.9)); }
+.fe-pessoa.fantasma { fill: rgba(147,166,189,.35); filter: none; }
+.fe-seta.com-fluxo .fe-seta-linha { stroke: rgba(183,141,57,.6); }
+.fe-etapa { overflow: visible; }
+.fe-etapa-gente { position: absolute; right: 0; top: 0; display: inline-flex; align-items: baseline; gap: 8px; padding: 8px 14px; border-radius: 14px; background: rgba(2,7,15,.7); border: 1px solid rgba(183,141,57,.35); font-size: 26px; font-weight: 800; color: #F3F0E9; font-variant-numeric: tabular-nums; transition: box-shadow .3s, border-color .3s; }
+.fe-etapa-gente small { font-size: 13px; font-weight: 600; color: #93A6BD; }
+.fe-etapa-gente i { width: 10px; height: 10px; border-radius: 50%; background: #16C784; box-shadow: 0 0 0 0 rgba(22,199,132,.6); animation: fe-pulso 2s infinite; align-self: center; }
+.fe-etapa-gente.acesa { border-color: #16C784; box-shadow: 0 0 0 6px rgba(22,199,132,.2), 0 0 40px rgba(22,199,132,.35); }
+@keyframes fe-pulso { 0% { box-shadow: 0 0 0 0 rgba(22,199,132,.6); } 70% { box-shadow: 0 0 0 10px rgba(22,199,132,0); } 100% { box-shadow: 0 0 0 0 rgba(22,199,132,0); } }
+.fe-abandono { position: absolute; transform: translate(-50%, 0); display: grid; justify-items: center; pointer-events: none; }
+.fe-ralo { position: relative; width: 220px; height: 150px; }
+.fe-ralo i { position: absolute; top: 0; width: 12px; height: 12px; border-radius: 50%; background: #FF6B74; box-shadow: 0 0 10px rgba(255,107,116,.8); animation: fe-cai 2.1s cubic-bezier(.45,0,.9,.6) infinite; }
+@keyframes fe-cai { 0% { transform: translate(0, 0) scale(1); opacity: 0; } 12% { opacity: 1; } 100% { transform: translate(var(--d, 0), 140px) scale(.4); opacity: 0; } }
+.fe-ralo i:nth-child(odd) { --d: -30px; } .fe-ralo i:nth-child(even) { --d: 26px; }
+.fe-abandono-txt { margin-top: -18px; padding: 6px 12px; border-radius: 99px; background: rgba(58,18,22,.85); border: 1px solid rgba(255,107,116,.45); color: #FF9AA0; font-size: 15px; font-weight: 700; white-space: nowrap; }
+.fe-abandono-txt em { font-style: normal; color: #FF6B74; margin-left: 6px; }
+.fe-btn.mini.on { border-color: #16C784; color: #16C784; }
+.fe-aovivo-sel { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.fe-aovivo-sel i { width: 8px; height: 8px; border-radius: 50%; background: #16C784; animation: fe-pulso 2s infinite; }
+.fe-funil3d { border-radius: 18px; padding: 14px; background: rgba(2,7,15,.45); border: 1px solid #1A2D45; color: #F3F0E9; }
+@media (prefers-reduced-motion: reduce) { .fe-ralo, .fe-pessoa { display: none; } }
