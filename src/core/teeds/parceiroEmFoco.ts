@@ -14,6 +14,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { SUPABASE } from './config'
 import type { SessaoTeeds } from './conta'
+import { buscarNoPainel } from './redeDoPainel'
 
 const EVENTO = 'parceiro-em-foco'
 let emFoco = ''
@@ -40,11 +41,12 @@ if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
     if (!noPainel) return original(entrada, opcoes)
     const codigo = emFoco
     const url = typeof entrada === 'string' ? entrada : entrada instanceof URL ? entrada.href : entrada.url
-    if (!url.startsWith(`${SUPABASE.url}/rest/v1/`)) return original(entrada, opcoes)
+    // no painel, a leitura que perde a conexão é repetida sozinha (redeDoPainel.ts, 30/11/2026)
+    if (!url.startsWith(`${SUPABASE.url}/rest/v1/`)) return buscarNoPainel(original, entrada, opcoes)
     const cabecalhos = new Headers(opcoes?.headers ?? (entrada instanceof Request ? entrada.headers : undefined))
     cabecalhos.set('x-teeds-painel', '1')
     if (codigo) cabecalhos.set('x-teeds-vitrine', codigo)
-    return original(entrada, { ...opcoes, headers: cabecalhos })
+    return buscarNoPainel(original, entrada, { ...opcoes, headers: cabecalhos })
   }
 }
 const assinar = (cb: () => void) => { window.addEventListener(EVENTO, cb); return () => window.removeEventListener(EVENTO, cb) }
