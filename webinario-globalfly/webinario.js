@@ -14,9 +14,9 @@
 var WB = (function () {
   var DONO = /^\/v\//.test(location.pathname) ? 'v' : 'n'
   var PESSOAS = {
-    n: { nome: 'Naor Bezerra', curto: 'Naor', estudio: '/superlive/img/naor-estudio.webp', retrato: '/superlive/img/naor-retrato.webp', rosto: '/superlive/img/naor.webp',
+    n: { nome: 'Naor Bezerra', curto: 'Naor', poster: '/webinario-globalfly/naor-poster.webp', posterCelular: '/webinario-globalfly/naor-poster-celular.webp', estudio: '/superlive/img/naor-estudio.webp', retrato: '/superlive/img/naor-retrato.webp', rosto: '/superlive/img/naor.webp',
       historia: 'Família humilde. Quebrou a conta cinco vezes antes de virar o jogo, e hoje ensina o que gostaria de ter aprendido no começo.' },
-    v: { nome: 'Victor Cordeiro', curto: 'Victor', estudio: '/superlive/img/victor-estudio.webp', retrato: '/superlive/img/victor-retrato.webp', rosto: '/superlive/img/victor.webp',
+    v: { nome: 'Victor Cordeiro', curto: 'Victor', poster: '/webinario-globalfly/victor-poster.webp', posterCelular: '/webinario-globalfly/victor-poster-celular.webp', estudio: '/superlive/img/victor-estudio.webp', retrato: '/superlive/img/victor-retrato.webp', rosto: '/superlive/img/victor.webp',
       historia: 'Escola pública. Em 2016 dirigia de aplicativo de 10 a 12 horas por dia, com o nome sujo. Foi no mercado em dólar que a vida mudou.' },
   }
   var EU = PESSOAS[DONO], OUTRO = PESSOAS[DONO === 'n' ? 'v' : 'n']
@@ -72,7 +72,7 @@ var WB = (function () {
   function ir(caminho, turmaIso) {
     var destino = new URL(GF.proxima(caminho), location.href)
     if (turmaIso) destino.searchParams.set('t', turmaIso)
-    location.assign(destino.toString())
+    sair(destino.toString())
   }
 
   /* ---------- WhatsApp, agenda ---------- */
@@ -100,10 +100,66 @@ var WB = (function () {
     document.documentElement.classList.add('wb-' + DONO)
     document.querySelectorAll('[data-eu]').forEach(function (el) { el.textContent = EU[el.getAttribute('data-eu')] })
     document.querySelectorAll('[data-outro]').forEach(function (el) { el.textContent = OUTRO[el.getAttribute('data-outro')] })
-    document.querySelectorAll('img[data-foto-eu]').forEach(function (el) { el.src = EU[el.getAttribute('data-foto-eu')]; el.alt = EU.nome })
+    document.querySelectorAll('img[data-foto-eu]').forEach(function (el) {
+      var k = el.getAttribute('data-foto-eu'); el.src = EU[k]; el.alt = EU.nome
+      if (k === 'poster') { el.srcset = EU.posterCelular + ' 760w, ' + EU.poster + ' 1400w'; el.sizes = '(max-width: 860px) 78vw, 520px' }
+    })
     document.querySelectorAll('img[data-foto-outro]').forEach(function (el) { el.src = OUTRO[el.getAttribute('data-foto-outro')]; el.alt = OUTRO.nome })
     document.querySelectorAll('[data-nome-lead]').forEach(function (el) { var n = primeiroNome(); el.textContent = n ? n + ', ' : '' })
     document.querySelectorAll('a[data-pagina]').forEach(function (a) { a.href = GF.proxima('../' + a.getAttribute('data-pagina') + '/') })
+    movimento()
+  }
+
+  /* ---------- movimento (30/11, Tiago: "design avançado, motions, efeitos, transições") ----------
+     entrada do topo, revelar ao rolar, paralaxe no pôster, luz que segue o mouse nos cartões e
+     transição entre as páginas. Quem pede menos movimento no sistema vê tudo parado. */
+  var CALMO = matchMedia('(prefers-reduced-motion: reduce)').matches
+  function movimento() {
+    var raiz = document.documentElement
+    if (!CALMO) raiz.classList.add('wb-movimento')
+    // revelar ao rolar, em cascata dentro de cada grupo
+    var alvos = document.querySelectorAll('.wb-secao > header, .wb-item, .wb-persona > div, .wb-pessoa, .wb-faq details, .wb-final, .wb-passo-item, .wb-plano, .wb-ias .lp-cabine, .wb-dia, .wb-ao-lado')
+    var irmaos = new Map()
+    alvos.forEach(function (el) {
+      var pai = el.parentElement, i = irmaos.get(pai) || 0; irmaos.set(pai, i + 1)
+      el.setAttribute('data-r', ''); el.style.setProperty('--d', Math.min(i, 6) * 0.08 + 's')
+    })
+    if (CALMO || !('IntersectionObserver' in window)) alvos.forEach(function (el) { el.classList.add('visto') })
+    else {
+      var olho = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('visto'); olho.unobserve(e.target) } }) }, { rootMargin: '0px 0px -8% 0px', threshold: 0.12 })
+      alvos.forEach(function (el) { olho.observe(el) })
+    }
+    // topo com vidro depois de rolar
+    var topo = document.querySelector('.wb-topo')
+    var rolou = function () { if (topo) topo.classList.toggle('rolou', scrollY > 24) }
+    addEventListener('scroll', rolou, { passive: true }); rolou()
+    if (CALMO) return
+    // paralaxe: o pôster acompanha o mouse e a rolagem, de leve
+    var fino = matchMedia('(hover: hover) and (pointer: fine)').matches
+    document.querySelectorAll('.wb-protagonista').forEach(function (fig) {
+      if (fino) addEventListener('pointermove', function (e) {
+        var x = (e.clientX / innerWidth - 0.5), y = (e.clientY / innerHeight - 0.5)
+        fig.style.setProperty('--px', (x * -14).toFixed(1) + 'px'); fig.style.setProperty('--py', (y * -10).toFixed(1) + 'px')
+      }, { passive: true })
+    })
+    // a luz que segue o mouse nos cartões
+    if (fino) document.addEventListener('pointermove', function (e) {
+      var c = e.target.closest && e.target.closest('.wb-item, .wb-persona > div, .wb-plano, .wb-passo-item, .wb-cartao, .wb-ao-lado')
+      if (!c) return
+      var r = c.getBoundingClientRect(); c.style.setProperty('--mx', (e.clientX - r.left) + 'px'); c.style.setProperty('--my', (e.clientY - r.top) + 'px')
+    }, { passive: true })
+    // transição entre as páginas do funil
+    document.addEventListener('click', function (e) {
+      var a = e.target.closest && e.target.closest('a[href]')
+      if (!a || a.target === '_blank' || e.metaKey || e.ctrlKey || e.shiftKey || a.hasAttribute('download')) return
+      var u = new URL(a.href, location.href)
+      if (u.origin !== location.origin || u.pathname === location.pathname || !/^\/(n|v)\//.test(u.pathname)) return
+      e.preventDefault(); sair(u.toString())
+    })
+  }
+  function sair(url) {
+    if (CALMO) { location.assign(url); return }
+    document.documentElement.classList.add('wb-saindo'); setTimeout(function () { location.assign(url) }, 220)
   }
 
   /* ---------- player simples (VSL e passo a passo) ---------- */
@@ -125,7 +181,7 @@ var WB = (function () {
       el.querySelector('[data-d]').textContent = d
       el.querySelector('[data-h]').textContent = String(h).padStart(2, '0')
       el.querySelector('[data-m]').textContent = String(m).padStart(2, '0')
-      el.querySelector('[data-s]').textContent = String(x).padStart(2, '0')
+      var sEl = el.querySelector('[data-s]'); sEl.textContent = String(x).padStart(2, '0'); sEl.classList.remove('tic'); void sEl.offsetWidth; sEl.classList.add('tic')
       el.classList.toggle('sem-dias', d === 0)
       if (s === 0) { clearInterval(id); if (aoChegar) aoChegar() }
     }

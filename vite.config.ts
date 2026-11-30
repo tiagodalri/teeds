@@ -495,7 +495,10 @@ export default defineConfig({
               .replace('<link rel="stylesheet" href="../estilo.css" />', () => `<style>${base}</style>`)
               .replace('<link rel="stylesheet" href="../webinario.css" />', () => `<style>${estilo}</style>`)
               .replace('<script src="../captura.js"></script>', () => `<script>${comum}</script>`)
-              .replace('<script src="../webinario.js"></script>', () => `<script>${funil}</script>`))
+              .replace('<script src="../webinario.js"></script>', () => `<script>${funil}</script>`)
+              // a cabine das I.A. da Super Live (reprise de sessões reais), na página da aula
+              .replace('<link rel="stylesheet" href="../cabine.css" />', () => `<style>${readFileSync(join(RAIZ, 'superlive-globalfly', 'cabine.css'), 'utf8')}</style>`)
+              .replace('<script src="../cabine.js" defer></script>', () => `<script>${readFileSync(join(RAIZ, 'superlive-globalfly', 'cabine.js'), 'utf8')}</script>`))
           }
         }
         for (const outra of Object.values(MARCAS)) {
@@ -519,6 +522,8 @@ export default defineConfig({
           rmSync(join(SAIDA, `login-${outra.id}`), { recursive: true, force: true })
           // Artes do checkout externo (checkout-globalfly/: capas e banners da Cakto): só no site da marca.
           rmSync(join(SAIDA, `checkout-${outra.id}`), { recursive: true, force: true })
+          // Pôsteres das páginas do funil do webinário (webinario-globalfly/...): só no site da marca.
+          rmSync(join(SAIDA, `webinario-${outra.id}`), { recursive: true, force: true })
           // As telas da landing sao capturadas por marca: as da outra nao entram neste site.
           const telas = join(destinoCaptura, 'plataforma')
           if (existsSync(telas)) for (const arquivo of readdirSync(telas)) if (arquivo.startsWith(`${outra.id}-`)) rmSync(join(telas, arquivo), { force: true })
