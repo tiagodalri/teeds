@@ -8,7 +8,7 @@
  *     entre dois blocos que têm número.
  * Tudo salva sozinho e chega ao vivo para os outros administradores.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as PE, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type PointerEvent as PE, type ReactNode } from 'react'
 import { naPagina } from '../../core/escala'
 import { NOME_DA_FONTE, NOME_DA_SITUACAO, type Bloco, type FonteDaMetrica, type FunilApi, type Ligacao, type Mapa, type Metrica, type Numeros, type NovoBloco, type Situacao, type TipoBloco } from '../../core/teeds/funil'
 import { modeloDoFunilPerpetuo } from '../../core/teeds/funilModelos'
@@ -41,7 +41,11 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   const [ligacoes, setLigacoes] = useState<Record<string, Ligacao>>({})
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState('')
-  const [vista, setVista] = useState<Vista>({ x: 40, y: 40, z: 0.6 })
+  /** A vista mora numa ref e é pintada direto no DOM (30/11: "lento de movimentar, lento pra dar zoom");
+   *  o React só fica sabendo do zoom quando o gesto para (zFixo), para trocar o nível de detalhe. */
+  const vistaRef = useRef<Vista>({ x: 40, y: 40, z: 0.6 })
+  const [zFixo, setZFixo] = useState(0.6)
+  const [tocar, setTocar] = useState<string | null>(null)
   const [sel, setSel] = useState<Selecao>(null)
   const [aba, setAba] = useState<'previa' | 'editar'>('previa')
   const [ligando, setLigando] = useState<{ de: string; x: number; y: number } | null>(null)
@@ -57,14 +61,40 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   const [salvando, setSalvando] = useState(0)
   const [visao, setVisao] = useState<'quadro' | 'funil' | 'paginas'>(() => (ler('funil-visao') as 'quadro' | 'funil' | 'paginas') || 'quadro')
   const [roda, setRoda] = useState<'zoom' | 'mover'>(() => (ler('funil-roda') === 'mover' ? 'mover' : 'zoom'))
-  const [suave, setSuave] = useState(false)
   const [cheia, setCheia] = useState(false)
   const [movimento, setMovimento] = useState(() => ler('funil-movimento') !== 'parado' && !(typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches))
   const [atualizado, setAtualizado] = useState<Date | null>(null)
   const [subiu, setSubiu] = useState<Record<string, number>>({})
   const anteriores = useRef<Numeros>({})
   const raiz = useRef<HTMLDivElement>(null)
-  const suavizar = () => { setSuave(true); window.setTimeout(() => setSuave(false), 420) }
+  const mundo = useRef<HTMLDivElement>(null)
+  const grade = useRef<HTMLDivElement>(null)
+  const rotuloZoom = useRef<HTMLSpanElement>(null)
+  const janelaMini = useRef<HTMLElement>(null)
+  const miniRef = useRef<{ minX: number; minY: number; k: number } | null>(null)
+  const tamRef = useRef({ w: 1000, h: 700 })
+  const mapaIdRef = useRef(mapaId); mapaIdRef.current = mapaId
+  const tSuave = useRef(0), tFim = useRef(0), quadro = useRef(0)
+  const suavizar = () => { const m = mundo.current; if (!m) return; m.classList.add('suave'); window.clearTimeout(tSuave.current); tSuave.current = window.setTimeout(() => m.classList.remove('suave'), 440) }
+  const pintar = () => {
+    const v = vistaRef.current
+    if (mundo.current) mundo.current.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.z})`
+    if (grade.current) { grade.current.style.backgroundSize = `${24 * v.z}px ${24 * v.z}px`; grade.current.style.backgroundPosition = `${v.x}px ${v.y}px` }
+    if (rotuloZoom.current) rotuloZoom.current.textContent = `${Math.round(v.z * 100)}%`
+    const mi = miniRef.current, j = janelaMini.current, t = tamRef.current
+    if (mi && j) { j.style.left = `${6 + (-v.x / v.z - mi.minX) * mi.k}px`; j.style.top = `${6 + (-v.y / v.z - mi.minY) * mi.k}px`; j.style.width = `${(t.w / v.z) * mi.k}px`; j.style.height = `${(t.h / v.z) * mi.k}px` }
+  }
+  const definirVista = useCallback((nova: Vista | ((v: Vista) => Vista)) => {
+    vistaRef.current = typeof nova === 'function' ? nova(vistaRef.current) : nova
+    if (!quadro.current) quadro.current = requestAnimationFrame(() => { quadro.current = 0; pintar() })
+    area.current?.classList.add('mexendo')
+    window.clearTimeout(tFim.current)
+    tFim.current = window.setTimeout(() => {
+      area.current?.classList.remove('mexendo')
+      setZFixo(vistaRef.current.z)
+      if (mapaIdRef.current) gravar(`funil-vista-${mapaIdRef.current}`, JSON.stringify(vistaRef.current))
+    }, 180)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const area = useRef<HTMLDivElement>(null)
   const arrasto = useRef<{ modo: 'pan' | 'bloco' | 'tamanho'; id?: string; px: number; py: number; ox: number; oy: number; mexeu: boolean; filhos?: Array<{ id: string; x: number; y: number }> } | null>(null)
@@ -72,7 +102,6 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   const pinca = useRef<{ d: number; z: number; cx: number; cy: number; vx: number; vy: number } | null>(null)
   const sujos = useRef(new Set<string>())
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
-  const vistaRef = useRef(vista); vistaRef.current = vista
 
   const avisar = useCallback((texto: string, desfazer?: () => void) => { setAviso({ texto, desfazer }); window.setTimeout(() => setAviso((a) => (a?.texto === texto ? null : a)), desfazer ? 7000 : 3500) }, [])
   const falhou = useCallback((e: unknown) => avisar(e instanceof Error ? e.message : 'Não consegui salvar agora. Tente de novo.'), [avisar])
@@ -102,7 +131,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
       setBlocos(Object.fromEntries(b.map((x) => [x.id, x])))
       setLigacoes(Object.fromEntries(l.map((x) => [x.id, x])))
       setCarregando(false)
-      if (v) { try { setVista(JSON.parse(v)) } catch { /* vista padrão */ } } else window.setTimeout(() => enquadrar(b), 30)
+      if (v) { try { definirVista(JSON.parse(v)) } catch { /* vista padrão */ } } else window.setTimeout(() => enquadrar(b), 30)
     }).catch((e) => { if (vivo) { setErro(e instanceof Error ? e.message : 'Não consegui abrir o funil.'); setCarregando(false) } })
     const parar = api.ouvir(mapaId, (m) => {
       if (m.tipo === 'bloco') {
@@ -119,10 +148,9 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     return () => { vivo = false; parar() }
   }, [api, mapaId]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { if (mapaId) { const t = setTimeout(() => gravar(`funil-vista-${mapaId}`, JSON.stringify(vista)), 400); return () => clearTimeout(t) } }, [vista, mapaId])
   useEffect(() => { gravar('funil-visao', visao) }, [visao])
   useEffect(() => { gravar('funil-roda', roda) }, [roda])
-  useEffect(() => { const f = () => setCheia(document.fullscreenElement === raiz.current); document.addEventListener('fullscreenchange', f); return () => document.removeEventListener('fullscreenchange', f) }, [])
+  useEffect(() => { const f = () => { if (document.fullscreenElement && document.fullscreenElement === raiz.current) setCheia(true); else if (!document.fullscreenElement) setCheia(false) }; document.addEventListener('fullscreenchange', f); return () => document.removeEventListener('fullscreenchange', f) }, [])
 
   // o parceiro dos números: quando a lista chega (ou o guardado não existe), o primeiro dela
   useEffect(() => { if (parceiros.length && !parceiros.some((p) => p.codigo === parceiro)) setParceiro(parceiros[0].codigo) }, [parceiros, parceiro])
@@ -167,14 +195,14 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     const x2 = l.map((b) => b.x + largDe(b)), y2 = l.map((b) => b.y + (b.tipo === 'etapa' ? (b.altura ?? 600) : (alturas[b.id] ?? 140)))
     const minX = Math.min(...xs), minY = Math.min(...ys), maxX = Math.max(...x2), maxY = Math.max(...y2)
     const z = dentro(Math.min((W - 80) / (maxX - minX || 1), (H - 80) / (maxY - minY || 1)), ZMIN, 1)
-    suavizar(); setVista({ z, x: (W - (maxX - minX) * z) / 2 - minX * z, y: (H - (maxY - minY) * z) / 2 - minY * z })
+    suavizar(); definirVista({ z, x: (W - (maxX - minX) * z) / 2 - minX * z, y: (H - (maxY - minY) * z) / 2 - minY * z })
   }, [blocos, alturas])
 
   const irPara = (b: Bloco) => {
     const el = area.current; if (!el) return
     const r = el.getBoundingClientRect(), W = naPagina(r.width), H = naPagina(r.height)
     const c = caixa(b), z = dentro(Math.min((W - 80) / c.w, (H - 80) / c.h, 1), ZMIN, 1)
-    suavizar(); setVista({ z, x: W / 2 - (c.x + c.w / 2) * z, y: H / 2 - (c.y + c.h / 2) * z })
+    suavizar(); definirVista({ z, x: W / 2 - (c.x + c.w / 2) * z, y: H / 2 - (c.y + c.h / 2) * z })
   }
 
   const ponto = (e: { clientX: number; clientY: number }) => {
@@ -183,7 +211,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   }
   const noMundo = (p: { x: number; y: number }) => ({ x: (p.x - vistaRef.current.x) / vistaRef.current.z, y: (p.y - vistaRef.current.y) / vistaRef.current.z })
 
-  const zoomEm = (fator: number, p?: { x: number; y: number }) => setVista((v) => {
+  const zoomEm = (fator: number, p?: { x: number; y: number }) => definirVista((v) => {
     const el = area.current; const r = el?.getBoundingClientRect()
     const c = p ?? { x: r ? naPagina(r.width) / 2 : 400, y: r ? naPagina(r.height) / 2 : 300 }
     const z = dentro(v.z * fator, ZMIN, ZMAX), k = z / v.z
@@ -198,15 +226,15 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
       // a pinça do trackpad também; em "Rolar move o quadro" a rolagem anda e o Ctrl/⌘ aproxima
       const passo = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY
       if (e.ctrlKey || e.metaKey) zoomEm(Math.exp(-passo * 0.01), ponto(e))
-      else if (roda === 'zoom') zoomEm(Math.exp(-dentro(passo, -120, 120) * 0.0022), ponto(e))
-      else setVista((v) => ({ ...v, x: v.x - e.deltaX, y: v.y - e.deltaY }))
+      else if (roda === 'zoom') zoomEm(Math.exp(-dentro(passo, -300, 300) * 0.003), ponto(e))
+      else definirVista((v) => ({ ...v, x: v.x - e.deltaX, y: v.y - e.deltaY }))
     }
     // o quadro nunca rola por dentro: foco ou "rolar até o elemento" do navegador deslocava tudo (visto no celular)
     const travar = () => { if (el.scrollTop || el.scrollLeft) { el.scrollTop = 0; el.scrollLeft = 0 } }
     el.addEventListener('wheel', aoRolar, { passive: false })
     el.addEventListener('scroll', travar)
     return () => { el.removeEventListener('wheel', aoRolar); el.removeEventListener('scroll', travar) }
-  }) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [roda, carregando, mapas.length, visao]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------------------------------------------------------------- salvar
   /** Campos mudados de cada bloco, esperando o envio: só eles vão no PATCH (não apaga a edição de outra pessoa). */
@@ -236,11 +264,11 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   const aoApertarFundo = (e: PE<HTMLDivElement>) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return
     toques.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
-    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+    try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId) } catch { /* ponteiro já solto */ }
     if (toques.current.size === 2) {
       const [a, b] = [...toques.current.values()]
       const p = ponto({ clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 })
-      pinca.current = { d: Math.hypot(a.x - b.x, a.y - b.y), z: vista.z, cx: p.x, cy: p.y, vx: vista.x, vy: vista.y }
+      const v0 = vistaRef.current; pinca.current = { d: Math.hypot(a.x - b.x, a.y - b.y), z: v0.z, cx: p.x, cy: p.y, vx: v0.x, vy: v0.y }
       arrasto.current = null
       return
     }
@@ -254,7 +282,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
       const filhos = b.tipo === 'etapa' && !pegaTamanho ? Object.values(blocos).filter((o) => o.tipo !== 'etapa' && o.x >= b.x && o.y >= b.y && o.x < b.x + largDe(b) && o.y < b.y + (b.altura ?? 600)).map((o) => ({ id: o.id, x: o.x, y: o.y })) : undefined
       arrasto.current = { modo: pegaTamanho ? 'tamanho' : 'bloco', id, px: e.clientX, py: e.clientY, ox: pegaTamanho ? largDe(b) : b.x, oy: pegaTamanho ? (b.altura ?? 600) : b.y, mexeu: false, filhos }
     } else {
-      arrasto.current = { modo: 'pan', px: e.clientX, py: e.clientY, ox: vista.x, oy: vista.y, mexeu: false }
+      arrasto.current = { modo: 'pan', px: e.clientX, py: e.clientY, ox: vistaRef.current.x, oy: vistaRef.current.y, mexeu: false }
     }
   }
   const aoMover = (e: PE<HTMLDivElement>) => {
@@ -262,7 +290,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     if (pinca.current && toques.current.size === 2) {
       const [a, b] = [...toques.current.values()]
       const p = pinca.current, z = dentro(p.z * Math.hypot(a.x - b.x, a.y - b.y) / (p.d || 1), ZMIN, ZMAX), k = z / p.z
-      setVista({ z, x: p.cx - (p.cx - p.vx) * k, y: p.cy - (p.cy - p.vy) * k })
+      definirVista({ z, x: p.cx - (p.cx - p.vx) * k, y: p.cy - (p.cy - p.vy) * k })
       return
     }
     if (ligando) { const m = noMundo(ponto(e)); setLigando({ ...ligando, x: m.x, y: m.y }); return }
@@ -270,7 +298,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     const dx = naPagina(e.clientX - a.px), dy = naPagina(e.clientY - a.py)
     if (!a.mexeu && Math.hypot(dx, dy) < 4) return
     a.mexeu = true
-    if (a.modo === 'pan') setVista((v) => ({ ...v, x: a.ox + dx, y: a.oy + dy }))
+    if (a.modo === 'pan') definirVista((v) => ({ ...v, x: a.ox + dx, y: a.oy + dy }))
     else if (a.id) {
       const z = vistaRef.current.z
       if (a.modo === 'bloco') setBlocos((s) => {
@@ -301,7 +329,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     if (!a) return
     if (!a.mexeu) {
       if (a.modo === 'pan') setSel(null)
-      else if (a.id) { setSel({ tipo: 'bloco', id: a.id }); setPaleta(false) }
+      else if (a.id) { setSel({ tipo: 'bloco', id: a.id }); setPaleta(false); setTocar(null) }
       return
     }
     if (a.id) { salvarDepois(a.id, a.modo === 'tamanho' ? ['largura', 'altura'] : ['x', 'y'], 50); for (const f of a.filhos ?? []) salvarDepois(f.id, ['x', 'y'], 80) }
@@ -309,7 +337,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
 
   const comecarLigacao = (e: PE, de: string) => {
     e.stopPropagation()
-    ;(area.current as HTMLElement).setPointerCapture?.(e.pointerId)
+    try { (area.current as HTMLElement).setPointerCapture?.(e.pointerId) } catch { /* ponteiro já solto */ }
     const m = noMundo(ponto(e)); setLigando({ de, x: m.x, y: m.y })
   }
 
@@ -355,8 +383,12 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
 
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement
-      if (t.closest('input, textarea, select, button, [contenteditable="true"], .fe-painel')) return
+      const t = e.target instanceof HTMLElement ? e.target : document.body
+      if (t.closest('input, textarea, select, [contenteditable="true"]')) return
+      // tela cheia funciona mesmo com o foco num botão (o próprio botão de tela cheia, por exemplo)
+      if (e.key === 'Escape' && cheia && !document.fullscreenElement) { setCheia(false); return }
+      if ((e.key === 'f' || e.key === 'F') && !e.metaKey && !e.ctrlKey && !e.altKey && !t.closest('.fe-painel')) { e.preventDefault(); alternarCheia(); return }
+      if (t.closest('button, .fe-painel')) return
       if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); if (sel.tipo === 'bloco') void apagarBloco(sel.id); else void apagarLigacao(sel.id) }
       else if (e.key === 'Escape') { setSel(null); setPaleta(false); setLigando(null) }
       else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'd' && sel?.tipo === 'bloco') { e.preventDefault(); void duplicar(sel.id) }
@@ -386,7 +418,8 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
         let y = e.y + 270
         for (const b of meus.filter((m) => (cols === 1 ? true : c === 0 ? m.x + largDe(m) / 2 <= meio : m.x + largDe(m) / 2 > meio)).sort((a, z) => a.y - z.y)) {
           muda[b.id] = { x: xE + 40 + c * 330, y }
-          y += (alturas[b.id] ?? (COM_VITRINE.has(b.tipo) ? 470 : 200)) + 34
+          // a altura do cartão de perto (com o mockup), mesmo se o zoom de agora mostra o cartão compacto
+          y += Math.max(alturas[b.id] ?? 0, COM_VITRINE.has(b.tipo) ? 500 : 210) + 34
         }
         alt = Math.max(alt, y - e.y)
       }
@@ -419,13 +452,19 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   const selBloco = sel?.tipo === 'bloco' ? blocos[sel.id] ?? null : null
   const selLig = sel?.tipo === 'ligacao' ? ligacoes[sel.id] ?? null : null
 
-  const medir = useCallback((id: string, el: HTMLElement | null) => {
-    if (!el) return
-    const h = el.offsetHeight
+  const medir = useCallback((id: string, h: number) => {
     setAlturas((s) => (Math.abs((s[id] ?? 0) - h) > 1 ? { ...s, [id]: h } : s))
   }, [])
+  const alternarCheia = () => {
+    if (cheia) { if (document.fullscreenElement) void document.exitFullscreen?.(); setCheia(false); return }
+    // a tela cheia da página vale sempre (iPhone não tem a do sistema); a do sistema entra junto quando o navegador deixa
+    setCheia(true)
+    void raiz.current?.requestFullscreen?.().catch(() => { /* fica a tela cheia da página */ })
+  }
+  const acoesRef = useRef({ ligar: (_e: PE, _id: string) => {}, editar: (_id: string) => {}, tocar: (_id: string) => {} })
+  const acoes = useMemo(() => ({ ligar: (e: PE, id: string) => acoesRef.current.ligar(e, id), editar: (id: string) => acoesRef.current.editar(id), tocar: (id: string) => acoesRef.current.tocar(id), medir }), [medir])
 
-  const setas = Object.values(ligacoes).map((l) => {
+  const setas = useMemo(() => Object.values(ligacoes).map((l) => {
     const a = blocos[l.de], b = blocos[l.para]
     if (!a || !b) return null
     const ca = caixa(a), cb = caixa(b)
@@ -435,8 +474,8 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     const va = valorDe(a.metrica), vb = valorDe(b.metrica)
     const pct = va && vb != null && va > 0 && a.metrica?.fonte !== 'meta_gasto' ? `${((vb / va) * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%` : ''
     const rot = [l.rotulo, pct].filter(Boolean).join(' · ')
-    return { l, d, mx: (x1 + x2) / 2, my: (y1 + y2) / 2, rot, ativa: sel?.id === l.id || sel?.id === a.id || sel?.id === b.id }
-  }).filter(Boolean) as Array<{ l: Ligacao; d: string; mx: number; my: number; rot: string; ativa: boolean }>
+    return { l, d, x1, y1, x2, y2, meio, mx: (x1 + x2) / 2, my: (y1 + y2) / 2, rot, ativa: sel?.id === l.id || sel?.id === a.id || sel?.id === b.id }
+  }).filter(Boolean) as Array<{ l: Ligacao; d: string; x1: number; y1: number; x2: number; y2: number; meio: number; mx: number; my: number; rot: string; ativa: boolean }>, [ligacoes, blocos, caixa, valorDe, sel])
 
   // o fluxo de cada seta: o número do bloco de destino ou, sem ele, quem entra na etapa do destino
   const etapaDe = (b: Bloco) => etapas.find((e) => b.x >= e.x && b.y >= e.y && b.x < e.x + largDe(e) && b.y < e.y + (e.altura ?? 600))
@@ -446,6 +485,13 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     const e = etapaDe(b); const le = e ? lerEtapa(e, numeros) : null
     return le?.entrada ?? 0
   }
+  const caminhos = useMemo(() => setas.map((s) => ({ x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2, m: s.meio, f: fluxoDe(s.l) })), [setas, numeros]) // eslint-disable-line react-hooks/exhaustive-deps
+  const ralos = useMemo(() => etapas.map((e) => {
+    const l = lerEtapa(e, numeros)
+    if (!l || l.mesmaFonte || l.entrada == null || l.saida == null || l.saida >= l.entrada) return null
+    const sairam = l.entrada - l.saida
+    return { x: e.x + largDe(e) / 2, y: e.y + (e.altura ?? 600), k: Math.max(2, Math.min(9, Math.round(Math.log10(sairam + 1) * 2.4))) }
+  }).filter(Boolean) as Array<{ x: number; y: number; k: number }>, [etapas, numeros])
   const ligandoDe = ligando ? blocos[ligando.de] : null
   const linhaTemp = ligando && ligandoDe ? (() => { const c = caixa(ligandoDe); const x1 = c.x + c.w, y1 = c.y + Math.min(c.h / 2, 60); return `M${x1},${y1} C${x1 + 80},${y1} ${ligando.x - 80},${ligando.y} ${ligando.x},${ligando.y}` })() : ''
 
@@ -458,10 +504,11 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     const k = Math.min(200 / (maxX - minX || 1), 120 / (maxY - minY || 1))
     return { minX, minY, k, w: (maxX - minX) * k, h: (maxY - minY) * k }
   }, [lista, caixa])
+  miniRef.current = mini
   const [tamArea, setTamArea] = useState({ w: 1000, h: 700 })
   useEffect(() => {
     const el = area.current; if (!el || typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(() => { const r = el.getBoundingClientRect(); setTamArea({ w: naPagina(r.width), h: naPagina(r.height) }) })
+    const ro = new ResizeObserver(() => { const r = el.getBoundingClientRect(); const t = { w: naPagina(r.width), h: naPagina(r.height) }; tamRef.current = t; setTamArea(t); pintar() })
     ro.observe(el); return () => ro.disconnect()
   }, [carregando])
 
@@ -470,6 +517,13 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     for (const b of lista) if (b.tipo !== 'etapa' && b.tipo !== 'nota') c[b.situacao] = (c[b.situacao] ?? 0) + 1
     return c
   }, [lista])
+
+  acoesRef.current = {
+    ligar: comecarLigacao,
+    editar: (id) => { setSel({ tipo: 'bloco', id }); setAba('editar'); setTocar(null) },
+    tocar: (id) => { setSel({ tipo: 'bloco', id }); setAba('previa'); setPaleta(false); setTocar(id) },
+  }
+  const v = vistaRef.current
 
   if (erro) return <div className="fe-vazio"><h3>Não deu para abrir o editor</h3><p>{erro}</p></div>
   if (!carregando && !mapas.length) return <div className="fe-vazio">
@@ -511,14 +565,14 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
         <select className="fe-sel" value={periodo} onChange={(e) => setPeriodo(Number(e.target.value))} aria-label="Período dos números">
           <option value={1}>Hoje</option><option value={7}>Últimos 7 dias</option><option value={30}>Últimos 30 dias</option><option value={90}>Últimos 90 dias</option>
         </select>
-        <button className="fe-btn icone" title={cheia ? 'Sair da tela cheia' : 'Tela cheia'} onClick={() => { if (cheia) void document.exitFullscreen?.(); else void raiz.current?.requestFullscreen?.().catch(() => avisar('Este navegador não deixou abrir em tela cheia.')) }}>{cheia ? '⤡' : '⤢'}</button>
+        <button className={`fe-btn ${cheia ? 'on' : ''}`} title="Tecla F" onClick={alternarCheia}>{cheia ? '⤡ Sair da tela cheia' : '⤢ Tela cheia'}</button>
         <span className="fe-salvo">{salvando > 0 ? 'Salvando…' : 'Tudo salvo'}</span>
       </div>
     </div>
 
     <div className="fe-legenda">
       {(Object.keys(NOME_DA_SITUACAO) as Situacao[]).map((s) => <span key={s} className={`fe-sit ${s}`}>{NOME_DA_SITUACAO[s]} · {contagem[s] ?? 0}</span>)}
-      <span className="fe-dica">{roda === 'zoom' ? 'Role para aproximar · arraste o fundo para andar' : 'Role para andar · Ctrl/⌘ + rolar para aproximar'} · duplo clique no fundo aproxima · puxe a bolinha para ligar</span>
+      <span className="fe-dica">{roda === 'zoom' ? 'Role para aproximar · arraste o fundo para andar' : 'Role para andar · Ctrl/⌘ + rolar para aproximar'} · F tela cheia · 0 enquadra</span>
       <button className="fe-btn mini" onClick={() => setRoda((r) => (r === 'zoom' ? 'mover' : 'zoom'))}>{roda === 'zoom' ? 'Rolar: aproxima' : 'Rolar: move'}</button>
       <button className="fe-btn mini" onClick={() => void organizar()}>Organizar</button>
       <button className={`fe-btn mini ${movimento ? 'on' : ''}`} onClick={() => setMovimento((m) => !m)}>{movimento ? 'Movimento: ligado' : 'Movimento: parado'}</button>
@@ -529,51 +583,28 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     {visao === 'paginas' && <VisaoPaginas blocos={lista} aoAbrir={(b) => { setVisao('quadro'); setSel({ tipo: 'bloco', id: b.id }); setAba('editar'); window.setTimeout(() => irPara(b), 60) }} />}
     <div className="fe-corpo" hidden={visao !== 'quadro'}>
       <TotaisDoFunil numeros={numeros} />
-      <div ref={area} className={`fe-area ${ligando ? 'ligando' : ''} ${vista.z < 0.32 ? 'longe' : ''}`} onDoubleClick={(e) => { if (!(e.target as HTMLElement).closest('[data-bloco]:not(.fe-etapa)')) { suavizar(); zoomEm(1.7, ponto(e)) } }} onPointerDown={aoApertarFundo} onPointerMove={aoMover} onPointerUp={aoSoltar} onPointerCancel={aoSoltar}>
-        <div className="fe-grade" style={{ backgroundSize: `${24 * vista.z}px ${24 * vista.z}px`, backgroundPosition: `${vista.x}px ${vista.y}px` }} />
+      <div ref={area} className={`fe-area ${ligando ? 'ligando' : ''} ${zFixo < 0.32 ? 'longe' : ''}`} onDoubleClick={(e) => { if (!(e.target as HTMLElement).closest('[data-bloco]:not(.fe-etapa)')) { suavizar(); zoomEm(1.7, ponto(e)) } }} onPointerDown={aoApertarFundo} onPointerMove={aoMover} onPointerUp={aoSoltar} onPointerCancel={aoSoltar}>
+        <div ref={grade} className="fe-grade" style={{ backgroundSize: `${24 * v.z}px ${24 * v.z}px`, backgroundPosition: `${v.x}px ${v.y}px` }} />
         {carregando && <p className="fe-carregando">Abrindo o funil…</p>}
-        <div className={`fe-mundo ${suave ? 'suave' : ''}`} style={{ transform: `translate(${vista.x}px, ${vista.y}px) scale(${vista.z})` }}>
-          {etapas.map((b) => <div key={b.id} data-bloco={b.id} className={`fe-etapa ${sel?.id === b.id ? 'sel' : ''}`} style={{ left: b.x, top: b.y, width: largDe(b), height: b.altura ?? 600 }}>
-            <EtapaCab b={b} numeros={numeros} subiu={subiu} />
-            <Abandono b={b} numeros={numeros} movimento={movimento} />
-            <span className="fe-tamanho" data-tamanho title="Arraste para mudar o tamanho" />
-          </div>)}
+        <div ref={mundo} className="fe-mundo" style={{ transform: `translate(${v.x}px, ${v.y}px) scale(${v.z})` }}>
+          {etapas.map((b) => <MolduraDaEtapa key={b.id} b={b} sel={sel?.id === b.id} numeros={numeros} subiu={subiu} />)}
           <svg className="fe-setas" width="1" height="1">
             <defs><marker id="fe-ponta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" /></marker></defs>
-            {setas.map((s) => {
-              const f = fluxoDe(s.l)
-              const k = movimento && vista.z > 0.12 ? (f > 0 ? Math.max(1, Math.min(7, Math.round(Math.log10(f + 1) * 2))) : 1) : 0
-              const dur = 4.2
-              return <g key={s.l.id} className={`fe-seta ${s.ativa ? 'ativa' : ''} ${f > 0 ? 'com-fluxo' : ''}`}>
-                <path className="fe-seta-toque" d={s.d} onPointerDown={(e) => { e.stopPropagation(); setSel({ tipo: 'ligacao', id: s.l.id }) }} />
-                <path className="fe-seta-linha" d={s.d} markerEnd="url(#fe-ponta)" />
-                {Array.from({ length: k }, (_, i) => <circle key={i} className={`fe-pessoa ${f > 0 ? '' : 'fantasma'}`} r={f > 0 ? 7 : 5}>
-                  <animateMotion dur={`${dur}s`} begin={`${-(i * dur) / k}s`} repeatCount="indefinite" path={s.d} />
-                </circle>)}
-              </g>
-            })}
+            {setas.map((s, i) => <g key={s.l.id} className={`fe-seta ${s.ativa ? 'ativa' : ''} ${caminhos[i]?.f > 0 ? 'com-fluxo' : ''}`}>
+              <path className="fe-seta-toque" d={s.d} onPointerDown={(e) => { e.stopPropagation(); setSel({ tipo: 'ligacao', id: s.l.id }) }} />
+              <path className="fe-seta-linha" d={s.d} markerEnd="url(#fe-ponta)" />
+            </g>)}
             {linhaTemp && <path className="fe-seta-temp" d={linhaTemp} />}
           </svg>
           {setas.filter((s) => s.rot).map((s) => <span key={`r${s.l.id}`} className={`fe-rotulo ${s.ativa ? 'ativa' : ''}`} style={{ left: s.mx, top: s.my }} onPointerDown={(e) => { e.stopPropagation(); setSel({ tipo: 'ligacao', id: s.l.id }) }}>{s.rot}</span>)}
-          {lista.filter((b) => b.tipo !== 'etapa').map((b) => {
-            const t = TIPO[b.tipo]; const v = valorDe(b.metrica)
-            return <div key={b.id} data-bloco={b.id} ref={(el) => medir(b.id, el)} className={`fe-bloco t-${b.tipo} ${sel?.id === b.id ? 'sel' : ''} ${apagados.includes(b.id) ? 'saindo' : ''}`} style={{ left: b.x, top: b.y, width: largDe(b), ['--cor' as string]: t.cor }}
-              onDoubleClick={() => { setSel({ tipo: 'bloco', id: b.id }); setAba('editar') }}>
-              <div className="fe-bloco-cab"><span className="fe-sigla" style={{ background: t.cor }}>{t.sigla}</span><span className="fe-bloco-tipo">{t.nome}</span><span className={`fe-sit ${b.situacao}`} title={NOME_DA_SITUACAO[b.situacao]} /></div>
-              <b className="fe-bloco-tit">{b.titulo || t.nome}</b>
-              {b.subtitulo && <p className="fe-bloco-sub">{b.subtitulo}</p>}
-              {COM_VITRINE.has(b.tipo) && vista.z >= 0.32 ? <div className="fe-vitrine"><div className="fe-vitrine-escala"><Mockup bloco={b} mini /></div></div> : <Miniatura b={b} />}
-              {txt(b.conteudo, 'url') && <span className="fe-url-bloco">🔗 {txt(b.conteudo, 'url')}</span>}
-              {b.metrica && <div className="fe-metrica"><b>{v == null ? '—' : fmt(v, b.metrica.fonte)}</b><small>{b.metrica.rotulo || NOME_DA_FONTE[b.metrica.fonte]}</small></div>}
-              <span className="fe-porta entra" aria-hidden="true" />
-              <span className="fe-porta sai" title="Puxe até outro bloco para ligar" onPointerDown={(e) => comecarLigacao(e, b.id)} />
-            </div>
-          })}
+          {lista.filter((b) => b.tipo !== 'etapa').map((b) => <CartaoDoBloco key={b.id} b={b} sel={sel?.id === b.id} saindo={apagados.includes(b.id)} perto={zFixo >= 0.32} valor={valorDe(b.metrica)} acoes={acoes} />)}
         </div>
+        <FluxoAoVivo caminhos={caminhos} ralos={ralos} vista={vistaRef} ligado={movimento && !carregando} />
+        <button className="fe-cheia-flutua" onPointerDown={(e) => e.stopPropagation()} onClick={alternarCheia} title="Tecla F">{cheia ? '⤡ Sair' : '⤢ Tela cheia'}</button>
 
         <div className="fe-zoom" onPointerDown={(e) => e.stopPropagation()}>
           <button onClick={() => { suavizar(); zoomEm(1 / 1.25) }} aria-label="Afastar">−</button>
-          <span>{Math.round(vista.z * 100)}%</span>
+          <span ref={rotuloZoom}>{Math.round(v.z * 100)}%</span>
           <button onClick={() => { suavizar(); zoomEm(1.25) }} aria-label="Aproximar">+</button>
           <button onClick={() => enquadrar()} className="larga">Enquadrar</button>
         </div>
@@ -581,16 +612,16 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
           e.stopPropagation()
           const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
           const mx = (naPagina(e.clientX - r.left) - 6) / mini.k + mini.minX, my = (naPagina(e.clientY - r.top) - 6) / mini.k + mini.minY
-          setVista((v) => ({ ...v, x: tamArea.w / 2 - mx * v.z, y: tamArea.h / 2 - my * v.z }))
+          definirVista((v) => ({ ...v, x: tamArea.w / 2 - mx * v.z, y: tamArea.h / 2 - my * v.z }))
         }}>
           {lista.map((b) => { const c = caixa(b); return <span key={b.id} className={b.tipo === 'etapa' ? 'e' : ''} style={{ left: 6 + (c.x - mini.minX) * mini.k, top: 6 + (c.y - mini.minY) * mini.k, width: Math.max(2, c.w * mini.k), height: Math.max(2, c.h * mini.k), background: b.tipo === 'etapa' ? undefined : TIPO[b.tipo].cor }} /> })}
-          <i style={{ left: 6 + (-vista.x / vista.z - mini.minX) * mini.k, top: 6 + (-vista.y / vista.z - mini.minY) * mini.k, width: (tamArea.w / vista.z) * mini.k, height: (tamArea.h / vista.z) * mini.k }} />
+          <i ref={janelaMini} style={{ left: 6 + (-v.x / v.z - mini.minX) * mini.k, top: 6 + (-v.y / v.z - mini.minY) * mini.k, width: (tamArea.w / v.z) * mini.k, height: (tamArea.h / v.z) * mini.k }} />
         </div>}
         {aviso && <div className="fe-aviso" role="status" onPointerDown={(e) => e.stopPropagation()}>{aviso.texto}{aviso.desfazer && <button onClick={aviso.desfazer}>Desfazer</button>}</div>}
       </div>
 
-      {selBloco && <Painel bloco={selBloco} aba={aba} setAba={setAba} valor={valorDe(selBloco.metrica)} parceiros={parceiros}
-        aoMudar={(c) => mudarBloco(selBloco.id, c)} aoFechar={() => setSel(null)} aoApagar={() => void apagarBloco(selBloco.id)} aoDuplicar={() => void duplicar(selBloco.id)} aoCentralizar={() => irPara(selBloco)}
+      {selBloco && <Painel bloco={selBloco} aba={aba} setAba={setAba} valor={valorDe(selBloco.metrica)} parceiros={parceiros} tocar={tocar === selBloco.id}
+        aoMudar={(c) => mudarBloco(selBloco.id, c)} aoFechar={() => { setSel(null); setTocar(null) }} aoApagar={() => void apagarBloco(selBloco.id)} aoDuplicar={() => void duplicar(selBloco.id)} aoCentralizar={() => irPara(selBloco)}
         ligacoes={Object.values(ligacoes).filter((l) => l.de === selBloco.id || l.para === selBloco.id)} blocos={blocos} />}
       {selLig && <div className="fe-painel estreito">
         <div className="fe-painel-cab"><div><small>Ligação</small><b>{blocos[selLig.de]?.titulo} → {blocos[selLig.para]?.titulo}</b></div><button className="fe-btn icone" onClick={() => setSel(null)} aria-label="Fechar">✕</button></div>
@@ -614,8 +645,8 @@ function Miniatura({ b }: { b: Bloco }) {
   return null
 }
 
-function Painel({ bloco, aba, setAba, valor, parceiros, aoMudar, aoFechar, aoApagar, aoDuplicar, aoCentralizar, ligacoes, blocos }: {
-  bloco: Bloco; aba: 'previa' | 'editar'; setAba: (a: 'previa' | 'editar') => void; valor: number | null; parceiros: ParceiroDoFunil[]
+function Painel({ bloco, aba, setAba, valor, parceiros, tocar, aoMudar, aoFechar, aoApagar, aoDuplicar, aoCentralizar, ligacoes, blocos }: {
+  bloco: Bloco; aba: 'previa' | 'editar'; setAba: (a: 'previa' | 'editar') => void; valor: number | null; parceiros: ParceiroDoFunil[]; tocar?: boolean
   aoMudar: (c: Partial<Bloco>) => void; aoFechar: () => void; aoApagar: () => void; aoDuplicar: () => void; aoCentralizar: () => void
   ligacoes: Ligacao[]; blocos: Record<string, Bloco>
 }) {
@@ -631,7 +662,7 @@ function Painel({ bloco, aba, setAba, valor, parceiros, aoMudar, aoFechar, aoApa
     </div>
     {!semMockup && <div className="fe-abas" role="tablist"><button role="tab" aria-selected={abaAtual === 'previa'} className={abaAtual === 'previa' ? 'on' : ''} onClick={() => setAba('previa')}>Como a pessoa vê</button><button role="tab" aria-selected={abaAtual === 'editar'} className={abaAtual === 'editar' ? 'on' : ''} onClick={() => setAba('editar')}>Editar</button></div>}
     <div className="fe-painel-corpo">
-      {abaAtual === 'previa' ? <div className="fe-previa"><Mockup bloco={bloco} /></div> : <>
+      {abaAtual === 'previa' ? <div className="fe-previa"><Mockup key={bloco.id} bloco={bloco} tocar={tocar} /></div> : <>
         <label className="fe-campo"><span>Frase curta (aparece no bloco)</span><input value={bloco.subtitulo} onChange={(e) => aoMudar({ subtitulo: e.target.value })} /></label>
         <div className="fe-campo"><span>Situação</span><div className="fe-segmento">{(Object.keys(NOME_DA_SITUACAO) as Situacao[]).map((s) => <button key={s} className={`fe-sit-btn ${s} ${bloco.situacao === s ? 'on' : ''}`} onClick={() => aoMudar({ situacao: s })}>{NOME_DA_SITUACAO[s]}</button>)}</div></div>
         {t.campos.map((c) => <CampoDoBloco key={c.chave} campo={c} valor={bloco.conteudo[c.chave]} aoMudar={(v) => mudarConteudo(c.chave, v)} />)}
@@ -693,13 +724,120 @@ function EtapaCab({ b, numeros, subiu }: { b: Bloco; numeros: Numeros; subiu: Re
 }
 
 /** Quem não segue para a próxima etapa: as pessoas escorrem para fora pela base da moldura, com o total. */
-function Abandono({ b, numeros, movimento }: { b: Bloco; numeros: Numeros; movimento: boolean }) {
+function Abandono({ b, numeros }: { b: Bloco; numeros: Numeros }) {
   const l = lerEtapa(b, numeros)
   if (!l || l.mesmaFonte || l.entrada == null || l.saida == null || l.saida >= l.entrada) return null
   const sairam = l.entrada - l.saida, perc = (sairam / l.entrada) * 100
-  const k = Math.max(2, Math.min(9, Math.round(Math.log10(sairam + 1) * 2.4)))
+  // as bolinhas que caem são desenhadas pelo FluxoAoVivo (numa tela só, leve); aqui fica o espaço e o total
   return <div className="fe-abandono" style={{ left: '50%', top: '100%' }}>
-    {movimento && <div className="fe-ralo" aria-hidden="true">{Array.from({ length: k }, (_, i) => <i key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${-(i * 2.1) / k}s` }} />)}</div>}
+    <div className="fe-ralo" aria-hidden="true" />
     <span className="fe-abandono-txt">−{sairam.toLocaleString('pt-BR')} saíram aqui <em>{pct(perc)}</em></span>
   </div>
+}
+
+/** A moldura de uma etapa. memo: só redesenha quando a própria etapa, a seleção ou os números mudam. */
+const MolduraDaEtapa = memo(function MolduraDaEtapa({ b, sel, numeros, subiu }: { b: Bloco; sel: boolean; numeros: Numeros; subiu: Record<string, number> }) {
+  return <div data-bloco={b.id} className={`fe-etapa ${sel ? 'sel' : ''}`} style={{ left: b.x, top: b.y, width: largDe(b), height: b.altura ?? 600 }}>
+    <EtapaCab b={b} numeros={numeros} subiu={subiu} />
+    <Abandono b={b} numeros={numeros} />
+    <span className="fe-tamanho" data-tamanho title="Arraste para mudar o tamanho" />
+  </div>
+})
+
+interface AcoesDoCartao { ligar: (e: PE, id: string) => void; editar: (id: string) => void; tocar: (id: string) => void; medir: (id: string, h: number) => void }
+const temVideo = (b: Bloco) => (b.tipo === 'anuncio' && !!txt(b.conteudo, 'video')) || (b.tipo === 'pagina' && Array.isArray(b.conteudo.secoes) && (b.conteudo.secoes as Array<Record<string, unknown>>).some((x) => txt(x, 'video')))
+
+/** Um cartão do quadro. memo: arrastar um cartão ou mexer na vista não redesenha os outros 30. */
+const CartaoDoBloco = memo(function CartaoDoBloco({ b, sel, saindo, perto, valor, acoes }: { b: Bloco; sel: boolean; saindo: boolean; perto: boolean; valor: number | null; acoes: AcoesDoCartao }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = ref.current; if (!el) return
+    acoes.medir(b.id, el.offsetHeight)
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => acoes.medir(b.id, el.offsetHeight)); ro.observe(el)
+    return () => ro.disconnect()
+  }, [b.id, acoes])
+  const t = TIPO[b.tipo]
+  const video = temVideo(b)
+  return <div ref={ref} data-bloco={b.id} className={`fe-bloco t-${b.tipo} ${sel ? 'sel' : ''} ${saindo ? 'saindo' : ''}`} style={{ left: b.x, top: b.y, width: largDe(b), ['--cor' as string]: t.cor }}
+    onDoubleClick={() => acoes.editar(b.id)}>
+    <div className="fe-bloco-cab"><span className="fe-sigla" style={{ background: t.cor }}>{t.sigla}</span><span className="fe-bloco-tipo">{t.nome}</span><span className={`fe-sit ${b.situacao}`} title={NOME_DA_SITUACAO[b.situacao]} /></div>
+    <b className="fe-bloco-tit">{b.titulo || t.nome}</b>
+    {b.subtitulo && <p className="fe-bloco-sub">{b.subtitulo}</p>}
+    <div className="fe-bloco-midia">
+      {COM_VITRINE.has(b.tipo) && perto ? <div className="fe-vitrine"><div className="fe-vitrine-escala"><Mockup bloco={b} mini /></div></div> : <Miniatura b={b} />}
+      {video && <button className="fe-assistir" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onClick={() => acoes.tocar(b.id)}><span>▶</span>{b.tipo === 'pagina' ? 'Ver a VSL' : 'Assistir'}</button>}
+    </div>
+    {txt(b.conteudo, 'url') && <span className="fe-url-bloco">🔗 {txt(b.conteudo, 'url')}</span>}
+    {b.metrica && <div className="fe-metrica"><b>{valor == null ? '—' : fmt(valor, b.metrica.fonte)}</b><small>{b.metrica.rotulo || NOME_DA_FONTE[b.metrica.fonte]}</small></div>}
+    <span className="fe-porta entra" aria-hidden="true" />
+    <span className="fe-porta sai" title="Puxe até outro bloco para ligar" onPointerDown={(e) => acoes.ligar(e, b.id)} />
+  </div>
+})
+
+/**
+ * As pessoas andando nas setas e as que abandonam caindo pela base da etapa, numa tela (canvas)
+ * por cima do quadro. Antes eram ~180 bolinhas SVG com sombra dentro do quadro: o navegador
+ * redesenhava o quadro inteiro a cada quadro de animação, e mover/aproximar travava.
+ */
+function FluxoAoVivo({ caminhos, ralos, vista, ligado }: {
+  caminhos: Array<{ x1: number; y1: number; x2: number; y2: number; m: number; f: number }>
+  ralos: Array<{ x: number; y: number; k: number }>
+  vista: MutableRefObject<Vista>; ligado: boolean
+}) {
+  const tela = useRef<HTMLCanvasElement>(null)
+  const dados = useRef({ caminhos, ralos }); dados.current = { caminhos, ralos }
+  useEffect(() => {
+    const c = tela.current; if (!c) return
+    const ctx = c.getContext('2d'); if (!ctx) return
+    if (!ligado) { ctx.clearRect(0, 0, c.width, c.height); return }
+    const brilho = (rgb: string) => {
+      const s = document.createElement('canvas'); s.width = s.height = 64
+      const g = s.getContext('2d')!; const r = g.createRadialGradient(32, 32, 0, 32, 32, 32)
+      r.addColorStop(0, `rgba(${rgb},1)`); r.addColorStop(0.32, `rgba(${rgb},1)`); r.addColorStop(0.42, `rgba(${rgb},.45)`); r.addColorStop(1, `rgba(${rgb},0)`)
+      g.fillStyle = r; g.fillRect(0, 0, 64, 64); return s
+    }
+    const ouro = brilho('240,196,99'), cinza = brilho('147,166,189'), vermelho = brilho('255,107,116')
+    let id = 0
+    const desenhar = (agora: number) => {
+      id = requestAnimationFrame(desenhar)
+      if (document.hidden) return
+      const W = c.clientWidth, H = c.clientHeight
+      const dpr = Math.min(2, window.devicePixelRatio || 1)
+      if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr) }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H)
+      const v = vista.current, s = agora / 1000
+      if (v.z < 0.1) return
+      for (const p of dados.current.caminhos) {
+        const k = p.f > 0 ? Math.max(1, Math.min(6, Math.round(Math.log10(p.f + 1) * 1.6))) : 1
+        const dur = 4.2, img = p.f > 0 ? ouro : cinza, r = Math.max(2.6, (p.f > 0 ? 7 : 5) * v.z) * 2.4
+        ctx.globalAlpha = p.f > 0 ? 1 : 0.5
+        for (let i = 0; i < k; i++) {
+          const u = (s / dur + i / k) % 1, w = 1 - u
+          // curva cúbica: (x1,y1) (x1+m,y1) (x2-m,y2) (x2,y2)
+          const x = w * w * w * p.x1 + 3 * w * w * u * (p.x1 + p.m) + 3 * w * u * u * (p.x2 - p.m) + u * u * u * p.x2
+          const y = w * w * w * p.y1 + 3 * w * w * u * p.y1 + 3 * w * u * u * p.y2 + u * u * u * p.y2
+          const sx = x * v.z + v.x, sy = y * v.z + v.y
+          if (sx < -20 || sy < -20 || sx > W + 20 || sy > H + 20) continue
+          ctx.drawImage(img, sx - r, sy - r, r * 2, r * 2)
+        }
+      }
+      for (const q of dados.current.ralos) {
+        for (let i = 0; i < q.k; i++) {
+          const u = (s / 2.1 + i / q.k) % 1
+          const desvio = (((i * 37) % 100) / 100 - 0.5) * 200 + (i % 2 ? 26 : -30) * u
+          const x = q.x + desvio, y = q.y + 140 * u * u
+          const sx = x * v.z + v.x, sy = y * v.z + v.y
+          if (sx < -20 || sy < -20 || sx > W + 20 || sy > H + 20) continue
+          ctx.globalAlpha = u < 0.12 ? u / 0.12 : 1 - u
+          const r = Math.max(2.4, 6 * v.z * (1 - 0.6 * u)) * 2.4
+          ctx.drawImage(vermelho, sx - r, sy - r, r * 2, r * 2)
+        }
+      }
+      ctx.globalAlpha = 1
+    }
+    id = requestAnimationFrame(desenhar)
+    return () => cancelAnimationFrame(id)
+  }, [ligado, vista])
+  return <canvas ref={tela} className="fe-fluxo" aria-hidden="true" />
 }

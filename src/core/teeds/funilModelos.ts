@@ -52,7 +52,7 @@ export function modeloDoFunilPerpetuo(novoId: () => string): { blocos: NovoBloco
   b('pagina', 'pagina', 1, 40, 90, 'Página da aula', '/n/aula · onde o anúncio cai', 'construir', {
     url: 'globalflytrade.com/n/aula',
     secoes: [
-      { titulo: 'A aula gratuita que mostra como construir uma renda em dólar sem largar o que você faz hoje', texto: 'Com Naor Bezerra e Victor Cordeiro. Aula online, cerca de 65 minutos.', botao: 'Quero participar da próxima aula', midia: 'vsl' },
+      { titulo: 'A aula gratuita que mostra como construir uma renda em dólar sem largar o que você faz hoje', texto: 'Com Naor Bezerra e Victor Cordeiro. Aula online, cerca de 65 minutos.', botao: 'Quero participar da próxima aula', midia: 'vsl', video: 'https://wonxykovfvfnuhzpqsle.supabase.co/storage/v1/object/public/aulas/globalfly/vsl-trafego/naor-1-v1.mp4', capa: '/aulas-globalfly/vsl/naor-1.webp', rotuloVideo: 'Referência: VSL atual da /n/trafego' },
       { titulo: 'O que você vai ver na aula', texto: '- O que a gente nunca mostrou: o resultado real de um mês, aluno por aluno\n- As tecnologias operando ao vivo, na sua frente\n- A liberação do seu acesso, no final da aula' },
       { titulo: 'Uma I.A. operando em dólar, operação por operação', texto: 'Reprise de sessões reais gravadas na plataforma. Entrada, meta e limite definidos antes do play.', midia: 'cabine' },
       { titulo: 'Quem apresenta', texto: 'Victor: escola pública, dirigia Uber de 10 a 12 horas por dia em 2016, nome sujo.\nNaor: família humilde, quebrou a conta cinco vezes antes de virar o jogo.', midia: 'fotos' },
