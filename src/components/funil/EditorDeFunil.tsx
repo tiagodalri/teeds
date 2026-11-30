@@ -13,6 +13,8 @@ import { naPagina } from '../../core/escala'
 import { NOME_DA_FONTE, NOME_DA_SITUACAO, type Bloco, type FonteDaMetrica, type FunilApi, type Ligacao, type Mapa, type Metrica, type Numeros, type NovoBloco, type Situacao, type TipoBloco } from '../../core/teeds/funil'
 import { modeloDoFunilPerpetuo } from '../../core/teeds/funilModelos'
 import { Mockup } from './Mockups'
+import { lerEtapa, pct, reais } from './leitura'
+import { TotaisDoFunil, VisaoFunil, VisaoPaginas } from './Visoes'
 import { TIPO, TIPOS, type Campo, txt } from './tipos'
 import './editor-funil.css'
 
@@ -24,7 +26,9 @@ const dentro = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
 const novoId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`)
 const ler = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }
 const gravar = (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* sem armazenamento */ } }
-const largDe = (b: Bloco) => b.largura ?? TIPO[b.tipo]?.largura ?? LARG
+/** Blocos que mostram o mockup dentro do próprio cartão (quando o zoom deixa ver). */
+const COM_VITRINE = new Set<TipoBloco>(['pagina', 'formulario', 'agenda', 'whatsapp', 'email', 'aula', 'oferta', 'anuncio'])
+const largDe = (b: Bloco) => b.largura ?? (COM_VITRINE.has(b.tipo) ? 290 : TIPO[b.tipo]?.largura ?? LARG)
 const hojeMenos = (d: number) => { const t = new Date(Date.now() - d * 864e5); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}` }
 const fmt = (n: number, fonte?: FonteDaMetrica) => fonte === 'meta_gasto' ? `R$ ${n.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}` : n.toLocaleString('pt-BR')
 
@@ -51,6 +55,12 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   const [renomeando, setRenomeando] = useState(false)
   const [confirmarApagarMapa, setConfirmarApagarMapa] = useState(false)
   const [salvando, setSalvando] = useState(0)
+  const [visao, setVisao] = useState<'quadro' | 'funil' | 'paginas'>(() => (ler('funil-visao') as 'quadro' | 'funil' | 'paginas') || 'quadro')
+  const [roda, setRoda] = useState<'zoom' | 'mover'>(() => (ler('funil-roda') === 'mover' ? 'mover' : 'zoom'))
+  const [suave, setSuave] = useState(false)
+  const [cheia, setCheia] = useState(false)
+  const raiz = useRef<HTMLDivElement>(null)
+  const suavizar = () => { setSuave(true); window.setTimeout(() => setSuave(false), 420) }
 
   const area = useRef<HTMLDivElement>(null)
   const arrasto = useRef<{ modo: 'pan' | 'bloco' | 'tamanho'; id?: string; px: number; py: number; ox: number; oy: number; mexeu: boolean; filhos?: Array<{ id: string; x: number; y: number }> } | null>(null)
@@ -106,6 +116,9 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   }, [api, mapaId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { if (mapaId) { const t = setTimeout(() => gravar(`funil-vista-${mapaId}`, JSON.stringify(vista)), 400); return () => clearTimeout(t) } }, [vista, mapaId])
+  useEffect(() => { gravar('funil-visao', visao) }, [visao])
+  useEffect(() => { gravar('funil-roda', roda) }, [roda])
+  useEffect(() => { const f = () => setCheia(document.fullscreenElement === raiz.current); document.addEventListener('fullscreenchange', f); return () => document.removeEventListener('fullscreenchange', f) }, [])
 
   // o parceiro dos números: quando a lista chega (ou o guardado não existe), o primeiro dela
   useEffect(() => { if (parceiros.length && !parceiros.some((p) => p.codigo === parceiro)) setParceiro(parceiros[0].codigo) }, [parceiros, parceiro])
@@ -139,14 +152,14 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     const x2 = l.map((b) => b.x + largDe(b)), y2 = l.map((b) => b.y + (b.tipo === 'etapa' ? (b.altura ?? 600) : (alturas[b.id] ?? 140)))
     const minX = Math.min(...xs), minY = Math.min(...ys), maxX = Math.max(...x2), maxY = Math.max(...y2)
     const z = dentro(Math.min((W - 80) / (maxX - minX || 1), (H - 80) / (maxY - minY || 1)), ZMIN, 1)
-    setVista({ z, x: (W - (maxX - minX) * z) / 2 - minX * z, y: (H - (maxY - minY) * z) / 2 - minY * z })
+    suavizar(); setVista({ z, x: (W - (maxX - minX) * z) / 2 - minX * z, y: (H - (maxY - minY) * z) / 2 - minY * z })
   }, [blocos, alturas])
 
   const irPara = (b: Bloco) => {
     const el = area.current; if (!el) return
     const r = el.getBoundingClientRect(), W = naPagina(r.width), H = naPagina(r.height)
     const c = caixa(b), z = dentro(Math.min((W - 80) / c.w, (H - 80) / c.h, 1), ZMIN, 1)
-    setVista({ z, x: W / 2 - (c.x + c.w / 2) * z, y: H / 2 - (c.y + c.h / 2) * z })
+    suavizar(); setVista({ z, x: W / 2 - (c.x + c.w / 2) * z, y: H / 2 - (c.y + c.h / 2) * z })
   }
 
   const ponto = (e: { clientX: number; clientY: number }) => {
@@ -164,16 +177,20 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
 
   useEffect(() => {
     const el = area.current; if (!el) return
-    const roda = (e: WheelEvent) => {
+    const aoRolar = (e: WheelEvent) => {
       e.preventDefault()
-      if (e.ctrlKey || e.metaKey) zoomEm(Math.exp(-e.deltaY * 0.01), ponto(e))
+      // 30/11 (Tiago: "dar zoom com facilidade usando o rollover"): a rolagem aproxima e afasta onde está o mouse;
+      // a pinça do trackpad também; em "Rolar move o quadro" a rolagem anda e o Ctrl/⌘ aproxima
+      const passo = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY
+      if (e.ctrlKey || e.metaKey) zoomEm(Math.exp(-passo * 0.01), ponto(e))
+      else if (roda === 'zoom') zoomEm(Math.exp(-dentro(passo, -120, 120) * 0.0022), ponto(e))
       else setVista((v) => ({ ...v, x: v.x - e.deltaX, y: v.y - e.deltaY }))
     }
     // o quadro nunca rola por dentro: foco ou "rolar até o elemento" do navegador deslocava tudo (visto no celular)
     const travar = () => { if (el.scrollTop || el.scrollLeft) { el.scrollTop = 0; el.scrollLeft = 0 } }
-    el.addEventListener('wheel', roda, { passive: false })
+    el.addEventListener('wheel', aoRolar, { passive: false })
     el.addEventListener('scroll', travar)
-    return () => { el.removeEventListener('wheel', roda); el.removeEventListener('scroll', travar) }
+    return () => { el.removeEventListener('wheel', aoRolar); el.removeEventListener('scroll', travar) }
   }) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------------------------------------------------------------- salvar
@@ -336,6 +353,38 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     return () => window.removeEventListener('keydown', tecla)
   }) // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** Organiza cada etapa em até 2 colunas (pela posição atual) e alinha as etapas lado a lado. */
+  const organizar = async () => {
+    const atual = Object.values(blocosRef.current)
+    const es = atual.filter((b) => b.tipo === 'etapa').sort((a, b) => a.x - b.x)
+    if (!es.length) { avisar('Sem etapas para organizar: crie uma moldura de etapa primeiro.'); return }
+    const muda: Record<string, Partial<Bloco>> = {}
+    const usados = new Set<string>()
+    let xE = es[0].x
+    for (const e of es) {
+      const meus = atual.filter((b) => b.tipo !== 'etapa' && !usados.has(b.id) && b.x >= e.x - 20 && b.x < e.x + largDe(e) && b.y >= e.y - 20 && b.y < e.y + (e.altura ?? 600))
+      meus.forEach((b) => usados.add(b.id))
+      const meio = e.x + largDe(e) / 2
+      const cols = meus.some((b) => b.x + largDe(b) / 2 > meio) && meus.some((b) => b.x + largDe(b) / 2 <= meio) ? 2 : 1
+      let alt = 0
+      for (let c = 0; c < cols; c++) {
+        let y = e.y + 270
+        for (const b of meus.filter((m) => (cols === 1 ? true : c === 0 ? m.x + largDe(m) / 2 <= meio : m.x + largDe(m) / 2 > meio)).sort((a, z) => a.y - z.y)) {
+          muda[b.id] = { x: xE + 40 + c * 330, y }
+          y += (alturas[b.id] ?? (COM_VITRINE.has(b.tipo) ? 470 : 200)) + 34
+        }
+        alt = Math.max(alt, y - e.y)
+      }
+      const larg = 40 + Math.max(2, cols) * 330 + 10
+      muda[e.id] = { x: xE, largura: larg, altura: Math.max(320, alt + 20) }
+      xE += larg + 160
+    }
+    suavizar()
+    setBlocos((s) => { const n = { ...s }; for (const [id, c] of Object.entries(muda)) if (n[id]) n[id] = { ...n[id], ...c }; return n })
+    for (const [id, c] of Object.entries(muda)) salvarDepois(id, Object.keys(c) as Array<keyof NovoBloco>, 120)
+    window.setTimeout(() => enquadrar(), 450)
+  }
+
   // ---------------------------------------------------------------- funis
   const novoFunil = async (comModelo: boolean) => {
     try {
@@ -406,7 +455,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     <div className="fe-vazio-acoes"><button className="fe-btn ouro" onClick={() => void novoFunil(true)}>Criar o funil do Naor (modelo pronto)</button><button className="fe-btn" onClick={() => void novoFunil(false)}>Quadro em branco</button></div>
   </div>
 
-  return <div className={`fe ${sel ? 'com-painel' : ''}`}>
+  return <div ref={raiz} className={`fe ${sel && visao === 'quadro' ? 'com-painel' : ''} ${cheia ? 'cheia' : ''}`}>
     <div className="fe-barra">
       <div className="fe-grupo">
         {renomeando && mapa
@@ -420,6 +469,9 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
         {confirmarApagarMapa && mapa
           ? <span className="fe-confirma">Apagar "{mapa.nome}" e todos os blocos? <button className="fe-btn perigo" onClick={() => { setConfirmarApagarMapa(false); void comSalvar(api.apagarMapa(mapa.id)).then(() => { const resto = mapas.filter((x) => x.id !== mapa.id); setMapas(resto); setMapaId(resto[0]?.id ?? null); setBlocos({}); setLigacoes({}) }).catch(falhou) }}>Apagar</button><button className="fe-btn" onClick={() => setConfirmarApagarMapa(false)}>Cancelar</button></span>
           : <button className="fe-btn icone" title="Apagar este funil" onClick={() => setConfirmarApagarMapa(true)}>🗑</button>}
+      </div>
+      <div className="fe-visoes" role="tablist" aria-label="Visão">
+        {([['quadro', 'Quadro'], ['funil', 'Funil e números'], ['paginas', 'Páginas e mensagens']] as const).map(([v, nome]) => <button key={v} role="tab" aria-selected={visao === v} className={visao === v ? 'on' : ''} onClick={() => setVisao(v)}>{nome}</button>)}
       </div>
       <div className="fe-grupo">
         <div className="fe-paleta-ancora">
@@ -436,22 +488,28 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
         <select className="fe-sel" value={periodo} onChange={(e) => setPeriodo(Number(e.target.value))} aria-label="Período dos números">
           <option value={1}>Hoje</option><option value={7}>Últimos 7 dias</option><option value={30}>Últimos 30 dias</option><option value={90}>Últimos 90 dias</option>
         </select>
+        <button className="fe-btn icone" title={cheia ? 'Sair da tela cheia' : 'Tela cheia'} onClick={() => { if (cheia) void document.exitFullscreen?.(); else void raiz.current?.requestFullscreen?.().catch(() => avisar('Este navegador não deixou abrir em tela cheia.')) }}>{cheia ? '⤡' : '⤢'}</button>
         <span className="fe-salvo">{salvando > 0 ? 'Salvando…' : 'Tudo salvo'}</span>
       </div>
     </div>
 
     <div className="fe-legenda">
       {(Object.keys(NOME_DA_SITUACAO) as Situacao[]).map((s) => <span key={s} className={`fe-sit ${s}`}>{NOME_DA_SITUACAO[s]} · {contagem[s] ?? 0}</span>)}
-      <span className="fe-dica">Arraste o fundo para mover · Ctrl/⌘ + rolar ou pinça para aproximar · puxe a bolinha da direita para ligar · Delete apaga</span>
+      <span className="fe-dica">{roda === 'zoom' ? 'Role para aproximar · arraste o fundo para andar' : 'Role para andar · Ctrl/⌘ + rolar para aproximar'} · duplo clique no fundo aproxima · puxe a bolinha para ligar</span>
+      <button className="fe-btn mini" onClick={() => setRoda((r) => (r === 'zoom' ? 'mover' : 'zoom'))}>{roda === 'zoom' ? 'Rolar: aproxima' : 'Rolar: move'}</button>
+      <button className="fe-btn mini" onClick={() => void organizar()}>Organizar</button>
     </div>
 
-    <div className="fe-corpo">
-      <div ref={area} className={`fe-area ${ligando ? 'ligando' : ''}`} onPointerDown={aoApertarFundo} onPointerMove={aoMover} onPointerUp={aoSoltar} onPointerCancel={aoSoltar}>
+    {visao === 'funil' && <VisaoFunil blocos={lista} numeros={numeros} aoAbrir={(b) => { setVisao('quadro'); setSel({ tipo: 'bloco', id: b.id }); window.setTimeout(() => irPara(b), 60) }} />}
+    {visao === 'paginas' && <VisaoPaginas blocos={lista} aoAbrir={(b) => { setVisao('quadro'); setSel({ tipo: 'bloco', id: b.id }); setAba('editar'); window.setTimeout(() => irPara(b), 60) }} />}
+    <div className="fe-corpo" hidden={visao !== 'quadro'}>
+      <TotaisDoFunil numeros={numeros} />
+      <div ref={area} className={`fe-area ${ligando ? 'ligando' : ''} ${vista.z < 0.32 ? 'longe' : ''}`} onDoubleClick={(e) => { if (!(e.target as HTMLElement).closest('[data-bloco]:not(.fe-etapa)')) { suavizar(); zoomEm(1.7, ponto(e)) } }} onPointerDown={aoApertarFundo} onPointerMove={aoMover} onPointerUp={aoSoltar} onPointerCancel={aoSoltar}>
         <div className="fe-grade" style={{ backgroundSize: `${24 * vista.z}px ${24 * vista.z}px`, backgroundPosition: `${vista.x}px ${vista.y}px` }} />
         {carregando && <p className="fe-carregando">Abrindo o funil…</p>}
-        <div className="fe-mundo" style={{ transform: `translate(${vista.x}px, ${vista.y}px) scale(${vista.z})` }}>
+        <div className={`fe-mundo ${suave ? 'suave' : ''}`} style={{ transform: `translate(${vista.x}px, ${vista.y}px) scale(${vista.z})` }}>
           {etapas.map((b) => <div key={b.id} data-bloco={b.id} className={`fe-etapa ${sel?.id === b.id ? 'sel' : ''}`} style={{ left: b.x, top: b.y, width: largDe(b), height: b.altura ?? 600 }}>
-            <div className="fe-etapa-cab"><b>{b.titulo}</b>{b.subtitulo && <small>{b.subtitulo}</small>}</div>
+            <EtapaCab b={b} numeros={numeros} />
             <span className="fe-tamanho" data-tamanho title="Arraste para mudar o tamanho" />
           </div>)}
           <svg className="fe-setas" width="1" height="1">
@@ -470,7 +528,8 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
               <div className="fe-bloco-cab"><span className="fe-sigla" style={{ background: t.cor }}>{t.sigla}</span><span className="fe-bloco-tipo">{t.nome}</span><span className={`fe-sit ${b.situacao}`} title={NOME_DA_SITUACAO[b.situacao]} /></div>
               <b className="fe-bloco-tit">{b.titulo || t.nome}</b>
               {b.subtitulo && <p className="fe-bloco-sub">{b.subtitulo}</p>}
-              <Miniatura b={b} />
+              {COM_VITRINE.has(b.tipo) && vista.z >= 0.32 ? <div className="fe-vitrine"><div className="fe-vitrine-escala"><Mockup bloco={b} mini /></div></div> : <Miniatura b={b} />}
+              {txt(b.conteudo, 'url') && <span className="fe-url-bloco">🔗 {txt(b.conteudo, 'url')}</span>}
               {b.metrica && <div className="fe-metrica"><b>{v == null ? '—' : fmt(v, b.metrica.fonte)}</b><small>{b.metrica.rotulo || NOME_DA_FONTE[b.metrica.fonte]}</small></div>}
               <span className="fe-porta entra" aria-hidden="true" />
               <span className="fe-porta sai" title="Puxe até outro bloco para ligar" onPointerDown={(e) => comecarLigacao(e, b.id)} />
@@ -479,9 +538,9 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
         </div>
 
         <div className="fe-zoom" onPointerDown={(e) => e.stopPropagation()}>
-          <button onClick={() => zoomEm(1 / 1.2)} aria-label="Afastar">−</button>
+          <button onClick={() => { suavizar(); zoomEm(1 / 1.25) }} aria-label="Afastar">−</button>
           <span>{Math.round(vista.z * 100)}%</span>
-          <button onClick={() => zoomEm(1.2)} aria-label="Aproximar">+</button>
+          <button onClick={() => { suavizar(); zoomEm(1.25) }} aria-label="Aproximar">+</button>
           <button onClick={() => enquadrar()} className="larga">Enquadrar</button>
         </div>
         {mini && <div className="fe-mini" style={{ width: mini.w + 12, height: mini.h + 12 }} onPointerDown={(e) => {
@@ -578,4 +637,20 @@ function CampoDoBloco({ campo, valor, aoMudar }: { campo: Campo; valor: unknown;
   return <label className="fe-campo"><span>{campo.rotulo}</span>{campo.tipo === 'area'
     ? <textarea rows={5} value={v} onChange={(e) => aoMudar(e.target.value)} placeholder={campo.dica} />
     : <input value={v} inputMode={campo.tipo === 'numero' ? 'numeric' : undefined} onChange={(e) => aoMudar(e.target.value)} placeholder={campo.dica} />}</label>
+}
+
+/** O topo da moldura da etapa: título, frase e, quando a etapa tem indicador, os números e a leitura. */
+function EtapaCab({ b, numeros }: { b: Bloco; numeros: Numeros }) {
+  const l = lerEtapa(b, numeros)
+  const desc = typeof b.conteudo.descricao === 'string' ? b.conteudo.descricao : ''
+  return <div className="fe-etapa-cab">
+    <b>{b.titulo}</b>{b.subtitulo && <small>{b.subtitulo}</small>}
+    {l && <div className={`fe-etapa-kpis tom-${l.tom}`}>
+      <span><em>{l.entrada == null ? '—' : l.entrada.toLocaleString('pt-BR')}</em>{l.rotuloEntrada}</span>
+      {!l.mesmaFonte && <span><em>{l.saida == null ? '—' : l.saida.toLocaleString('pt-BR')}</em>{l.rotuloSaida}</span>}
+      {l.conversao != null && <span className="conv"><em>{pct(l.conversao)}</em>{l.meta != null ? `meta ${pct(l.meta)}` : 'conversão'}</span>}
+      {l.custo != null && <span><em>{reais(l.custo)}</em>por {typeof b.conteudo.rotuloCusto === 'string' ? b.conteudo.rotuloCusto : 'resultado'}</span>}
+    </div>}
+    {(l?.frase || desc) && <p className="fe-etapa-leitura">{l?.frase || desc}</p>}
+  </div>
 }

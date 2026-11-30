@@ -15,37 +15,40 @@ export function modeloDoFunilPerpetuo(novoId: () => string): { blocos: NovoBloco
   const blocos: NovoBloco[] = []
   const ligacoes: L[] = []
   const ids: Record<string, string> = {}
-  const COL = 1000
-  const etapa = (k: string, col: number, titulo: string, subtitulo: string, altura = 720, largura = 880) => {
-    ids[k] = novoId()
-    blocos.push({ id: ids[k], tipo: 'etapa', titulo, subtitulo, situacao: 'construir', x: col * COL, y: 0, largura, altura, conteudo: {}, metrica: null })
+  // a posição vem da organização automática no fim: cada etapa empilha os blocos em até 2 colunas
+  const ordem: Array<{ etapa: string; col: number; dy: number; i: number }> = []
+  const etapas: string[] = []
+  let atual = ''
+  const etapa = (k: string, _col: number, titulo: string, subtitulo: string, _altura = 0, _largura = 0, conteudo: Record<string, unknown> = {}) => {
+    ids[k] = novoId(); atual = k; etapas.push(k)
+    blocos.push({ id: ids[k], tipo: 'etapa', titulo, subtitulo, situacao: 'construir', x: 0, y: 0, largura: 700, altura: 600, conteudo: { ...(INDICADORES[k] ?? {}), ...conteudo }, metrica: null })
   }
-  const b = (k: string, tipo: NovoBloco['tipo'], col: number, dx: number, dy: number, titulo: string, subtitulo: string, situacao: NovoBloco['situacao'], conteudo: Record<string, unknown>, metrica: NovoBloco['metrica'] = null, largura: number | null = null) => {
+  const b = (k: string, tipo: NovoBloco['tipo'], _col: number, dx: number, dy: number, titulo: string, subtitulo: string, situacao: NovoBloco['situacao'], conteudo: Record<string, unknown>, metrica: NovoBloco['metrica'] = null, _largura: number | null = null) => {
     ids[k] = novoId()
-    blocos.push({ id: ids[k], tipo, titulo, subtitulo, situacao, x: col * COL + dx, y: dy, largura, altura: null, conteudo, metrica })
+    ordem.push({ etapa: atual, col: dx < 300 ? 0 : 1, dy, i: blocos.length })
+    blocos.push({ id: ids[k], tipo, titulo, subtitulo, situacao, x: 0, y: 0, largura: null, altura: null, conteudo, metrica })
   }
   const liga = (de: string, para: string, rotulo = '') => ligacoes.push({ de: ids[de], para: ids[para], rotulo })
 
   // 1 · Anúncios -------------------------------------------------------------
-  etapa('e1', 0, '1 · Anúncios', 'Os 5 criativos aprovados em 30/11, sem a data de 09/11', 1180)
+  etapa('e1', 0, '1 · Anúncios', 'Os 5 criativos aprovados em 30/11, sem a data de 09/11', 0, 0, { descricao: 'Investido e cliques vêm da Meta (conta do Naor). Os cadastros vêm do pixel e do banco, no período do topo.' })
   const ad = (k: string, dy: number, titulo: string, sub: string, video: string, texto: string, publico: string, notas: string, situacao: NovoBloco['situacao'] = 'parte') =>
     b(k, 'anuncio', 0, 40, dy, titulo, sub, situacao, { video: `/funil/${video}.mp4`, capa: `/funil/${video}.jpg`, texto, botao: 'Cadastre-se', publico, notas })
   ad('nb1', 90, 'NB1 · "Mil, dois mil, três mil no seu bolso"', 'Campeão de 09/11: R$ 5,32 por cadastro', 'nb1-v2',
     'Você não paga nada para entrar. Só compartilha 10% do que lucrar. Assista à próxima aula e escolha o seu horário.', 'Aberto 20+, Quente e perfil do Instagram', 'Cortados: eleições (1:09) e a data, o iMac e a viagem (2:09 a 2:24). Cartão final de 3,5 s.')
-  ad('nb2', 300, 'NB2 · "Compartilha 10% comigo. É justo?"', 'R$ 5,51 por cadastro em 09/11', 'nb2-v2',
+  ad('nb2', 360, 'NB2 · "Compartilha 10% comigo. É justo?"', 'R$ 5,51 por cadastro em 09/11', 'nb2-v2',
     'O que eu fizer você lucrar, você compartilha 10% comigo. É justo? Veja como funciona na próxima aula.', 'Quente e perfil do Instagram', 'Mesmo vídeo do NB1, com outro gancho. Roda junto para testar o gancho.')
-  ad('nb4', 510, 'NB4 · "Se você já foi meu aluno"', 'Só público quente (ex-alunos)', 'nb4-v2',
+  ad('nb4', 630, 'NB4 · "Se você já foi meu aluno"', 'Só público quente (ex-alunos)', 'nb4-v2',
     'Se você já foi meu aluno, presta atenção: tenho um convite exclusivo para você.', 'Lista de alunos, quem engajou e semelhante', 'Cortado: iMac, viagem e "dia 9 de novembro" (1:00 a 1:18).')
-  ad('irl2', 720, 'IRL 2 · "Eu cobrava 2 mil"', 'O único aprovado na Assinatura (~R$ 3,28)', 'irl2-v4',
+  ad('irl2', 900, 'IRL 2 · "Eu cobrava 2 mil"', 'O único aprovado na Assinatura (~R$ 3,28)', 'irl2-v4',
     'Eu cobrava uns 2 mil reais. Hoje você entra sem pagar nada e só compartilha 10% do lucro.', 'Aberto 35+', 'Versão limpa, sem palavrão. Cartão final novo.')
-  ad('tarja3', 930, 'Tarja 3 · "Vendedores de curso"', 'Mesmo tema do bloco 3 da aula', 'tarja3-v4',
+  ad('tarja3', 1170, 'Tarja 3 · "Vendedores de curso"', 'Mesmo tema do bloco 3 da aula', 'tarja3-v4',
     'Os vendedores de curso ficaram revoltados: aqui você copia ao vivo e só paga com o próprio lucro.', 'Aberto 25+', 'Versão limpa. Cartão final novo.')
-  b('nota1', 'nota', 0, 480, 90, 'O que mede', '', 'existe', { texto: 'Investido e cliques vêm da Meta (conta do Naor). Os cadastros vêm do pixel e do banco, no período do topo.' }, null, 340)
   b('meta', 'acao', 0, 480, 330, 'Campanha na Meta', 'Verba inicial baixa, subir aos poucos', 'construir', { quem: 'Tiago (monta) e Naor (dá o OK)', oque: 'Conjuntos que deram certo em 09/11: Aberto 20+, Quente e perfil do Instagram.\nCriativos enviados para revisão até sexta à noite.' }, { fonte: 'meta_gasto', rotulo: 'Investido no período' }, 340)
   for (const k of ['nb1', 'nb2', 'nb4', 'irl2', 'tarja3']) liga(k, 'meta')
 
   // 2 · Página da aula ---------------------------------------------------------
-  etapa('e2', 1, '2 · Página da aula', 'globalflytrade.com/n/aula · VSL curta e o botão', 820)
+  etapa('e2', 1, '2 · Página da aula', 'globalflytrade.com/n/aula · VSL curta e o botão', 0, 0, { descricao: 'VSL curta de propósito (o Naor grava): só para entender e querer assistir. Pixel do Naor em todos os passos, com utm nos anúncios.' })
   b('pagina', 'pagina', 1, 40, 90, 'Página da aula', '/n/aula · onde o anúncio cai', 'construir', {
     url: 'globalflytrade.com/n/aula',
     secoes: [
@@ -58,8 +61,6 @@ export function modeloDoFunilPerpetuo(novoId: () => string): { blocos: NovoBloco
       { titulo: 'Não precisa comprar nenhum produto', texto: 'O dinheiro fica na sua conta, no seu nome, numa corretora regulada desde 1999. Você saca quando quiser.', botao: 'Escolher o meu horário' },
     ],
   }, { fonte: 'meta_cliques', rotulo: 'Cliques no link' }, 300)
-  b('vsl', 'nota', 1, 400, 420, 'VSL curta', 'O Naor grava', 'construir', { texto: 'Curta de propósito: só para entender como funciona e querer assistir. A história forte fica para a aula.' }, null, 300)
-  b('pixel', 'acao', 1, 400, 590, 'Pixel em todos os passos', 'Visita, cadastro, agendou, entrou, viu a oferta', 'construir', { quem: 'Tiago', oque: 'Pixel do Naor com utm nos anúncios para medir cada passo deste funil.' }, null, 300)
   liga('meta', 'pagina')
 
   // 3 · Inscrição --------------------------------------------------------------
@@ -125,7 +126,7 @@ export function modeloDoFunilPerpetuo(novoId: () => string): { blocos: NovoBloco
   b('print', 'condicao', 6, 40, 620, 'Mandou o print em 24 h?', '', 'construir', { pergunta: 'Mandou o print do saldo em até 24 horas?' }, null, 300)
   b('confere', 'acao', 6, 40, 820, 'Conferir e liberar', 'Print ou conta vinculada', 'decidir', { quem: 'Victor e a equipe (escala por horário)', oque: 'Confere o saldo de pelo menos US$ 20 e libera o acesso. A decidir: por print ou automático pela conta vinculada.' }, { fonte: 'liberados', rotulo: 'Acessos liberados' }, 300)
   b('w6', 'whatsapp', 6, 400, 860, 'Lembrete das 24 h', 'Para quem não mandou o print', 'construir', { quando: '20 horas depois da aula', mensagens: [{ de: 'gf', texto: '{nome}, o seu acesso ainda está separado, mas vence em poucas horas ⏳\n\nFalta só colocar o saldo e mandar o print. Teve algum problema? Me conta aqui que a gente resolve.' }] }, null, 300)
-  liga('oferta', 'ativar', 'Gold'); liga('oferta', 'w5', 'Gold'); liga('w5', 'm3'); liga('w5', 'print'); liga('print', 'confere', 'Sim'); liga('print', 'w6', 'Não'); liga('w6', 'confere', 'Mandou depois')
+  liga('oferta', 'ativar', 'Gold'); liga('ativar', 'print', 'Mandou o print'); liga('oferta', 'w5', 'Gold'); liga('w5', 'm3'); liga('w5', 'print'); liga('print', 'confere', 'Sim'); liga('print', 'w6', 'Não'); liga('w6', 'confere', 'Mandou depois')
 
   // 8 · Acesso liberado ------------------------------------------------------------
   etapa('e8', 7, '8 · Acesso liberado', 'Mensagens de boas-vindas', 820, 560)
@@ -139,5 +140,42 @@ export function modeloDoFunilPerpetuo(novoId: () => string): { blocos: NovoBloco
   b('repasse', 'email', 8, 40, 400, 'Repasse de 30 dias', 'E-mail com QR Code e Pix', 'existe', { quando: 'No 30º dia', assunto: 'O seu repasse do mês', espia: '10% do lucro, com 48 horas para pagar', titulo: 'O seu mês na GlobalFly', corpo: 'Este é o resumo do seu lucro no mês e o repasse de 10%.\nVocê tem 48 horas para pagar pelo Pix. Não lucrou, não paga e continua no projeto.', botao: 'Pagar com Pix' }, null, 460)
   liga('w8', 'lives'); liga('lives', 'repasse', '30 dias')
 
+  // organização: colunas de 330 px, mockups mais altos que os cartões simples
+  const ALTO = new Set(['pagina', 'formulario', 'agenda', 'whatsapp', 'email', 'aula', 'oferta', 'anuncio'])
+  let xEtapa = 0
+  for (const k of etapas) {
+    const e = blocos.find((x) => x.id === ids[k])!
+    const meus = ordem.filter((o) => o.etapa === k)
+    const cols = Math.max(1, ...meus.map((o) => o.col + 1))
+    let alturaMax = 0
+    for (let c = 0; c < cols; c++) {
+      let y = 270
+      for (const o of meus.filter((m) => m.col === c).sort((a, z) => a.dy - z.dy)) {
+        const bl = blocos[o.i]
+        bl.x = xEtapa + 40 + c * 330; bl.y = y
+        y += (ALTO.has(bl.tipo) ? 500 : 230) + 30
+      }
+      alturaMax = Math.max(alturaMax, y)
+    }
+    e.x = xEtapa; e.y = 0; e.largura = 40 + Math.max(2, cols) * 330 + 10; e.altura = alturaMax + 20
+    xEtapa += (e.largura ?? 700) + 160
+  }
+
   return { blocos, ligacoes }
+}
+
+/**
+ * Os números e a leitura de cada etapa: de onde vem quem entra e quem sai, a conversão
+ * esperada (meta, em %) e o custo de cada um que sai. O editor calcula e escreve a leitura.
+ */
+const INDICADORES: Record<string, Record<string, unknown>> = {
+  e1: { entrada: 'meta_impressoes', saida: 'meta_cliques', meta: 1.5, rotuloEntrada: 'viram o anúncio', rotuloSaida: 'clicaram', custo: true, rotuloCusto: 'clique', foco: 'trocar o gancho dos 3 primeiros segundos ou o público' },
+  e2: { entrada: 'meta_cliques', saida: 'cadastros', meta: 25, rotuloEntrada: 'chegaram na página', rotuloSaida: 'deixaram os dados', custo: true, rotuloCusto: 'cadastro', foco: 'VSL mais curta e o botão logo no topo' },
+  e3: { entrada: 'cadastros', saida: 'cadastros', rotuloEntrada: 'se inscreveram', rotuloSaida: 'escolheram o horário', nota: 'A agenda ainda não mede o horário escolhido: entra quando a página estiver no ar.' },
+  e4: { entrada: 'cadastros', saida: 'live', meta: 40, rotuloEntrada: 'inscritos', rotuloSaida: 'entraram na aula', foco: 'lembrete de 1 hora antes e o link 10 minutos antes' },
+  e5: { entrada: 'live', saida: 'live', rotuloEntrada: 'entraram na sala', rotuloSaida: 'ficaram até a oferta', nota: 'A sala ainda não mede até onde cada um assistiu.' },
+  e6: { entrada: 'live', saida: 'liberados', meta: 20, rotuloEntrada: 'viram a oferta', rotuloSaida: 'ativaram ou compraram', custo: true, rotuloCusto: 'cliente', foco: 'a ordem da oferta e o bônus dos 30 primeiros' },
+  e7: { entrada: 'contas', saida: 'liberados', meta: 60, rotuloEntrada: 'abriram a conta', rotuloSaida: 'tiveram o acesso liberado', custo: true, rotuloCusto: 'ativação', foco: 'lembrete das 24 horas e ajuda para abrir a conta' },
+  e8: { entrada: 'liberados', saida: 'liberados', rotuloEntrada: 'liberados', rotuloSaida: 'receberam as boas-vindas' },
+  e9: { entrada: 'liberados', saida: 'liberados', rotuloEntrada: 'ativos', rotuloSaida: 'operando' },
 }

@@ -8,6 +8,9 @@ import { Fragment, type ReactNode } from 'react'
 import type { Bloco } from '../../core/teeds/funil'
 import { lista, txt } from './tipos'
 
+/** As fotos que a casa já usa (Super Live) e a assinatura da GF: o mockup fica com a cara da página de verdade. */
+const FOTO = { naor: 'https://globalflytrade.com/superlive/img/naor-estudio.webp', victor: 'https://globalflytrade.com/superlive/img/victor-estudio.webp', naorRosto: 'https://globalflytrade.com/superlive/img/naor-retrato.webp', victorRosto: 'https://globalflytrade.com/superlive/img/victor-retrato.webp' }
+const LOGO = '/globalfly-assinatura-clara.png'
 const EXEMPLO: Record<string, string> = { nome: 'Marcos', horario: '19h', link: 'globalflytrade.com/n/aula/sala', dia: 'hoje', parceiro: 'Naor' }
 const preencher = (t: string) => t.replace(/\{(\w+)\}/g, (m, k: string) => EXEMPLO[k] ?? m)
 
@@ -32,11 +35,11 @@ function MockPagina({ b }: { b: Bloco }) {
       {s.map((x, i) => {
         const midia = txt(x, 'midia').toLowerCase()
         return <section key={i} className={`fm-pg-sec ${i === 0 ? 'heroi' : ''}`}>
-          {i === 0 && <div className="fm-pg-logo">GF</div>}
+          {i === 0 && <img className="fm-pg-logo" src={LOGO} alt="GlobalFly Trade" draggable={false} />}
           {txt(x, 'titulo') && (i === 0 ? <h3>{preencher(txt(x, 'titulo'))}</h3> : <h4>{preencher(txt(x, 'titulo'))}</h4>)}
-          {midia === 'vsl' && <div className="fm-video"><span>▶</span><small>VSL curta</small></div>}
+          {midia === 'vsl' && <div className="fm-video"><img src={FOTO.naor} alt="" draggable={false} /><img src={FOTO.victor} alt="" draggable={false} /><span>▶</span><small>{i === 0 ? 'VSL curta · 2 min' : 'Passo a passo · 5 min'}</small></div>}
           {midia === 'cabine' && <div className="fm-cabine"><div className="fm-cab-topo"><b>GF Falcon</b><em>+ US$ 16,16</em></div><svg viewBox="0 0 120 40" preserveAspectRatio="none"><polyline points="0,30 12,28 24,32 36,22 48,24 60,15 72,18 84,10 96,12 108,6 120,8" /></svg><div className="fm-cab-ops"><span className="g">+2,79</span><span className="g">+5,67</span><span className="p">−5,00</span><span className="g">+16,16</span></div></div>}
-          {midia === 'fotos' && <div className="fm-fotos"><div><span>NB</span><small>Naor</small></div><div><span>VC</span><small>Victor</small></div></div>}
+          {midia === 'fotos' && <div className="fm-fotos"><div><img src={FOTO.naorRosto} alt="" draggable={false} /><small>Naor Bezerra</small></div><div><img src={FOTO.victorRosto} alt="" draggable={false} /><small>Victor Cordeiro</small></div></div>}
           {midia === 'depoimentos' && <div className="fm-depo">{['“Fiz o primeiro saque em dólar”', '“Copiei ao vivo e deu certo”'].map((d) => <blockquote key={d}>{d}<small>Aluno · autorização pendente</small></blockquote>)}</div>}
           {midia.startsWith('http') || midia.startsWith('/') ? <img className="fm-img" src={txt(x, 'midia')} alt="" /> : null}
           {linhas(txt(x, 'texto')).map((l, j) => l.startsWith('- ') ? <p key={j} className="fm-li">{l.slice(2)}</p> : <p key={j}>{l}</p>)}
@@ -63,7 +66,7 @@ function MockAgenda({ b }: { b: Bloco }) {
   const horas = (txt(b.conteudo, 'horarios') || '17h, 19h, 21h').split(',').map((h) => h.trim()).filter(Boolean)
   const vagas = [2, 1, 3]
   return <Celular><div className="fm-form"><div className="fm-folha"><span className="fm-alca" />
-    <div className="fm-ag-topo"><span className="fm-av">NB</span><div><b>Sessão de Ativação GFT</b><small>Aula online · cerca de 65 min</small></div></div>
+    <div className="fm-ag-topo"><span className="fm-av foto"><img src={FOTO.naorRosto} alt="" /></span><div><b>Sessão de Ativação GFT</b><small>Aula online · cerca de 65 min</small></div></div>
     <h4>{preencher(txt(b.conteudo, 'titulo') || 'Escolha o seu horário')}</h4>
     <div className="fm-slots">{horas.slice(0, 3).map((h, i) => <div key={h} className={`fm-slot ${i === 0 ? 'sel' : ''}`}><b>{i < 2 ? 'Hoje' : 'Amanhã'} · {h}</b><em>{vagas[i] ?? 2} {vagas[i] === 1 ? 'vaga' : 'vagas'}</em></div>)}</div>
     <div className="fm-mes">{Array.from({ length: 28 }, (_, i) => <span key={i} className={i < 2 ? 'enc' : i === 25 || i === 27 ? 'liv' : 'esg'}>{i + 1}</span>)}</div>
@@ -96,12 +99,12 @@ function MockEmail({ b }: { b: Bloco }) {
   </div>
 }
 
-function MockAnuncio({ b }: { b: Bloco }) {
-  const v = txt(b.conteudo, 'video'), capa = txt(b.conteudo, 'capa')
+function MockAnuncio({ b, mini }: { b: Bloco; mini?: boolean }) {
+  const v = mini ? '' : txt(b.conteudo, 'video'), capa = txt(b.conteudo, 'capa')
   return <Celular>
     <div className="fm-ad">
       {v ? <video src={v} poster={capa || undefined} controls playsInline preload="none" /> : capa ? <img src={capa} alt="" /> : <div className="fm-ad-vazio">Sem vídeo ainda</div>}
-      <div className="fm-ad-pe"><div className="fm-ad-perfil"><span className="fm-av">NB</span><b>naorbezerra_</b><small>Patrocinado</small></div>
+      <div className="fm-ad-pe"><div className="fm-ad-perfil"><span className="fm-av foto"><img src={FOTO.naorRosto} alt="" /></span><b>naorbezerra_</b><small>Patrocinado</small></div>
         {txt(b.conteudo, 'texto') && <p>{txt(b.conteudo, 'texto')}</p>}
         <span className="fm-botao cheio">{txt(b.conteudo, 'botao') || 'Cadastre-se'}</span></div>
     </div>
@@ -111,7 +114,7 @@ function MockAnuncio({ b }: { b: Bloco }) {
 function MockAula({ b }: { b: Bloco }) {
   const bl = lista(b.conteudo, 'blocos'), chat = lista(b.conteudo, 'chat')
   return <div className="fm-aula">
-    <div className="fm-aula-video"><span className="fm-aovivo">● AO VIVO</span><div className="fm-aula-duo"><span>NB</span><span>VC</span></div><small>{txt(b.conteudo, 'apresentam') || 'Naor e Victor'} · {txt(b.conteudo, 'duracao') || '65 min'}</small>
+    <div className="fm-aula-video"><span className="fm-aovivo">● AO VIVO</span><div className="fm-aula-duo"><img src={FOTO.naor} alt="" draggable={false} /><img src={FOTO.victor} alt="" draggable={false} /></div><small>{txt(b.conteudo, 'apresentam') || 'Naor e Victor'} · {txt(b.conteudo, 'duracao') || '65 min'}</small>
       <div className="fm-aula-oferta"><span className="fm-botao cheio">Quero garantir</span><span className="fm-botao">Tenho dúvida</span></div></div>
     <div className="fm-aula-chat"><b>Chat · 1.284 assistindo</b>{(chat.length ? chat : [{ nome: 'Carla', texto: 'Boa noite' }]).map((x, i) => <p key={i}><b>{txt(x, 'nome')}</b> {txt(x, 'texto')}</p>)}</div>
     {bl.length > 0 && <ol className="fm-aula-trilho">{bl.map((x, i) => <li key={i}><b>{txt(x, 'titulo')}</b><small>{txt(x, 'tempo')}</small></li>)}</ol>}
@@ -133,14 +136,14 @@ function MockSimples({ b }: { b: Bloco }) {
   return <div className={`fm-simples t-${b.tipo}`}>{corpo}</div>
 }
 
-export function Mockup({ bloco }: { bloco: Bloco }) {
+export function Mockup({ bloco, mini }: { bloco: Bloco; mini?: boolean }) {
   switch (bloco.tipo) {
     case 'pagina': return <MockPagina b={bloco} />
     case 'formulario': return <MockFormulario b={bloco} />
     case 'agenda': return <MockAgenda b={bloco} />
     case 'whatsapp': return <MockWhats b={bloco} />
     case 'email': return <MockEmail b={bloco} />
-    case 'anuncio': return <MockAnuncio b={bloco} />
+    case 'anuncio': return <MockAnuncio b={bloco} mini={mini} />
     case 'aula': return <MockAula b={bloco} />
     case 'oferta': return <MockOferta b={bloco} />
     default: return <MockSimples b={bloco} />
