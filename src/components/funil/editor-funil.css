@@ -594,9 +594,9 @@
 .fe-area.longe .fe-metrica b { font-size: min(calc(11px / var(--zf, 1)), 48px); }
 .fe-area.longe .fe-rotulo { display: none; }
 /* a placa da etapa: escala junto com o afastamento para continuar legível (até 2,6×) */
-.fe-area.longe .fe-etapa-cab { --k: clamp(1, calc(.55 / var(--zf, 1)), 2.6); transform: scale(var(--k)); transform-origin: 0 0; right: auto; width: calc((100% - 48px) / var(--k)); }
+.fe-area.longe .fe-etapa-cab { --k: clamp(1, calc(.55 / var(--zf, 1)), 4); transform: scale(var(--k)); transform-origin: 0 0; right: auto; width: calc((100% - 48px) / var(--k)); }
 .fe-area.longe .fe-etapa-cab > small, .fe-area.longe .fe-etapa-leitura { display: none; }
-.fe-area.longe .fe-abandono-txt { transform: scale(clamp(1, calc(.55 / var(--zf, 1)), 2.6)); transform-origin: top center; }
+.fe-area.longe .fe-abandono-txt { transform: scale(clamp(1, calc(.55 / var(--zf, 1)), 4)); transform-origin: top center; }
 .fe-area.longe .fe-etapa { border-color: rgba(240,196,99,.42); background: linear-gradient(180deg, rgba(14,34,60,.78), rgba(5,21,40,.42)); }
 .fe-area.longe .fe-etapa-cab > b { grid-column: 1 / -1; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.1; }
 .fe-area.longe .fe-etapa-cab > .fe-etapa-gente { grid-column: 1 / -1; grid-row: 2; justify-self: start; }

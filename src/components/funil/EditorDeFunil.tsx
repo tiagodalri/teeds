@@ -21,7 +21,7 @@ import './editor-funil.css'
 interface Vista { x: number; y: number; z: number }
 type Selecao = { tipo: 'bloco' | 'ligacao'; id: string } | null
 const LARG = 240
-const ZMIN = 0.15, ZMAX = 2
+const ZMIN = 0.08, ZMAX = 2
 const dentro = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
 const novoId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`)
 const ler = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }
@@ -1002,7 +1002,7 @@ function FluxoAoVivo({ caminhos, ralos, vista, realce, ligado }: {
       if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr) }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H)
       const v = vista.current, s = agora / 1000
-      if (v.z < 0.1) return
+      if (v.z < 0.07) return
       const foco = realce.current
       const ponto = (p: { x1: number; y1: number; x2: number; y2: number; m: number }, u: number) => {
         // curva cúbica: (x1,y1) (x1+m,y1) (x2-m,y2) (x2,y2)
