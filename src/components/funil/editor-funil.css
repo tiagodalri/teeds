@@ -680,3 +680,24 @@ a.fe-btn { text-decoration: none; }
 .fp-degrau-barra i { display: block; height: 100%; width: var(--w); border-radius: inherit; background: linear-gradient(90deg, #D9A93E, #F3CE73); transform-origin: left; animation: fp-enche .8s cubic-bezier(.2,.8,.2,1) both; }
 @keyframes fp-enche { from { transform: scaleX(0) } to { transform: scaleX(1) } }
 @media (prefers-reduced-motion: reduce) { .fp-ret-col i, .fp-degrau-barra i { animation: none; } }
+
+/* 01/12/2026 — etapa 2 (números vivos): a barra da meta em cada etapa. O trilho vai até 125% da meta,
+   a marca dourada é a meta e o preenchimento cresce da esquerda quando a etapa aparece ou o número muda. */
+.fe-meta { display: grid; gap: 6px; margin-top: 10px; }
+.fe-meta-trilho { position: relative; height: 10px; border-radius: 99px; background: rgba(147,166,189,.14); overflow: visible; }
+.fe-meta-trilho i { position: absolute; inset: 0 auto 0 0; width: var(--w); border-radius: inherit; background: linear-gradient(90deg, rgba(240,196,99,.55), #F0C463); transform-origin: left; animation: fp-enche 1.1s cubic-bezier(.2,.8,.2,1) both; transition: width .9s cubic-bezier(.2,.8,.2,1); }
+.fe-meta.tom-bom .fe-meta-trilho i { background: linear-gradient(90deg, rgba(22,199,132,.5), #16C784); box-shadow: 0 0 14px rgba(22,199,132,.45); }
+.fe-meta.tom-ruim .fe-meta-trilho i { background: linear-gradient(90deg, rgba(255,107,116,.45), #FF6B74); }
+.fe-meta-trilho b { position: absolute; top: -5px; bottom: -5px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: #F3F0E9; box-shadow: 0 0 0 2px rgba(4,13,27,.9); }
+.fe-meta-legenda { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; color: #93A6BD; }
+.fe-meta-legenda span:first-child { color: #F3F0E9; font-weight: 700; }
+.fe-meta.compacta { margin-top: 0; }
+.fe-meta.compacta .fe-meta-trilho { height: .32em; }
+.fe-meta.compacta .fe-meta-trilho b { top: -.18em; bottom: -.18em; width: .14em; margin-left: -.07em; box-shadow: none; }
+.fe-area.longe .fe-etapa-cab > .fe-meta:not(.compacta) { display: none; }
+@media (prefers-reduced-motion: reduce) { .fe-meta-trilho i { animation: none; transition: none; } }
+.fe-seta-linha { stroke-linecap: round; transition: stroke-width .6s cubic-bezier(.2,.8,.2,1); }
+.fe-meta.vazia { visibility: hidden; }
+/* o número que conta herda tudo de quem o contém (os "span" das placas e dos totais têm caixa e borda) */
+span.fe-conta.fe-conta { display: inline; font: inherit; color: inherit; letter-spacing: inherit; padding: 0; margin: 0; background: none; border: 0; box-shadow: none; border-radius: 0; gap: 0; min-width: 0; white-space: nowrap; }
+.fe-area.longe .fe-etapa-cab > .fe-etapa-tag { justify-self: stretch; width: 82%; }

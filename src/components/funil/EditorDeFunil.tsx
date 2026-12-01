@@ -13,6 +13,7 @@ import { naPagina } from '../../core/escala'
 import { NOME_DA_FONTE, NOME_DA_SITUACAO, type Bloco, type FonteDaMetrica, type FunilApi, type Ligacao, type Mapa, type Metrica, type Numeros, type NovoBloco, type Situacao, type TipoBloco, type DetalhesDoFunil } from '../../core/teeds/funil'
 import { modeloDoFunilPerpetuo } from '../../core/teeds/funilModelos'
 import { Mockup } from './Mockups'
+import { BarraDaMeta, Conta } from './Vivo'
 import { PixelDetalhado, PixelDoCartao, pixelDoBloco, type PixelDoBloco } from './Pixel'
 import { lerEtapa, pct, reais } from './leitura'
 import { TotaisDoFunil, VisaoFunil, VisaoPaginas } from './Visoes'
@@ -31,6 +32,8 @@ const gravar = (k: string, v: string) => { try { localStorage.setItem(k, v) } ca
 const COM_VITRINE = new Set<TipoBloco>(['pagina', 'formulario', 'agenda', 'whatsapp', 'email', 'aula', 'oferta', 'anuncio'])
 const largDe = (b: Bloco) => b.largura ?? (COM_VITRINE.has(b.tipo) ? 290 : TIPO[b.tipo]?.largura ?? LARG)
 const hojeMenos = (d: number) => { const t = new Date(Date.now() - d * 864e5); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}` }
+const INTEIRO = (n: number) => Math.round(n).toLocaleString('pt-BR')
+const FMT_REAIS = (n: number) => `R$ ${Math.round(n).toLocaleString('pt-BR')}`
 const fmt = (n: number, fonte?: FonteDaMetrica) => fonte === 'meta_gasto' ? `R$ ${n.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}` : n.toLocaleString('pt-BR')
 
 export interface ParceiroDoFunil { codigo: string; nome: string }
@@ -691,6 +694,11 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     return le?.entrada ?? 0
   }
   const caminhos = useMemo(() => setas.map((s) => ({ id: s.l.id, x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2, m: s.meio, f: fluxoDe(s.l) })), [setas, numeros]) // eslint-disable-line react-hooks/exhaustive-deps
+  // 01/12/2026: a seta engrossa onde passa mais gente (raiz quadrada: a diferença aparece, e a seta fina ainda se vê)
+  const espessura = useMemo(() => {
+    const maior = Math.max(1, ...caminhos.map((c) => c.f || 0))
+    return caminhos.map((c) => { if (!(c.f > 0)) return null; const k = Math.sqrt(c.f / maior); return { w: +(1.8 + 8 * k).toFixed(2), o: +(0.6 + 0.4 * k).toFixed(2) } })
+  }, [caminhos])
   const ralos = useMemo(() => etapas.map((e) => {
     const l = lerEtapa(e, numeros)
     if (!l || l.mesmaFonte || l.entrada == null || l.saida == null || l.saida >= l.entrada) return null
@@ -795,10 +803,10 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
         <div ref={mundo} className="fe-mundo" style={{ transform: `translate(${v.x}px, ${v.y}px) scale(${v.z})` }}>
           {etapas.map((b) => <MolduraDaEtapa key={b.id} b={b} sel={sel?.id === b.id} numeros={numeros} subiu={subiu} />)}
           <svg className="fe-setas" width="1" height="1">
-            <defs><marker id="fe-ponta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" /></marker></defs>
+            <defs><marker id="fe-ponta" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="16" markerHeight="16" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" /></marker></defs>
             {setas.map((s, i) => <g key={s.l.id} data-de={s.l.de} data-para={s.l.para} data-ligacao={s.l.id} className={`fe-seta ${s.ativa ? 'ativa' : ''} ${caminhos[i]?.f > 0 ? 'com-fluxo' : ''}`}>
               <path className="fe-seta-toque" d={s.d} onPointerDown={(e) => { e.stopPropagation(); setSel({ tipo: 'ligacao', id: s.l.id }) }} />
-              <path className="fe-seta-linha" d={s.d} markerEnd="url(#fe-ponta)" />
+              <path className="fe-seta-linha" d={s.d} markerEnd="url(#fe-ponta)" style={espessura[i] ? { strokeWidth: espessura[i].w, strokeOpacity: espessura[i].o } : undefined} />
             </g>)}
             {linhaTemp && <path className="fe-seta-temp" d={linhaTemp} />}
           </svg>
@@ -923,15 +931,16 @@ function EtapaCab({ b, numeros, subiu }: { b: Bloco; numeros: Numeros; subiu: Re
   const acesa = fonte && subiu[fonte] && Date.now() - subiu[fonte] < 6000
   const desc = typeof b.conteudo.descricao === 'string' ? b.conteudo.descricao : ''
   return <div className="fe-etapa-cab">
-    {l && l.entrada != null && <span className={`fe-etapa-gente ${acesa ? 'acesa' : ''}`}><i />{l.entrada.toLocaleString('pt-BR')} <small>pessoas nesta etapa</small></span>}
+    {l && l.entrada != null && <span className={`fe-etapa-gente ${acesa ? 'acesa' : ''}`}><i /><Conta v={l.entrada} fmt={INTEIRO} /> <small>pessoas nesta etapa</small></span>}
     <b>{b.titulo}</b>{b.subtitulo && <small>{b.subtitulo}</small>}
     {l && <div className={`fe-etapa-kpis tom-${l.tom}`}>
-      <span><em>{l.entrada == null ? '—' : l.entrada.toLocaleString('pt-BR')}</em>{l.rotuloEntrada}</span>
-      {!l.mesmaFonte && <span><em>{l.saida == null ? '—' : l.saida.toLocaleString('pt-BR')}</em>{l.rotuloSaida}</span>}
-      {l.conversao != null && <span className="conv"><em>{pct(l.conversao)}</em>{l.meta != null ? `meta ${pct(l.meta)}` : 'conversão'}</span>}
+      <span><em><Conta v={l.entrada} fmt={INTEIRO} /></em>{l.rotuloEntrada}</span>
+      {!l.mesmaFonte && <span><em><Conta v={l.saida} fmt={INTEIRO} /></em>{l.rotuloSaida}</span>}
+      {l.conversao != null && <span className="conv"><em><Conta v={l.conversao} fmt={pct} /></em>{l.meta != null ? `meta ${pct(l.meta)}` : 'conversão'}</span>}
       {l.acimaDaEntrada && <span className="outras"><em>+ outras origens</em>conversão não medível</span>}
-      {l.custo != null && <span><em>{reais(l.custo)}</em>por {typeof b.conteudo.rotuloCusto === 'string' ? b.conteudo.rotuloCusto : 'resultado'}</span>}
+      {l.custo != null && <span><em><Conta v={l.custo} fmt={reais} /></em>por {typeof b.conteudo.rotuloCusto === 'string' ? b.conteudo.rotuloCusto : 'resultado'}</span>}
     </div>}
+    {l && <BarraDaMeta l={l} />}
     {(l?.frase || desc) && <p className="fe-etapa-leitura">{l?.frase || desc}</p>}
     <EtiquetaDeLonge titulo={b.titulo} l={l} />
   </div>
@@ -944,8 +953,9 @@ function EtiquetaDeLonge({ titulo, l }: { titulo: string; l: ReturnType<typeof l
   return <div className="fe-etapa-tag">
     <span className="n">{num ? `ETAPA ${num}` : 'ETAPA'}</span>
     <span className="t">{nome}</span>
-    <span className="d">{l && l.entrada != null && <><i /><b>{l.entrada.toLocaleString('pt-BR')}</b>{l.conversao == null && ' pessoas'}</>}
-      {l && l.conversao != null && <>{l.entrada != null && ' · '}<em className={`tom-${l.tom}`}>{pct(l.conversao)}</em></>}</span>
+    <span className="d">{l && l.entrada != null && <><i /><b><Conta v={l.entrada} fmt={INTEIRO} /></b>{l.conversao == null && ' pessoas'}</>}
+      {l && l.conversao != null && <>{l.entrada != null && ' · '}<em className={`tom-${l.tom}`}><Conta v={l.conversao} fmt={pct} /></em></>}</span>
+    {l && l.conversao != null ? <BarraDaMeta l={l} compacta /> : <div className="fe-meta compacta vazia" aria-hidden="true"><div className="fe-meta-trilho" /></div>}
   </div>
 }
 
@@ -1002,7 +1012,7 @@ const CartaoDoBloco = memo(function CartaoDoBloco({ i = 0, b, sel, saindo, valor
       {video && <button className="fe-assistir" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onClick={() => acoes.tocar(b.id)}><span>▶</span>{b.tipo === 'pagina' ? 'Ver a VSL' : 'Assistir'}</button>}
     </div>
     {txt(b.conteudo, 'url') && <span className="fe-url-bloco">🔗 {txt(b.conteudo, 'url')}</span>}
-    {b.metrica && <div className="fe-metrica"><b>{valor == null ? '—' : fmt(valor, b.metrica.fonte)}</b><small>{b.metrica.rotulo || NOME_DA_FONTE[b.metrica.fonte]}</small></div>}
+    {b.metrica && <div className="fe-metrica"><b><Conta v={valor} fmt={b.metrica.fonte === 'meta_gasto' ? FMT_REAIS : INTEIRO} /></b><small>{b.metrica.rotulo || NOME_DA_FONTE[b.metrica.fonte]}</small></div>}
     {pixel && <PixelDoCartao d={pixel} />}
     {enderecoParaAbrir(b) && <a className="fe-abrir" href={enderecoParaAbrir(b)} target="_blank" rel="noopener" title="Abre a página numa aba nova, em prévia: não conta visita" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>Abrir página <span aria-hidden="true">↗</span></a>}
     <span className="fe-porta entra" aria-hidden="true" />

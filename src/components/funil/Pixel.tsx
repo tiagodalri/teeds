@@ -1,6 +1,7 @@
 import { memo } from 'react'
 import type { Bloco, DetalhesDoFunil, NumerosDaPagina } from '../../core/teeds/funil'
 import { txt } from './tipos'
+import { Conta } from './Vivo'
 
 /*
   01/12/2026 (Tiago: "métricas de pixels aqui também", "video view também, quantos % assistidos").
@@ -74,9 +75,9 @@ export const PixelDoCartao = memo(function PixelDoCartao({ d }: { d: PixelDoBloc
     const m = d.m, v3 = m.video3s || 0
     return <div className="fp">
       <div className="fp-linha">
-        <span><b>{num(m.impressoes || 0)}</b><small>impressões</small></span>
+        <span><b><Conta v={m.impressoes || 0} fmt={num} /></b><small>impressões</small></span>
         <span><b>{(m.ctrLink || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%</b><small>CTR</small></span>
-        <span><b>{num(m.cadastros || 0)}</b><small>{m.cadastros ? `${reais((m.gasto || 0) / m.cadastros)} cada` : 'cadastros'}</small></span>
+        <span><b><Conta v={m.cadastros || 0} fmt={num} /></b><small>{m.cadastros ? `${reais((m.gasto || 0) / m.cadastros)} cada` : 'cadastros'}</small></span>
       </div>
       {v3 > 0 && <><div className="fp-video"><span>▶ <b>{num(v3)}</b> views</span><span><b>{pc(m.thruplay || 0, v3)}%</b> ThruPlay</span></div>
         <Retencao base={v3} rotulo="Quanto do vídeo do anúncio foi visto" marcos={[['25%', m.p25 || 0], ['50%', m.p50 || 0], ['75%', m.p75 || 0], ['95%', m.p95 || 0], ['100%', m.p100 || 0]]} /></>}
@@ -86,7 +87,7 @@ export const PixelDoCartao = memo(function PixelDoCartao({ d }: { d: PixelDoBloc
   if (!p.pessoas) return <div className="fp fp-vazio"><span className="fp-dot apagado" />Sem visitas no período</div>
   return <div className="fp">
     <div className="fp-linha">
-      <span><b>{num(p.pessoas)}</b><small>{p.pessoas === 1 ? 'pessoa' : 'pessoas'}</small></span>
+      <span><b><Conta v={p.pessoas} fmt={num} /></b><small>{p.pessoas === 1 ? 'pessoa' : 'pessoas'}</small></span>
       <span><b>{pc(p.r50, p.pessoas)}%</b><small>rolaram metade</small></span>
       {p.form_comecou > 0 ? <span><b>{pc(p.form_enviou, p.form_comecou)}%</b><small>enviaram</small></span> : <span><b>{pc(p.cliques, p.pessoas)}%</b><small>clicaram</small></span>}
     </div>
@@ -144,7 +145,7 @@ export function PixelDetalhado({ d, pixelMeta }: { d: PixelDoBloco; pixelMeta: A
     <h4>Pixel da página</h4>
     <p className="fp-det-nota"><code>{d.caminho}</code> · pessoas únicas no período, pelo nosso rastreio</p>
     {!p.pessoas ? <p className="fp-det-nota">Ninguém visitou esta página no período.</p> : <>
-      <div className="fp-grande"><b>{num(p.pessoas)}</b><span>{p.pessoas === 1 ? 'pessoa' : 'pessoas'} · {num(p.visitas)} {p.visitas === 1 ? 'visita' : 'visitas'}</span></div>
+      <div className="fp-grande"><b><Conta v={p.pessoas} fmt={num} /></b><span>{p.pessoas === 1 ? 'pessoa' : 'pessoas'} · {num(p.visitas)} {p.visitas === 1 ? 'visita' : 'visitas'}</span></div>
       <Degrau rotulo="Rolou 25%" v={p.r25} base={p.pessoas} />
       <Degrau rotulo="Rolou 50%" v={p.r50} base={p.pessoas} />
       <Degrau rotulo="Rolou 75%" v={p.r75} base={p.pessoas} />

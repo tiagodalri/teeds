@@ -7,11 +7,13 @@
 import type { Bloco, Numeros } from '../../core/teeds/funil'
 import { NOME_DA_SITUACAO } from '../../core/teeds/funil'
 import { Mockup } from './Mockups'
+import { Conta } from './Vivo'
 import { lerEtapa, pct, reais } from './leitura'
 import { TIPO, enderecoParaAbrir, txt } from './tipos'
 import { Funil3D, type EtapaDoFunil } from '../anuncios/Funil3D'
 import './funil3d.css'
 
+const INT = (x: number) => Math.round(x).toLocaleString('pt-BR')
 const n = (v: number | null | undefined) => (v == null ? '—' : v.toLocaleString('pt-BR'))
 const dentroDe = (e: Bloco, b: Bloco) => b.x >= e.x && b.y >= e.y && b.x < e.x + (e.largura ?? 700) && b.y < e.y + (e.altura ?? 600)
 
@@ -25,7 +27,8 @@ export function TotaisDoFunil({ numeros }: { numeros: Numeros }) {
     ['Entraram na aula', n(live), cad && live != null ? `${pct((live / cad) * 100)} dos inscritos` : undefined],
     ['Acesso liberado', n(lib), g && lib ? `${reais(g / lib)} por ativação` : undefined],
   ]
-  return <div className="fe-totais">{itens.map(([r, v, d]) => <div key={r}><small>{r}</small><b>{v}</b>{d && <span>{d}</span>}</div>)}</div>
+  const vals: Array<[number | null | undefined, (x: number) => string]> = [[g, (x) => reais(x)], [imp, INT], [cl, INT], [cad, INT], [live, INT], [lib, INT]]
+  return <div className="fe-totais">{itens.map(([r, , d], i) => <div key={r}><small>{r}</small><b><Conta v={vals[i][0]} fmt={vals[i][1]} dur={1200} /></b>{d && <span>{d}</span>}</div>)}</div>
 }
 
 export function VisaoFunil({ blocos, numeros, aoAbrir }: { blocos: Bloco[]; numeros: Numeros; aoAbrir: (b: Bloco) => void }) {
