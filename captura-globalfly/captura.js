@@ -67,7 +67,8 @@ var GF = (function () {
     // 30/11/2026: a página da aula do webinário (/n/aula/) também é porta de entrada do parceiro
     var primeira = /^\/[a-z0-9]+\/(cadastro|aula)\/?$/.test(location.pathname)
     var codigo = DO_ENDERECO && (primeira || q.get('parceiro')) ? DO_ENDERECO : null
-    if (!codigo) return
+    // a prévia do admin (?previa=admin, ver PREVIA abaixo) não conta clique do parceiro
+    if (!codigo || q.get('previa') === 'admin') return
     var visitante = null
     try { visitante = JSON.parse(localStorage.getItem('globalfly.visitante') || 'null') } catch (e) {}
     if (!visitante || !/^[a-zA-Z0-9]{8,40}$/.test(visitante)) {
@@ -129,6 +130,11 @@ var GF = (function () {
   })()
   // teste local não suja a central (a não ser que se peça: localStorage gf.rastro.local = 1)
   var TESTE_LOCAL = /^(localhost|127\.|\[::1\])/.test(location.hostname) && !(function () { try { return localStorage.getItem('gf.rastro.local') } catch (e) { return null } })()
+  // 01/12/2026: o botão "Abrir página" do editor de funil abre com ?previa=admin. A página funciona
+  // normal, mas a visita não conta na Central, o pixel não recebe nada e o formulário não envia.
+  // Vale para a aba inteira (sessionStorage), então andar pelas páginas seguintes continua em prévia.
+  var PREVIA = (function () { try { if (new URLSearchParams(location.search).get('previa') === 'admin') sessionStorage.setItem('gf.previa', '1'); return sessionStorage.getItem('gf.previa') === '1' } catch (e) { return /[?&]previa=admin/.test(location.search) } })()
+  if (PREVIA) TESTE_LOCAL = true
   function rastro(evento, detalhe, email) {
     // a página do link antigo vai trocar de endereço: quem conta a visita é a nova (com a referência certa)
     if (TESTE_LOCAL || REDIRECIONANDO) return
@@ -226,7 +232,7 @@ var GF = (function () {
   function passo(nome) {
     rastro(nome)
     var v = visitante()
-    if (!DO_ENDERECO || !v || /^(localhost|127\.|\[::1\])/.test(location.hostname)) return
+    if (PREVIA || !DO_ENDERECO || !v || /^(localhost|127\.|\[::1\])/.test(location.hostname)) return
     try {
       fetch(SUPABASE + '/rest/v1/rpc/gf_funil_passo', {
         method: 'POST', keepalive: true, headers: { apikey: CHAVE, Authorization: 'Bearer ' + CHAVE, 'Content-Type': 'application/json' },
@@ -248,7 +254,7 @@ var GF = (function () {
     if (evento && NA_JORNADA[evento]) rastro(NA_JORNADA[evento])
     var id = PIXELS[DO_ENDERECO || '']
     // teste local não suja o pixel do parceiro
-    if (!id || /^(localhost|127\.|\[::1\])/.test(location.hostname)) return
+    if (PREVIA || !id || /^(localhost|127\.|\[::1\])/.test(location.hostname)) return
     try {
       if (!pixelPronto) {
         /* eslint-disable */
@@ -276,5 +282,5 @@ var GF = (function () {
     } catch (e) {}
   }
 
-  return { SENHA: SENHA, pixel: pixel, passo: passo, rastro: rastro, parceiro: parceiro, MOTOR: MOTOR, SUPABASE: SUPABASE, CHAVE: CHAVE, COMUNIDADE: COMUNIDADE, ler: ler, guardar: guardar, proxima: proxima, paginaComParceiro: paginaComParceiro }
+  return { PREVIA: PREVIA, SENHA: SENHA, pixel: pixel, passo: passo, rastro: rastro, parceiro: parceiro, MOTOR: MOTOR, SUPABASE: SUPABASE, CHAVE: CHAVE, COMUNIDADE: COMUNIDADE, ler: ler, guardar: guardar, proxima: proxima, paginaComParceiro: paginaComParceiro }
 })()

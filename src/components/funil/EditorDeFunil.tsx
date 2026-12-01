@@ -15,7 +15,7 @@ import { modeloDoFunilPerpetuo } from '../../core/teeds/funilModelos'
 import { Mockup } from './Mockups'
 import { lerEtapa, pct, reais } from './leitura'
 import { TotaisDoFunil, VisaoFunil, VisaoPaginas } from './Visoes'
-import { TIPO, TIPOS, type Campo, txt } from './tipos'
+import { TIPO, TIPOS, type Campo, enderecoParaAbrir, txt } from './tipos'
 import './editor-funil.css'
 
 interface Vista { x: number; y: number; z: number }
@@ -865,7 +865,7 @@ function Painel({ bloco, aba, setAba, valor, parceiros, tocar, aoMudar, aoFechar
       </>}
       {ligacoes.length > 0 && <div className="fe-ligados"><small>Ligado a</small>{ligacoes.map((l) => { const o = blocos[l.de === bloco.id ? l.para : l.de]; return o ? <span key={l.id}>{l.de === bloco.id ? '→' : '←'} {o.titulo}{l.rotulo ? ` (${l.rotulo})` : ''}</span> : null })}</div>}
     </div>
-    <div className="fe-painel-pe"><button className="fe-btn" onClick={aoCentralizar}>Centralizar</button><button className="fe-btn" onClick={aoDuplicar}>Duplicar</button><button className="fe-btn perigo" onClick={aoApagar}>Apagar</button></div>
+    <div className="fe-painel-pe">{enderecoParaAbrir(bloco) && <a className="fe-btn ouro" href={enderecoParaAbrir(bloco)} target="_blank" rel="noopener" title="Prévia: não conta visita">Abrir página ↗</a>}<button className="fe-btn" onClick={aoCentralizar}>Centralizar</button><button className="fe-btn" onClick={aoDuplicar}>Duplicar</button><button className="fe-btn perigo" onClick={aoApagar}>Apagar</button></div>
   </aside>
 }
 
@@ -977,6 +977,7 @@ const CartaoDoBloco = memo(function CartaoDoBloco({ i = 0, b, sel, saindo, valor
     </div>
     {txt(b.conteudo, 'url') && <span className="fe-url-bloco">🔗 {txt(b.conteudo, 'url')}</span>}
     {b.metrica && <div className="fe-metrica"><b>{valor == null ? '—' : fmt(valor, b.metrica.fonte)}</b><small>{b.metrica.rotulo || NOME_DA_FONTE[b.metrica.fonte]}</small></div>}
+    {enderecoParaAbrir(b) && <a className="fe-abrir" href={enderecoParaAbrir(b)} target="_blank" rel="noopener" title="Abre a página numa aba nova, em prévia: não conta visita" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>Abrir página <span aria-hidden="true">↗</span></a>}
     <span className="fe-porta entra" aria-hidden="true" />
     <span className="fe-porta sai" title="Puxe até outro bloco para ligar" onPointerDown={(e) => acoes.ligar(e, b.id)} />
   </div>

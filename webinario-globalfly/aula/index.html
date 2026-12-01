@@ -177,6 +177,7 @@
         ok = erro('telefone', dig.length < 10 || dig.length > 11 || /^0/.test(dig) ? 'Coloque o DDD e o número.' : '') && ok
         ok = erro('email', /^[^\s@<>,;]+@[^\s@<>,;]+\.[a-z]{2,24}$/i.test(email) ? '' : 'Confira o e-mail.') && ok
         if (!ok) { var p = form.querySelector('[aria-invalid="true"]'); if (p) p.focus(); GF.rastro('erro-campos', { webinario: campanha }); return }
+        if (GF.PREVIA) { mensagem.textContent = 'Prévia do admin: nada foi enviado.'; return }
         botao.disabled = true; botao.textContent = 'Um instante…'; mensagem.textContent = ''; mensagem.className = 'mensagem'
         var utm = new URLSearchParams(location.search), visitas = 1
         try { visitas = Math.min(1000, Number(localStorage.getItem('visitas-webinario-globalfly') || 0) + 1); localStorage.setItem('visitas-webinario-globalfly', String(visitas)) } catch (e) {}

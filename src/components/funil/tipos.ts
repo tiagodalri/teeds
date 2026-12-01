@@ -1,3 +1,4 @@
+import { LINKS_DA_REGUA } from '../../core/teeds/linkCurto'
 /**
  * O catálogo dos blocos do editor de funis: nome, cor, a frase que explica e os campos
  * que o painel de edição mostra. Os campos são declarados aqui para o painel e o mockup
@@ -134,3 +135,24 @@ export const TIPO: Record<TipoBloco, TipoDoCatalogo> = Object.fromEntries(TIPOS.
 /** Lê um texto do conteúdo sem quebrar quando o campo não existe ou não é texto. */
 export const txt = (c: Record<string, unknown>, k: string): string => (typeof c[k] === 'string' ? (c[k] as string) : c[k] == null ? '' : String(c[k]))
 export const lista = (c: Record<string, unknown>, k: string): Array<Record<string, unknown>> => (Array.isArray(c[k]) ? (c[k] as Array<Record<string, unknown>>).filter((x) => x && typeof x === 'object') : [])
+
+/**
+ * 01/12/2026 (Tiago: "quero um botão: abrir página"). O endereço que o botão Abrir página abre: o da
+ * página (campo url) ou, numa mensagem, a página para onde o link curto dela leva (/n/r/<código> ->
+ * /n/<página>/), sem passar pelo link curto, que contaria um clique. Vai com ?previa=admin: a página
+ * abre normal, mas não conta visita, não manda evento ao pixel e não envia formulário.
+ */
+export function enderecoParaAbrir(b: { conteudo: Record<string, unknown> }): string {
+  const ajeita = (u: string) => (/^https?:\/\//i.test(u) ? u : `https://${u.replace(/^\/+/, '')}`)
+  let u = txt(b.conteudo, 'url').trim()
+  if (!u) {
+    const l = txt(b.conteudo, 'link').trim()
+    const m = /^(https?:\/\/[^/]+)\/([a-z])\/r\/([\w-]+)/i.exec(l)
+    const destino = m && LINKS_DA_REGUA.find((x) => x.codigo === m[3])
+    u = destino ? `${m![1]}/${m![2]}/${destino.pagina}/` : l
+  }
+  if (!u) return ''
+  const url = new URL(ajeita(u))
+  url.searchParams.set('previa', 'admin')
+  return url.toString()
+}

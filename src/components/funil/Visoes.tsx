@@ -8,7 +8,7 @@ import type { Bloco, Numeros } from '../../core/teeds/funil'
 import { NOME_DA_SITUACAO } from '../../core/teeds/funil'
 import { Mockup } from './Mockups'
 import { lerEtapa, pct, reais } from './leitura'
-import { TIPO, txt } from './tipos'
+import { TIPO, enderecoParaAbrir, txt } from './tipos'
 import { Funil3D, type EtapaDoFunil } from '../anuncios/Funil3D'
 import './funil3d.css'
 
@@ -89,7 +89,7 @@ export function VisaoPaginas({ blocos, aoAbrir }: { blocos: Bloco[]; aoAbrir: (b
               <b>{b.titulo}</b>
               {url && <span className="fe-url" title={b.situacao === 'existe' ? 'Abrir' : 'Página ainda não está no ar'}>🔗 {url}</span>}
               {quando && <span className="fe-quando">⏱ {quando}</span>}
-              <button className="fe-btn" onClick={() => aoAbrir(b)}>Ver no quadro e editar</button>
+              <div className="fe-peca-botoes">{enderecoParaAbrir(b) && <a className="fe-btn ouro" href={enderecoParaAbrir(b)} target="_blank" rel="noopener" title="Prévia: não conta visita">Abrir página ↗</a>}<button className="fe-btn" onClick={() => aoAbrir(b)}>Ver no quadro e editar</button></div>
             </div>
           </article>
         })}</div>
