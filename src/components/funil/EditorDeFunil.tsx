@@ -48,7 +48,15 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   /** A vista mora numa ref e é pintada direto no DOM (30/11: "lento de movimentar, lento pra dar zoom");
    *  o React só fica sabendo do zoom quando o gesto para (zFixo), para trocar o nível de detalhe. */
   const vistaRef = useRef<Vista>({ x: 40, y: 40, z: 0.6 })
-  const [zFixo, setZFixo] = useState(0.6)
+  const [zFixo, setZFixoBruto] = useState({ z: 0.6, longe: false })
+  /* 01/12/2026 (Tiago: "dar ou tirar o zoom rápido dá uns bugs, trava um pouquinho"): o zoom parado muda
+     o tamanho das letras de longe (--zf) e isso refaz o layout de todos os cartões. Agora --zf anda em
+     degraus de 25% (só refaz quando passa de um degrau) e o nível (perto/longe) é decidido à parte. */
+  const setZFixo = useCallback((z: number) => {
+    const longe = z < 0.5
+    const zf = longe ? Math.min(0.5, 0.5 * Math.pow(1.25, Math.ceil(Math.log(z / 0.5) / Math.log(1.25)))) : 0.6
+    setZFixoBruto((a) => (a.z === zf && a.longe === longe ? a : { z: +zf.toFixed(4), longe }))
+  }, [])
   const [tocar, setTocar] = useState<string | null>(null)
   const [sel, setSel] = useState<Selecao>(null)
   const [aba, setAba] = useState<'previa' | 'editar'>('previa')
@@ -85,7 +93,8 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   const miniRef = useRef<{ minX: number; minY: number; k: number } | null>(null)
   const tamRef = useRef({ w: 1000, h: 700 })
   const mapaIdRef = useRef(mapaId); mapaIdRef.current = mapaId
-  const tFim = useRef(0), quadro = useRef(0)
+  const tFim = useRef(0), quadro = useRef(0), tPesado = useRef(0)
+  const escudo = useRef<HTMLDivElement>(null)
   /* 01/12/2026 (Tiago: "experiência mega fluida, sem travar, sem delay, nível Apple"):
      - a vista pode PERSEGUIR um alvo (zoom da rodinha, botões, enquadrar): a cada quadro anda uma fração
        do caminho, como no iPhone; nada de salto seco de 26% por clique da rodinha;
@@ -123,17 +132,23 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     vistaRef.current = v
     // afastando muito a partir de uma imagem feita de perto, o navegador teria de pintar o quadro
     // inteiro na resolução de perto (quadros de 100 a 350 ms): redesenha já na escala menor
-    if (v.z < zNitido.current * 0.6 && performance.now() - ultimoAfiar.current > 180) { ultimoAfiar.current = performance.now(); afiar(v.z) }
+    if (v.z < zNitido.current * 0.45 && performance.now() - ultimoAfiar.current > 260) { ultimoAfiar.current = performance.now(); afiar(v.z) }
     if (!quadro.current) quadro.current = requestAnimationFrame(() => { quadro.current = 0; pintar() })
     const ar = area.current
-    if (ar && !ar.classList.contains('mexendo')) { ar.classList.add('mexendo'); if (mundo.current) mundo.current.style.pointerEvents = 'none' }
+    if (ar && !ar.classList.contains('mexendo')) { ar.classList.add('mexendo'); if (escudo.current) escudo.current.style.display = 'block' }
     window.clearTimeout(tFim.current)
     tFim.current = window.setTimeout(() => {
-      ar?.classList.remove('mexendo'); if (mundo.current) mundo.current.style.pointerEvents = ''
-      setZFixo(vistaRef.current.z)
-      afiar()
+      ar?.classList.remove('mexendo'); if (escudo.current) escudo.current.style.display = 'none'
+      // o trabalho pesado (nível de detalhe, redesenho nítido) espera a mão sossegar de verdade: quem
+      // para e volta a mexer logo em seguida não sente o tranco
+      window.clearTimeout(tPesado.current)
+      tPesado.current = window.setTimeout(() => {
+        if (area.current?.classList.contains('mexendo')) return
+        setZFixo(vistaRef.current.z)
+        afiar()
+      }, 120)
       if (mapaIdRef.current) gravar(`funil-vista-${mapaIdRef.current}`, JSON.stringify(vistaRef.current))
-    }, 160)
+    }, 140)
   }
   const pararMovimento = () => { alvo.current = null; cancelAnimationFrame(persegue.current); persegue.current = 0; cancelAnimationFrame(inercia.current); inercia.current = 0 }
   const perseguir = () => {
@@ -796,7 +811,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     {visao === 'paginas' && <VisaoPaginas blocos={lista} aoAbrir={(b) => { setVisao('quadro'); setSel({ tipo: 'bloco', id: b.id }); setAba('editar'); window.setTimeout(() => irPara(b), 60) }} />}
     {visao === 'quadro' && <div className="fe-totais-barra"><TotaisDoFunil numeros={numeros} /></div>}
     <div className="fe-corpo" hidden={visao !== 'quadro'}>
-      <div ref={area} className={`fe-area ${ligando ? 'ligando' : ''} ${zFixo < 0.5 ? 'longe' : ''}`} style={{ ['--zf' as string]: zFixo.toFixed(3) }} onDoubleClick={(e) => { if (!(e.target as HTMLElement).closest('[data-bloco]:not(.fe-etapa)')) { suavizar(); zoomEm(1.7, ponto(e)) } }} onPointerDown={aoApertarFundo} onPointerMove={aoMover} onPointerUp={aoSoltar} onPointerCancel={aoSoltar}>
+      <div ref={area} className={`fe-area ${ligando ? 'ligando' : ''} ${zFixo.longe ? 'longe' : ''}`} style={{ ['--zf' as string]: zFixo.z.toFixed(3) }} onDoubleClick={(e) => { if (!(e.target as HTMLElement).closest('[data-bloco]:not(.fe-etapa)')) { suavizar(); zoomEm(1.7, ponto(e)) } }} onPointerDown={aoApertarFundo} onPointerMove={aoMover} onPointerUp={aoSoltar} onPointerCancel={aoSoltar}>
         <div className="fe-ceu" aria-hidden="true"><div ref={fundo} className="fe-ceu-pontos" /></div>
         <div ref={grade} className="fe-grade" style={{ backgroundSize: `${24 * v.z}px ${24 * v.z}px`, backgroundPosition: `${v.x}px ${v.y}px` }} />
         {carregando && <p className="fe-carregando">Abrindo o funil…</p>}
@@ -815,6 +830,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
           <svg ref={setasFoco} className="fe-setas-foco" width="1" height="1" aria-hidden="true" />
         </div>
         <FluxoAoVivo caminhos={caminhos} ralos={ralos} vista={vistaRef} realce={realce} ligado={movimento && !carregando} />
+        <div ref={escudo} className="fe-escudo" aria-hidden="true" />
         <div ref={camadaRotulos} className="fe-mundo fe-mundo-rotulos" style={{ transform: `translate(${v.x}px, ${v.y}px) scale(${v.z})` }}>
           {setas.filter((s) => s.rot).map((s) => <span key={`r${s.l.id}`} data-de={s.l.de} data-para={s.l.para} className={`fe-rotulo ${s.ativa ? 'ativa' : ''}`} style={{ left: s.mx, top: s.my }} onPointerDown={(e) => { e.stopPropagation(); setSel({ tipo: 'ligacao', id: s.l.id }) }}>{s.rot}</span>)}
         </div>
@@ -1037,13 +1053,10 @@ function FluxoAoVivo({ caminhos, ralos, vista, realce, ligado }: {
     const c = tela.current; if (!c) return
     const ctx = c.getContext('2d'); if (!ctx) return
     if (!ligado) { ctx.clearRect(0, 0, c.width, c.height); return }
-    const brilho = (rgb: string) => {
-      const s = document.createElement('canvas'); s.width = s.height = 64
-      const g = s.getContext('2d')!; const r = g.createRadialGradient(32, 32, 0, 32, 32, 32)
-      r.addColorStop(0, `rgba(${rgb},1)`); r.addColorStop(0.32, `rgba(${rgb},1)`); r.addColorStop(0.42, `rgba(${rgb},.45)`); r.addColorStop(1, `rgba(${rgb},0)`)
-      g.fillStyle = r; g.fillRect(0, 0, 64, 64); return s
-    }
-    const ouro = brilho('240,196,99'), cinza = brilho('147,166,189'), vermelho = brilho('255,107,116')
+    /* 01/12/2026 (Tiago: "as bolinhas estão grotescas, atrapalham a visualização; mais suave e minimalista").
+       Cada pessoa é um ponto pequeno, do mesmo tamanho na tela em qualquer zoom, com um rastro curto e fino
+       que some. Aparece e some devagar nas pontas (não pisca em cima dos cartões), anda devagar e a
+       quantidade segue quem passa na seta (1 a 3). Quem sai da etapa é uma gota vermelha discreta. */
     let id = 0
     const desenhar = (agora: number) => {
       id = requestAnimationFrame(desenhar)
@@ -1058,43 +1071,57 @@ function FluxoAoVivo({ caminhos, ralos, vista, realce, ligado }: {
       const ponto = (p: { x1: number; y1: number; x2: number; y2: number; m: number }, u: number) => {
         // curva cúbica: (x1,y1) (x1+m,y1) (x2-m,y2) (x2,y2)
         const w = 1 - u
-        return [w * w * w * p.x1 + 3 * w * w * u * (p.x1 + p.m) + 3 * w * u * u * (p.x2 - p.m) + u * u * u * p.x2,
-          w * w * w * p.y1 + 3 * w * w * u * p.y1 + 3 * w * u * u * p.y2 + u * u * u * p.y2]
+        return [(w * w * w * p.x1 + 3 * w * w * u * (p.x1 + p.m) + 3 * w * u * u * (p.x2 - p.m) + u * u * u * p.x2) * v.z + v.x,
+          (w * w * w * p.y1 + 3 * w * w * u * p.y1 + 3 * w * u * u * p.y2 + u * u * u * p.y2) * v.z + v.y]
       }
+      // o ponto tem o mesmo tamanho na tela; de muito longe fica um pouco menor
+      const raio = Math.max(1.3, Math.min(2.4, 1.4 + v.z * 1.4))
+      const maior = Math.max(1, ...dados.current.caminhos.map((p) => p.f || 0))
+      ctx.lineCap = 'round'
       for (const p of dados.current.caminhos) {
-        const k = p.f > 0 ? Math.max(1, Math.min(6, Math.round(Math.log10(p.f + 1) * 1.6))) : 1
-        // com um cartão em foco, as ligações dele acendem e as outras quase somem
         const aceso = foco.size > 0 && foco.has(p.id), apagado = foco.size > 0 && !aceso
-        const dur = aceso ? 3.2 : 4.2, img = p.f > 0 || aceso ? ouro : cinza
-        const r = Math.max(2.6, (p.f > 0 ? 7 : 5) * v.z * (aceso ? 1.3 : 1)) * 2.4
-        const base = apagado ? 0.12 : p.f > 0 || aceso ? 1 : 0.5
+        if (apagado) continue
+        const comGente = p.f > 0 || aceso
+        const k = comGente ? 1 + Math.round(2 * Math.sqrt((p.f || 0) / maior)) : 1
+        const dur = (aceso ? 5 : 7) + (p.id.charCodeAt(0) % 5) * 0.4
+        const cor = comGente ? '243,206,115' : '147,166,189'
+        const forca = comGente ? (aceso ? 1 : 0.85) : 0.35
+        // a seta fora da tela não desenha nada
+        const [ax, ay] = ponto(p, 0), [bx, by] = ponto(p, 1)
+        if (Math.max(ax, bx) < -20 || Math.min(ax, bx) > W + 20 || Math.max(ay, by) < -60 && Math.min(ay, by) < -60 || Math.min(ay, by) > H + 60 && Math.max(ay, by) > H + 60) continue
         for (let i = 0; i < k; i++) {
-          const u = (s / dur + i / k) % 1
-          // a pessoa e um rastro de luz atrás dela
-          for (let t = 2; t >= 0; t--) {
-            const ut = u - t * 0.014; if (ut < 0) continue
-            const [x, y] = ponto(p, ut)
-            const sx = x * v.z + v.x, sy = y * v.z + v.y
-            if (sx < -20 || sy < -20 || sx > W + 20 || sy > H + 20) continue
-            const rr = r * (t === 0 ? 1 : t === 1 ? 0.7 : 0.45)
-            ctx.globalAlpha = base * (t === 0 ? 1 : t === 1 ? 0.42 : 0.18)
-            ctx.drawImage(img, sx - rr, sy - rr, rr * 2, rr * 2)
+          const u = (s / dur + i / k + (p.id.charCodeAt(1) % 7) / 7) % 1
+          const alfa = forca * Math.sin(Math.PI * u) ** 0.8
+          if (alfa < 0.02) continue
+          // o rastro: 5 pontos para trás, uma linha fina que vai sumindo
+          let [x0, y0] = ponto(p, u)
+          for (let t = 1; t <= 5; t++) {
+            const ut = u - t * 0.012; if (ut < 0) break
+            const [x1, y1] = ponto(p, ut)
+            ctx.strokeStyle = `rgba(${cor},${(alfa * 0.5 * (1 - t / 6)).toFixed(3)})`
+            ctx.lineWidth = raio * 1.5 * (1 - t / 7)
+            ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke()
+            x0 = x1; y0 = y1
           }
+          const [x, y] = ponto(p, u)
+          ctx.fillStyle = `rgba(${cor},${(alfa * 0.22).toFixed(3)})`
+          ctx.beginPath(); ctx.arc(x, y, raio * 2.4, 0, Math.PI * 2); ctx.fill()
+          ctx.fillStyle = `rgba(${cor},${alfa.toFixed(3)})`
+          ctx.beginPath(); ctx.arc(x, y, raio, 0, Math.PI * 2); ctx.fill()
         }
       }
       for (const q of dados.current.ralos) {
-        for (let i = 0; i < q.k; i++) {
-          const u = (s / 2.1 + i / q.k) % 1
-          const desvio = (((i * 37) % 100) / 100 - 0.5) * 200 + (i % 2 ? 26 : -30) * u
-          const x = q.x + desvio, y = q.y + 140 * u * u
-          const sx = x * v.z + v.x, sy = y * v.z + v.y
+        const n = Math.max(1, Math.min(3, Math.round(q.k / 3)))
+        for (let i = 0; i < n; i++) {
+          const u = (s / 3.4 + i / n) % 1
+          const desvio = (((i * 37) % 100) / 100 - 0.5) * 120
+          const sx = (q.x + desvio) * v.z + v.x, sy = (q.y + 110 * u * u) * v.z + v.y
           if (sx < -20 || sy < -20 || sx > W + 20 || sy > H + 20) continue
-          ctx.globalAlpha = u < 0.12 ? u / 0.12 : 1 - u
-          const r = Math.max(2.4, 6 * v.z * (1 - 0.6 * u)) * 2.4
-          ctx.drawImage(vermelho, sx - r, sy - r, r * 2, r * 2)
+          const alfa = 0.6 * Math.sin(Math.PI * u)
+          ctx.fillStyle = `rgba(255,107,116,${alfa.toFixed(3)})`
+          ctx.beginPath(); ctx.arc(sx, sy, raio * 0.9, 0, Math.PI * 2); ctx.fill()
         }
       }
-      ctx.globalAlpha = 1
     }
     id = requestAnimationFrame(desenhar)
     return () => cancelAnimationFrame(id)

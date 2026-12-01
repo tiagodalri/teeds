@@ -701,3 +701,6 @@ a.fe-btn { text-decoration: none; }
 /* o número que conta herda tudo de quem o contém (os "span" das placas e dos totais têm caixa e borda) */
 span.fe-conta.fe-conta { display: inline; font: inherit; color: inherit; letter-spacing: inherit; padding: 0; margin: 0; background: none; border: 0; box-shadow: none; border-radius: 0; gap: 0; min-width: 0; white-space: nowrap; }
 .fe-area.longe .fe-etapa-cab > .fe-etapa-tag { justify-self: stretch; width: 82%; }
+/* durante o gesto, uma película invisível por cima do quadro pega o mouse: os cartões não recebem
+   hover nem clique e nada no quadro precisa recalcular estilo (antes era pointer-events no quadro inteiro) */
+.fe-escudo { position: absolute; inset: 0; display: none; z-index: 6; cursor: grabbing; }
