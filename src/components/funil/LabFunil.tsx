@@ -1,10 +1,10 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { EditorDeFunil } from './EditorDeFunil'
 import type { Bloco, FunilApi, Ligacao, Mapa, MudancaDoFunil } from '../../core/teeds/funil'
 
 /** Laboratório: o editor de funis com dados em memória (?tela=funil). Começa vazio: o botão cria o modelo do Naor. */
 export default function LabFunil() {
-  const api = useMemo<FunilApi>(() => {
+  const api = useMemo<FunilApi & { semear?: (d: { mapa: Mapa; blocos: Bloco[]; ligacoes: Ligacao[] }) => void }>(() => {
     const mapas: Mapa[] = []
     const blocos = new Map<string, Bloco>()
     const ligacoes = new Map<string, Ligacao>()
@@ -14,6 +14,7 @@ export default function LabFunil() {
     const agora = () => new Date().toISOString()
     const espera = <T,>(v: T) => new Promise<T>((r) => setTimeout(() => r(v), 60))
     return {
+      semear: (d: { mapa: Mapa; blocos: Bloco[]; ligacoes: Ligacao[] }) => { mapas.push(d.mapa); for (const b of d.blocos) blocos.set(b.id, b); for (const l of d.ligacoes) ligacoes.set(l.id, l) },
       listarMapas: () => espera([...mapas]),
       criarMapa: (nome, parceiro) => { const m = { id: id(), nome, parceiro, descricao: '', atualizadoEm: agora() }; mapas.push(m); return espera(m) },
       renomearMapa: (i, nome) => { const m = mapas.find((x) => x.id === i)!; m.nome = nome; return espera({ ...m }) },
@@ -31,5 +32,16 @@ export default function LabFunil() {
       ouvir: (_m, f) => { ouvintes.add(f); return () => ouvintes.delete(f) },
     }
   }, [])
+  // ?dados=1 (01/12/2026): abre com uma cópia do mapa real (lab-dados/funil-naor.json, fora do git), para
+  // medir o quadro com o tamanho de verdade
+  const [pronto, setPronto] = useState(!new URLSearchParams(location.search).get('dados'))
+  useEffect(() => {
+    if (pronto) return
+    void fetch('/lab-dados/funil-naor.json').then((r) => r.json()).then((d: { mapa: Mapa; blocos: Bloco[]; ligacoes: Ligacao[] }) => {
+      api.semear?.(d)
+      setPronto(true)
+    }).catch(() => setPronto(true))
+  }, [api, pronto])
+  if (!pronto) return null
   return <div style={{ padding: 20 }}><EditorDeFunil api={api} parceiros={[{ codigo: 'n', nome: 'Naor (/n)' }, { codigo: 'v', nome: 'Victor (/v)' }]} /></div>
 }

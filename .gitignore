@@ -33,3 +33,4 @@ servidor/.lote-*
 servidor/fila-*.txt
 servidor/.repescagem.lock
 .estreias/
+lab-dados/

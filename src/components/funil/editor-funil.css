@@ -284,7 +284,6 @@
   background: radial-gradient(1200px 700px at 30% 20%, #0C1D33 0%, #051528 45%, #030A16 100%); border-color: #172C47; color: var(--fe-txt);
 }
 .fe-grade { background-image: radial-gradient(circle, rgba(183,141,57,.28) 1px, transparent 1.3px); opacity: .7; }
-.fe-mundo.suave { transition: transform .42s cubic-bezier(.2,.8,.2,1); }
 .fe-etapa { border: 1px solid rgba(183,141,57,.28); background: linear-gradient(180deg, rgba(12,29,51,.72), rgba(5,21,40,.35)); border-radius: 30px; box-shadow: inset 0 1px 0 rgba(240,196,99,.08); }
 .fe-etapa.sel { border-color: #B78D39; box-shadow: 0 0 0 3px rgba(183,141,57,.25); }
 .fe-etapa-cab { gap: 8px; }
@@ -429,8 +428,6 @@
 
 /* 30/11 noite — desempenho e usabilidade ("lento de movimentar, lento pra dar zoom") */
 @keyframes fe-onda { 0% { transform: scale(1); opacity: .6; } 100% { transform: scale(2.6); opacity: 0; } }
-.fe-area.mexendo .fe-mundo { will-change: transform; pointer-events: none; }
-.fe-area.mexendo .fe-bloco, .fe-area.mexendo .fe-porta { transition: none; }
 .fe-fluxo { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .fe-cheia-flutua { position: absolute; top: 12px; right: 12px; z-index: 6; padding: 8px 14px; border-radius: 12px; border: 1px solid rgba(183,141,57,.55); background: rgba(5,21,40,.92); color: #F0C463; font-weight: 700; font-size: 13px; cursor: pointer; }
 .fe-cheia-flutua:hover { background: #B78D39; color: #051528; }
@@ -530,15 +527,11 @@
 .fe-bloco.inclinado::after { opacity: 1; }
 .fe-bloco.inclinado .fe-vitrine { box-shadow: 0 14px 30px rgba(0,0,0,.45); }
 .fe-bloco.sel { transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(-4px); box-shadow: 0 0 0 3px rgba(183,141,57,.45), 0 24px 50px rgba(0,0,0,.5), 0 0 50px rgba(240,196,99,.15); }
-.fe-area.mexendo .fe-bloco { transition: none; }
 
 /* foco: o cartão e as ligações dele à frente, o resto em segundo plano */
-.fe-area.foco .fe-bloco:not(.realce) { opacity: .34; filter: saturate(.5); }
 .fe-area.foco .fe-bloco.realce:not(.inclinado) { box-shadow: 0 0 0 1px rgba(240,196,99,.45), 0 18px 40px rgba(0,0,0,.45); }
-.fe-area.foco .fe-seta:not(.realce) { opacity: .14; }
 .fe-seta { transition: opacity .3s; }
-.fe-seta.realce .fe-seta-linha { stroke: #F0C463; stroke-width: 3.5; filter: drop-shadow(0 0 6px rgba(240,196,99,.6)); }
-.fe-area.foco .fe-rotulo:not(.realce) { opacity: .2; }
+.fe-mundo-rotulos.foco .fe-rotulo:not(.realce) { opacity: .2; }
 .fe-rotulo { transition: opacity .3s, transform .3s; }
 .fe-rotulo.realce { transform: translate(-50%, -50%) scale(1.12); border-color: #F0C463; box-shadow: 0 0 0 3px rgba(240,196,99,.18), 0 8px 20px rgba(0,0,0,.5); }
 
@@ -570,3 +563,53 @@
 
 /* 01/12/2026: o link rastreado embaixo do botão do e-mail */
 .fm-mail-link { display: block; margin: 6px 0 0; font-size: 10px; color: #6b7a8c; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+
+/* 01/12/2026 — fluidez nível Apple (Tiago: "quando eu mexo muito rápido dá umas travadas").
+   As duas camadas do quadro ficam SEMPRE prontas na placa de vídeo: mover e aproximar só desloca a
+   imagem, sem redesenhar nada. Quando o gesto para, o editor redesenha uma vez na escala nova (nítido).
+   Antes a camada era criada no começo de cada gesto e desfeita no fim: duas travadas por movimento. */
+.fe-mundo { will-change: transform; backface-visibility: hidden; }
+.fe-mundo.redesenha { will-change: auto; }
+/* o foco: uma película só escurece o quadro (antes: filtro em 57 cartões); o cartão e as ligações
+   dele ficam por cima dela */
+.fe-veu { position: absolute; left: -40000px; top: -40000px; width: 100000px; height: 100000px; background: rgba(2,8,18,.66); opacity: 0; pointer-events: none; z-index: 2; transition: opacity .28s cubic-bezier(.2,.8,.2,1); will-change: opacity; }
+.fe-area.foco .fe-veu { opacity: 1; }
+.fe-bloco.realce { z-index: 3; }
+.fe-setas-foco { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 3; }
+.fe-setas-foco path { fill: none; stroke: #F0C463; stroke-width: 3; stroke-linecap: round; }
+.fe-setas-foco path.brilho { stroke: rgba(240,196,99,.22); stroke-width: 12; }
+
+/* 01/12/2026 — dois níveis de zoom, como o Mapas do iPhone (Tiago: "mais intuitivo, melhore as infos e
+   as visualizações"). De longe (abaixo de 32%) o detalhe que não dá para ler sai e entra o que importa,
+   em letra que se lê: a placa de cada etapa (título, pessoas, conversão) cresce na medida do zoom e cada
+   cartão mostra o próprio nome grande, na cor do tipo dele. O tamanho de nada muda: trocar de nível
+   não mexe no desenho nem nas setas. --zf é o zoom do quadro parado. */
+.fe-area.longe .fe-vitrine-escala { visibility: hidden; }
+.fe-area.longe .fe-vitrine { background: color-mix(in srgb, var(--cor) 16%, #050F1E); border-color: color-mix(in srgb, var(--cor) 45%, transparent); }
+.fe-vitrine::after { content: attr(data-longe); position: absolute; inset: 0; display: none; align-items: center; justify-content: center; padding: 14px; text-align: center;
+  font-size: min(calc(10.5px / var(--zf, 1)), 46px); line-height: 1.12; font-weight: 800; color: #F3F0E9; letter-spacing: -.01em; overflow: hidden; overflow-wrap: anywhere; }
+.fe-area.longe .fe-vitrine::after { display: flex; }
+.fe-area.longe .fe-bloco:not(:has(.fe-vitrine)) .fe-bloco-tit { font-size: min(calc(10px / var(--zf, 1)), 40px); line-height: 1.12; -webkit-line-clamp: 3; }
+.fe-area.longe .fe-mini-wa, .fe-area.longe .fe-mini-mail, .fe-area.longe .fe-mini-secoes, .fe-area.longe .fe-mini-nota, .fe-area.longe .fe-mini-cond, .fe-area.longe .fe-bloco-tipo, .fe-area.longe .fe-metrica small { visibility: hidden; }
+.fe-area.longe .fe-metrica b { font-size: min(calc(11px / var(--zf, 1)), 48px); }
+.fe-area.longe .fe-rotulo { display: none; }
+/* a placa da etapa: escala junto com o afastamento para continuar legível (até 2,6×) */
+.fe-area.longe .fe-etapa-cab { --k: clamp(1, calc(.55 / var(--zf, 1)), 2.6); transform: scale(var(--k)); transform-origin: 0 0; right: auto; width: calc((100% - 48px) / var(--k)); }
+.fe-area.longe .fe-etapa-cab > small, .fe-area.longe .fe-etapa-leitura { display: none; }
+.fe-area.longe .fe-abandono-txt { transform: scale(clamp(1, calc(.55 / var(--zf, 1)), 2.6)); transform-origin: top center; }
+.fe-area.longe .fe-etapa { border-color: rgba(240,196,99,.42); background: linear-gradient(180deg, rgba(14,34,60,.78), rgba(5,21,40,.42)); }
+.fe-area.longe .fe-etapa-cab > b { grid-column: 1 / -1; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.1; }
+.fe-area.longe .fe-etapa-cab > .fe-etapa-gente { grid-column: 1 / -1; grid-row: 2; justify-self: start; }
+.fe-area.longe .fe-etapa-cab > .fe-etapa-kpis { grid-row: 3; }
+.fe-area.longe .fe-etapa-cab > .fe-etapa-kpis { grid-row: 2; grid-column: 2; margin: 0; align-self: center; }
+.fe-area.longe .fe-etapa-cab > .fe-etapa-gente { grid-column: 1; }
+.fe-area.longe .fe-etapa-kpis span:not(.conv) { display: none; }
+.fe-area.longe .fe-etapa-kpis span.conv { padding: 6px 12px; }
+.fe-area.longe .fe-bloco:has(.fe-assistir) .fe-vitrine::after { align-items: flex-start; padding-top: 16%; }
+.fe-area.longe .fe-assistir { top: auto; bottom: 10px; transform: translate(-50%, 0) scale(1.5); transform-origin: bottom center; }
+.fe-vitrine::after, .fe-area.longe .fe-bloco-tit { overflow-wrap: break-word; word-break: normal; hyphens: auto; -webkit-hyphens: auto; }
+.fe-area.longe .fe-etapa-cab { z-index: 2; padding: 10px 14px 12px; margin: -10px 0 0 -14px; border-radius: 16px; background: rgba(4,13,27,.9); border: 1px solid rgba(240,196,99,.28); box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+.fe-area.longe .fe-etapa-gente small { white-space: nowrap; }
+.fe-area.longe .fe-etapa-cab > .fe-etapa-kpis { grid-row: 3; grid-column: 1 / -1; justify-self: start; }
+/* a placa fica como etiqueta logo acima da moldura: de longe ela nunca cobre os cartões */
+.fe-area.longe .fe-etapa-cab { top: auto; bottom: calc(100% + 14px); transform-origin: 0 100%; }
