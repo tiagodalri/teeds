@@ -54,13 +54,14 @@ export interface Painel {
 }
 type Situacao = 'prejuizo' | 'isento' | 'previa' | 'abaixo' | 'a-gerar' | 'aberta' | 'vencida' | 'paga' | 'cancelada'
 const ROTULO: Record<Situacao, string> = {
-  prejuizo: 'Sem lucro', isento: 'Isento', previa: 'Prévia', abaixo: 'Abaixo do mínimo', 'a-gerar': 'A gerar',
+  prejuizo: 'Sem lucro', isento: 'Isento', previa: 'Prévia', abaixo: 'Menos de 1 centavo', 'a-gerar': 'A gerar',
   aberta: 'Em aberto', vencida: 'Vencida', paga: 'Paga', cancelada: 'Cancelada',
 }
 
 /** Primeiro mês com operação real na GlobalFly. */
 const MES_INICIAL = '2026-10-01'
-const CHAVE_MINIMO = 'gf.compartilhamento.minimo'
+/** 01/12/2026, Tiago: "não tem valor mínimo". Todo cliente no lucro recebe fatura; só não sai fatura de menos de 1 centavo. */
+const MINIMO_BRL = 0
 
 async function rpc<T>(sessao: SessaoTeeds, nome: string, corpo: Record<string, unknown>): Promise<T> {
   const r = await fetch(`${SUPABASE.url}/rest/v1/rpc/${nome}`, {
@@ -121,8 +122,7 @@ export function CompartilhamentoDeReceita({ sessao, marca, parceiro, pedido = 0,
   const [dolar, setDolar] = useState<{ valor: number; quando: number; fonte: string } | null>(() => {
     const c = cotacoesGuardadas(); return c ? { valor: c.emReais.USD, quando: c.quando, fonte: c.fonte } : null
   })
-  const [minimo, setMinimo] = useState(() => { try { const v = Number(localStorage.getItem(CHAVE_MINIMO)); return Number.isFinite(v) && v >= 0 && localStorage.getItem(CHAVE_MINIMO) !== null ? v : 5 } catch { return 5 } })
-  const [minimoTexto, setMinimoTexto] = useState(() => minimo.toFixed(2).replace('.', ','))
+  const minimo = MINIMO_BRL
   const [busca, setBusca] = useState('')
   const [fPlano, setFPlano] = useState<'todos' | 'gold' | 'black' | 'prestige'>('todos')
   const [fSituacao, setFSituacao] = useState<'todas' | 'lucro' | Situacao>('todas')
@@ -154,7 +154,6 @@ export function CompartilhamentoDeReceita({ sessao, marca, parceiro, pedido = 0,
   }, [ler, mes])
   useEffect(() => { void lerDolar(); const t = window.setInterval(() => { if (!document.hidden) void lerDolar() }, 5 * 60_000); return () => window.clearInterval(t) }, [lerDolar])
   useEffect(() => { if (pedido) { void ler(); void lerDolar() } }, [pedido]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { try { localStorage.setItem(CHAVE_MINIMO, String(minimo)) } catch { /* opcional */ } }, [minimo])
 
   // modo simulado (16/11/2026, só admin): a tela inteira mostra a base simulada regulada nos termômetros do palco;
   // o painel real continua sendo lido por baixo (datas, percentuais e parceiros vêm dele), mas nada é gravado
@@ -298,7 +297,7 @@ export function CompartilhamentoDeReceita({ sessao, marca, parceiro, pedido = 0,
       <article className="cdr-kpi destaque">
         <span>{painel?.fechado ? `A receber · ${nomeMes}` : `Prévia a receber · ${nomeMes}`}</span>
         <strong>{painel ? reais(numeros.receber) : '—'}</strong>
-        <small>{painel ? `${dolares(numeros.usd)} de ${inteiro(numeros.cobrar)} ${numeros.cobrar === 1 ? 'cliente' : 'clientes'}${numeros.pagasBrl ? ` · ${reais(numeros.pagasBrl)} já recebido` : ''}${numeros.abaixo ? ` · ${inteiro(numeros.abaixo)} abaixo do mínimo` : ''}` : ''}</small>
+        <small>{painel ? `${dolares(numeros.usd)} de ${inteiro(numeros.cobrar)} ${numeros.cobrar === 1 ? 'cliente' : 'clientes'}${numeros.pagasBrl ? ` · ${reais(numeros.pagasBrl)} já recebido` : ''}` : ''}</small>
       </article>
       <button className={`cdr-kpi ${fSituacao === 'lucro' ? 'on' : ''}`} onClick={() => setFSituacao((f) => f === 'lucro' ? 'todas' : 'lucro')}>
         <span>Clientes no lucro</span><strong className="cdr-pos">{painel ? comSinal(numeros.lucroUsd) : '—'}</strong>
@@ -327,13 +326,8 @@ export function CompartilhamentoDeReceita({ sessao, marca, parceiro, pedido = 0,
       <div className="cdr-gerar-corpo">
         <dl>
           <div><dt>A gerar</dt><dd>{reais(numeros.aGerarBrl)}<small>{dolares(numeros.aGerarUsd)} × {cotacao ? reais(cotacao) : '—'}</small></dd></div>
-          <div><dt>Abaixo do mínimo</dt><dd>{inteiro(numeros.abaixo)}<small>{numeros.abaixo ? `${reais(numeros.abaixoBrl)} que não serão cobrados` : 'Ninguém'}</small></dd></div>
           <div><dt>Já geradas</dt><dd>{inteiro(numeros.geradas)}<small>{reais(numeros.geradasBrl)}</small></dd></div>
         </dl>
-        <label className="cdr-minimo"><span>Valor mínimo da fatura</span>
-          <span className="cdr-campo"><i>R$</i><input inputMode="decimal" value={minimoTexto} onChange={(e) => { setMinimoTexto(e.target.value); const v = e.target.value.trim() ? lerNumero(e.target.value) : 0; if (Number.isFinite(v) && v >= 0 && v <= 1000) setMinimo(v) }}
-            onBlur={() => setMinimoTexto(minimo.toFixed(2).replace('.', ','))} /></span>
-          <small>Abaixo disso, o cliente não recebe fatura no mês</small></label>
         {painel.geral
           ? <button className="admin-primary cdr-gerar-botao" disabled={!numeros.aGerar || !cotacao} onClick={() => setGerando({ usuarios: numeros.aGerarIds, usd: numeros.aGerarUsd, abaixo: numeros.abaixo, refazer: false })}>Gerar {numeros.aGerar ? inteiro(numeros.aGerar) : ''} {numeros.aGerar === 1 ? 'fatura' : 'faturas'}</button>
           : <p className="cdr-so-geral">Só o admin geral gera as faturas.</p>}
@@ -425,7 +419,7 @@ function ConfirmarGeracao({ sessao, marca, mes, cotacaoAgora, minimo, previa, us
       {feito
         ? <>
           <header><span className="rot">Pronto</span><h3>{inteiro(feito.geradas)} {feito.geradas === 1 ? 'fatura gerada' : 'faturas geradas'}</h3></header>
-          <p>Total de {reais(feito.total_brl)}, com vencimento em {dataCurta(vencimento)}.{feito.abaixo_minimo ? ` ${inteiro(feito.abaixo_minimo)} ${feito.abaixo_minimo === 1 ? 'cliente ficou' : 'clientes ficaram'} abaixo do mínimo e não ${feito.abaixo_minimo === 1 ? 'recebe' : 'recebem'} fatura.` : ''} Os clientes ainda não veem as faturas.</p>
+          <p>Total de {reais(feito.total_brl)}, com vencimento em {dataCurta(vencimento)}. Os clientes ainda não veem as faturas.</p>
           <footer><button className="admin-primary" onClick={onGerou}>Fechar</button></footer>
         </>
         : <>
@@ -439,7 +433,6 @@ function ConfirmarGeracao({ sessao, marca, mes, cotacaoAgora, minimo, previa, us
             <div><dt>Faturas</dt><dd>{inteiro(previa.n)}</dd></div>
             <div><dt>Total</dt><dd>{valida ? reais(Math.round(previa.usd * valor * 100) / 100) : '—'}<small>{dolares(previa.usd)}</small></dd></div>
             <div><dt>Vencimento</dt><dd>{dataCurta(vencimento)}</dd></div>
-            {!refazer && <div><dt>Mínimo</dt><dd>{reais(minimo)}<small>{previa.abaixo ? `${inteiro(previa.abaixo)} abaixo, sem fatura` : 'Ninguém abaixo'}</small></dd></div>}
           </dl>
           {erro && <p className="cdr-erro">{erro}</p>}
           <footer>
