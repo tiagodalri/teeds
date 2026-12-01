@@ -108,3 +108,24 @@ button.vnd-kpi:hover { border-color: color-mix(in srgb, var(--primary) 55%, var(
   .admin-main .vnd .rc-tabela.vnd-tab > .vnd-linha-eventos { display: block; padding: 12px 14px 16px; }
   .vnd-quem { margin: 0; padding: 0; }
 }
+
+/* 01/12/2026: de onde veio cada venda (utm e src do checkout) */
+.vnd-origens > header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 6px 16px; }
+.vnd-origens > header small { max-width: 420px; color: var(--muted); font-size: 10.5px; line-height: 1.45; }
+.vnd-origens ul { display: grid; gap: 6px; margin: 0; padding: 14px 20px 18px; list-style: none; }
+.vnd-origens li button { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(80px, 1fr) auto; align-items: center; gap: 14px; width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; color: var(--text); background: var(--bg); font: inherit; text-align: left; cursor: pointer; transition: border-color .15s, transform .15s; }
+.vnd-origens li button:hover { border-color: color-mix(in srgb, var(--primary) 55%, var(--border)); transform: translateY(-1px); }
+.vnd-origens li button.on { box-shadow: 0 0 0 1px var(--primary) inset; }
+.vnd-origens li button.sem .vnd-origem-nome { color: var(--muted); font-style: italic; }
+.vnd-origem-nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 650; }
+.vnd-origem-barra { height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--border) 60%, transparent); overflow: hidden; }
+.vnd-origem-barra i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--vnd-champanhe), var(--vnd-ouro)); }
+.vnd-origem-num { display: grid; justify-items: end; gap: 2px; text-align: right; }
+.vnd-origem-num b { font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vnd-origem-num small { color: var(--muted); font-size: 10px; }
+.vnd-tab small.vnd-origem { display: block; max-width: 100%; overflow: hidden; color: color-mix(in srgb, var(--vnd-ouro) 75%, var(--text)); text-overflow: ellipsis; white-space: nowrap; }
+.vnd-tab small.vnd-origem.sem { color: var(--muted); opacity: .7; }
+.vnd-origem-detalhe { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 10px; font-size: 11px; }
+.vnd-origem-detalhe b { margin-right: 4px; color: var(--muted); font-size: 10.5px; }
+.vnd-origem-detalhe code { padding: 2px 7px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); font-size: 10.5px; }
+@media (max-width: 640px) { .vnd-origens li button { grid-template-columns: minmax(0, 1fr) auto; } .vnd-origem-barra { grid-column: 1 / -1; order: 3; } }

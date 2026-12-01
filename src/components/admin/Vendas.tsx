@@ -25,6 +25,8 @@ interface Pedido {
   recusada: boolean; aguardando: boolean; abandono: boolean
   nome: string | null; parceiro: string | null; parceiro_nome: string | null; tem_cadastro: boolean
   conta: 'victor' | 'naor' | null; acesso_ativo: boolean
+  /** 01/12/2026: as marcações que o checkout recebeu (utm_*, src, sck), gravadas pelo servidor no aviso. */
+  origem?: Record<string, string> | null
 }
 interface Painel {
   agora: string; parceiro: string | null; precos: Record<string, number>
@@ -74,6 +76,33 @@ const ROTULO_EVENTO: Record<string, string> = {
 }
 const plano = (p: Pedido) => p.produto === 'gf-black' ? 'black' : p.produto === 'gf-prestige' ? 'prestige' : 'outro'
 const nomePlano = (p: Pedido) => p.produto === 'gf-black' ? 'Black' : p.produto === 'gf-prestige' ? 'Prestige' : p.produto_nome.replace(/^GF Member /, '')
+/* De onde veio a venda (01/12/2026, Tiago: "tudo trackeado"). As vendas de antes disso não têm marcação. */
+const NOME_FONTE: Record<string, string> = { whatsapp: 'WhatsApp', email: 'E-mail', instagram: 'Instagram', facebook: 'Facebook', fb: 'Facebook', ig: 'Instagram', meta: 'Meta', youtube: 'YouTube', tiktok: 'TikTok', telegram: 'Telegram', google: 'Google', push: 'Notificação' }
+const NOME_MEIO: Record<string, string> = { regua: 'régua', bio: 'bio', stories: 'stories', post: 'post', direct: 'direct', grupo: 'grupo', cpc: 'anúncio', paid: 'anúncio', ads: 'anúncio' }
+const NOME_CAMPANHA: Record<string, string> = { webinario: 'Webinário', 'cadastro-planos': 'Cadastro' }
+const SEM_MARCACAO = 'Sem marcação'
+function origemDe(p: Pedido): { chave: string; rotulo: string; detalhe: string } {
+  const o = p.origem ?? {}
+  const fonte = (o.utm_source ?? '').toLowerCase(), meio = (o.utm_medium ?? '').toLowerCase()
+  const nomeFonte = NOME_FONTE[fonte] ?? o.utm_source ?? ''
+  const campanha = NOME_CAMPANHA[(o.utm_campaign ?? '').toLowerCase()] ?? o.utm_campaign ?? ''
+  const detalhe = Object.entries(o).map(([k, v]) => `${k}=${v}`).join(' · ')
+  if (meio === 'regua') return { chave: `regua:${o.utm_content ?? ''}`, rotulo: `${nomeFonte || 'Mensagem'} · régua · ${o.utm_content || 'mensagem'}`, detalhe }
+  if (fonte || meio) {
+    const partes = [nomeFonte, NOME_MEIO[meio] ?? o.utm_medium, campanha].filter(Boolean)
+    return { chave: `${fonte}:${meio}:${(o.utm_campaign ?? '').toLowerCase()}`, rotulo: partes.join(' · '), detalhe }
+  }
+  if (o.src) {
+    // o src dos links do webinário: webinario-<n|v>-<origem> (ex.: webinario-n-msg-saiu, webinario-v-direto)
+    const w = /^webinario-([a-z0-9]+)-(.+)$/.exec(o.src.toLowerCase())
+    if (w) {
+      const resto = w[2].startsWith('msg-') ? `régua · ${w[2].slice(4)}` : w[2].split('-').map((x) => NOME_FONTE[x] ?? NOME_MEIO[x] ?? x).join(' · ')
+      return { chave: `src:${o.src}`, rotulo: `Webinário /${w[1]} · ${resto}`, detalhe }
+    }
+    return { chave: `src:${o.src}`, rotulo: o.src, detalhe }
+  }
+  return { chave: '', rotulo: SEM_MARCACAO, detalhe: '' }
+}
 const nomeConta = (c: Pedido['conta']) => c === 'naor' ? 'Cakto do Naor' : c === 'victor' ? 'Cakto do Victor' : 'Sem cadastro'
 
 export function Vendas({ sessao, marca, parceiro, pedido = 0, onAbrirCliente }: {
@@ -90,6 +119,7 @@ export function Vendas({ sessao, marca, parceiro, pedido = 0, onAbrirCliente }: 
   const [fPlano, setFPlano] = useState<'todos' | 'black' | 'prestige'>('todos')
   const [fConta, setFConta] = useState<'todas' | 'victor' | 'naor'>('todas')
   const [fSituacao, setFSituacao] = useState<'todas' | Situacao>('todas')
+  const [fOrigem, setFOrigem] = useState<string | null>(null)
   const [ordem, setOrdem] = useState<'recente' | 'valor'>('recente')
   const [aberto, setAberto] = useState<string | null>(null)
 
@@ -117,9 +147,10 @@ export function Vendas({ sessao, marca, parceiro, pedido = 0, onAbrirCliente }: 
     const l = doPeriodo.filter((p) => (fPlano === 'todos' || plano(p) === fPlano)
       && (fConta === 'todas' || p.conta === fConta)
       && (fSituacao === 'todas' || situacao(p) === fSituacao)
-      && (!q || semAcento(`${p.nome ?? ''} ${p.email} ${p.pedido}`).includes(q)))
+      && (fOrigem === null || origemDe(p).chave === fOrigem)
+      && (!q || semAcento(`${p.nome ?? ''} ${p.email} ${p.pedido} ${origemDe(p).rotulo} ${origemDe(p).detalhe}`).includes(q)))
     return ordem === 'valor' ? [...l].sort((a, b) => (b.valor ?? 0) - (a.valor ?? 0)) : l
-  }, [doPeriodo, busca, fPlano, fConta, fSituacao, ordem])
+  }, [doPeriodo, busca, fPlano, fConta, fSituacao, fOrigem, ordem])
 
   const numeros = useMemo(() => {
     const aprov = doPeriodo.filter((p) => situacao(p) === 'aprovada')
@@ -148,10 +179,23 @@ export function Vendas({ sessao, marca, parceiro, pedido = 0, onAbrirCliente }: 
     return dias.length > 1 ? { dias, max } : null
   }, [painel, doPeriodo, periodo, inicio, hoje])
 
+  /* As vendas aprovadas do período, agrupadas pela origem (a maior receita primeiro). */
+  const origens = useMemo(() => {
+    const mapa = new Map<string, { chave: string; rotulo: string; n: number; total: number }>()
+    for (const p of doPeriodo) {
+      if (situacao(p) !== 'aprovada') continue
+      const o = origemDe(p)
+      const g = mapa.get(o.chave) ?? { chave: o.chave, rotulo: o.rotulo, n: 0, total: 0 }
+      g.n++; g.total += p.valor ?? 0; mapa.set(o.chave, g)
+    }
+    const l = [...mapa.values()].sort((a, b) => b.total - a.total || b.n - a.n)
+    return { lista: l, max: Math.max(1, ...l.map((g) => g.total)), marcadas: l.filter((g) => g.chave).reduce((s, g) => s + g.n, 0) }
+  }, [doPeriodo])
+
   const ativos = { black: painel?.assinantes['gf-black'] ?? 0, prestige: painel?.assinantes['gf-prestige'] ?? 0 }
   const pagantes = ativos.black + ativos.prestige
-  const filtrando = busca.trim() !== '' || fPlano !== 'todos' || fConta !== 'todas' || fSituacao !== 'todas'
-  const limpar = () => { setBusca(''); setFPlano('todos'); setFConta('todas'); setFSituacao('todas') }
+  const filtrando = busca.trim() !== '' || fPlano !== 'todos' || fConta !== 'todas' || fSituacao !== 'todas' || fOrigem !== null
+  const limpar = () => { setBusca(''); setFPlano('todos'); setFConta('todas'); setFSituacao('todas'); setFOrigem(null) }
   const rotuloPeriodo = PERIODOS.find(([p]) => p === periodo)?.[1] ?? ''
   const soUmaConta = !!painel?.parceiro
 
@@ -178,6 +222,17 @@ export function Vendas({ sessao, marca, parceiro, pedido = 0, onAbrirCliente }: 
         <span className="vnd-conta-num"><strong>{reais(numeros[c].total)}</strong><small>{numeros[c].n} {numeros[c].n === 1 ? 'venda' : 'vendas'} · {numeros[c].black} Black · {numeros[c].prestige} Prestige</small></span>
       </button>)}
     </div>}
+
+    {painel && origens.lista.length > 0 && <section className="admin-card full vnd-origens">
+      <header><div><span className="rot">De onde vieram as vendas · {rotuloPeriodo}</span><h3>{origens.marcadas ? `${inteiro(origens.marcadas)} de ${inteiro(numeros.vendas)} com a origem marcada` : 'Nenhuma venda com a origem marcada ainda'}</h3></div>
+        <small>Pelo link de onde a pessoa chegou ao checkout (utm e src). Clique numa origem para ver as vendas dela.</small></header>
+      <ul>{origens.lista.map((g) => <li key={g.chave || 'sem'}>
+        <button type="button" className={`${fOrigem === g.chave ? 'on' : ''} ${g.chave ? '' : 'sem'}`} onClick={() => setFOrigem((f) => f === g.chave ? null : g.chave)} aria-pressed={fOrigem === g.chave}>
+          <span className="vnd-origem-nome">{g.rotulo}</span>
+          <span className="vnd-origem-barra"><i style={{ width: `${g.total / origens.max * 100}%` }} /></span>
+          <span className="vnd-origem-num"><b>{reais(g.total)}</b><small>{inteiro(g.n)} {g.n === 1 ? 'venda' : 'vendas'}</small></span>
+        </button></li>)}</ul>
+    </section>}
 
     {barras && <section className="admin-card full vnd-dias">
       <header><div><span className="rot">Receita por dia · {rotuloPeriodo}</span><h3>{reais(numeros.receita)}{numeros.juros > 0 && <small className="vnd-juros">{reais(numeros.juros)} são juros do parcelamento</small>}</h3></div>
@@ -223,7 +278,7 @@ export function Vendas({ sessao, marca, parceiro, pedido = 0, onAbrirCliente }: 
                 <i>{(p.nome || p.email || '?')[0].toUpperCase()}</i><b>{p.nome || 'Sem cadastro'}{(p.parceiro || p.tem_cadastro) && <SeloDoParceiro codigo={p.parceiro} nome={p.parceiro_nome} />}<small>{p.email}{!p.parceiro && !p.tem_cadastro ? ' · Sem cadastro' : ''}</small></b></button></span>
               <span><em className={`vnd-selo ${plano(p)}`}>{nomePlano(p)}</em></span>
               <span><b>{p.valor != null ? reais(p.valor) : '—'}</b><small>{pr != null ? (juros > 0.5 ? `preço ${reais(pr)} · ${reais(juros)} de juros` : `preço ${reais(pr)}`) : ''}</small></span>
-              <span>{nomeConta(p.conta)}</span>
+              <span>{nomeConta(p.conta)}<small className={`vnd-origem ${p.origem ? '' : 'sem'}`} title={origemDe(p).detalhe || 'A venda chegou sem utm nem src'}>{origemDe(p).rotulo}</small></span>
               <span>{dataHora(p.primeiro)}<small>{p.renovada ? 'com renovação' : ''}</small></span>
               <span><em className={`vnd-sit ${s}`}>{ROTULO_SITUACAO[s]}</em>{p.cancelou_renovacao && <small>não vai renovar</small>}</span>
               <span>{p.acesso_ativo ? <>Ativo{p.expira_em && <small>até {data(p.expira_em)}</small>}</> : s === 'aprovada' && !p.user_id ? <>Pendente<small>falta o cadastro</small></> : 'Sem acesso'}
@@ -231,6 +286,7 @@ export function Vendas({ sessao, marca, parceiro, pedido = 0, onAbrirCliente }: 
             </div>
             {aberto === p.pedido && <div className="vnd-linha-eventos">
               <span className="rot">Avisos da Cakto · pedido {p.pedido}</span>
+              {p.origem && <p className="vnd-origem-detalhe"><b>Origem</b>{Object.entries(p.origem).map(([k, v]) => <code key={k}>{k}={v}</code>)}</p>}
               <ol>{p.eventos.map((e, i) => <li key={i}><b>{ROTULO_EVENTO[e.evento] ?? e.evento}</b><small>{dataHora(e.em)}{e.acao === 'liberou' ? ' · liberou o acesso' : e.acao === 'renovou' ? ' · somou mais 1 ano' : e.acao === 'revogou' ? ' · tirou o acesso' : e.acao === 'sem-cadastro' ? ' · comprador sem cadastro' : ''}</small></li>)}</ol>
             </div>}
           </Fragment>

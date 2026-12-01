@@ -46,7 +46,7 @@ import { apagarPelaEquipe, arquivoPelaEquipe, bloquearContato, contatoPelaEquipe
 import { fichaCompleta, talvezSeja } from './ficha-cliente'
 import * as chatDoAssessor from './assessor-chat'
 import { assessorLiberado, assessorLiberadoPara, avisoRecebido, codigoDoPerfil, desligarZapi, desvincularPerfil, estadoDaConexao, estadoDoPerfil, ligarZapi, MARCA_DO_ASSESSOR, segredoConfere } from './zapi'
-import { aplicarNoBanco as aplicarNoBancoCakto, contaDoAviso, lerAviso as lerAvisoCakto, produtoDaCaktoNoBanco, segredosDoGancho } from './cakto'
+import { aplicarNoBanco as aplicarNoBancoCakto, contaDoAviso, guardarOrigem as guardarOrigemCakto, lerAviso as lerAvisoCakto, origemDoAviso as origemDoAvisoCakto, produtoDaCaktoNoBanco, segredosDoGancho } from './cakto'
 import { ehFamiliaGF } from '../../src/marca/marcas'
 
 /**
@@ -593,7 +593,9 @@ async function atenderPedido(req: IncomingMessage, res: ServerResponse) {
     const timestamp = String(req.headers['x-cakto-timestamp'] ?? '')
 
     let aviso = null
-    try { aviso = lerAvisoCakto(JSON.parse(cru)) } catch { /* corpo que não é JSON cai no mesmo lugar */ }
+    // 01/12/2026: de onde veio a venda (utm e src que o checkout recebeu dos links do site)
+    let origem: Record<string, string> | null = null
+    try { const corpo = JSON.parse(cru); aviso = lerAvisoCakto(corpo); origem = origemDoAvisoCakto(corpo) } catch { /* corpo que não é JSON cai no mesmo lugar */ }
 
     // Assinatura pelo cabeçalho; sem ela, aceita só se o `secret` do corpo bate.
     // Vale o segredo de qualquer conta da Cakto que vende a GF (Victor, Naor).
@@ -619,6 +621,11 @@ async function atenderPedido(req: IncomingMessage, res: ServerResponse) {
       if (r.repetido) console.log(`[cakto] ${aviso.pedido}/${aviso.evento} já tinha sido aplicado — nada a fazer`)
       else if (r.achou === false) console.warn(`[cakto] ${aviso.pedido}: ${quem} pagou e NÃO tem cadastro na GlobalFly — liberar à mão`)
       else console.log(`[cakto:${conta}] ${aviso.pedido}/${aviso.evento}: ${r.acao} ${r.produto} para ${quem}`)
+      // Só guarda a origem depois de a compra estar aplicada; não espera nem muda a resposta.
+      if (origem && !r.repetido) {
+        const desta = aviso
+        void guardarOrigemCakto(desta, origem).catch((e) => console.warn(`[cakto] ${desta.pedido}: origem não guardada — ${(e as Error).message}`))
+      }
       res.writeHead(200, tipo); return res.end(JSON.stringify({ ok: true, ...r }))
     } catch (e) {
       console.error(`[cakto] ${aviso.pedido}: não consegui aplicar — ${(e as Error).message}`)
