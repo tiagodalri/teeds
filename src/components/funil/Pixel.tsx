@@ -56,10 +56,12 @@ const reais = (v: number) => `R$ ${v.toLocaleString('pt-BR', { minimumFractionDi
 
 /** A curva de quanto do vídeo foi visto: uma barra por marco, a altura é o % de quem deu play. */
 function Retencao({ base, marcos, rotulo }: { base: number; marcos: Array<[string, number]>; rotulo: string }) {
+  // a barra mais alta é a do primeiro marco: dá para ler o formato da queda; o número em cima é o % real
+  const topo = Math.max(1, ...marcos.map(([, v]) => v))
   return <div className="fp-ret" aria-label={rotulo}>
-    {marcos.map(([nome, v]) => { const p = pc(v, base); return <div key={nome} className="fp-ret-col" title={`${num(v)} pessoas viram ${nome}`}>
+    {marcos.map(([nome, v]) => { const p = pc(v, base); return <div key={nome} className="fp-ret-col" title={`${num(v)} pessoas viram ${nome} (${p}% de ${num(base)})`}>
       <span className="fp-ret-pc">{p}%</span>
-      <i style={{ ['--h' as string]: `${Math.max(4, p)}%` }} />
+      <i style={{ ['--h' as string]: `${Math.max(4, Math.round((v / topo) * 100))}%` }} />
       <small>{nome}</small>
     </div> })}
   </div>
