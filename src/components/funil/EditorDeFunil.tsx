@@ -49,6 +49,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   const [sel, setSel] = useState<Selecao>(null)
   const [aba, setAba] = useState<'previa' | 'editar'>('previa')
   const [ligando, setLigando] = useState<{ de: string; x: number; y: number } | null>(null)
+  const ligandoRef = useRef(ligando); ligandoRef.current = ligando
   const [alturas, setAlturas] = useState<Record<string, number>>({})
   const [periodo, setPeriodo] = useState<number>(() => Number(ler('funil-periodo')) || 30)
   const [parceiro, setParceiro] = useState<string>(() => ler('funil-parceiro') || parceiros[0]?.codigo || '')
@@ -69,6 +70,9 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   const raiz = useRef<HTMLDivElement>(null)
   const mundo = useRef<HTMLDivElement>(null)
   const camadaRotulos = useRef<HTMLDivElement>(null)
+  const fundo = useRef<HTMLDivElement>(null)
+  /** as ligações do cartão sob o mouse: o FluxoAoVivo acende só elas */
+  const realce = useRef<Set<string>>(new Set())
   const grade = useRef<HTMLDivElement>(null)
   const rotuloZoom = useRef<HTMLSpanElement>(null)
   const janelaMini = useRef<HTMLElement>(null)
@@ -82,6 +86,8 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     const tr = `translate(${v.x}px, ${v.y}px) scale(${v.z})`
     if (mundo.current) mundo.current.style.transform = tr
     if (camadaRotulos.current) camadaRotulos.current.style.transform = tr
+    // o céu de pontos anda mais devagar que o quadro: dá a sensação de profundidade (só transform, nada repinta)
+    if (fundo.current) fundo.current.style.transform = `translate3d(${((v.x * 0.3) % 640) - 640}px, ${((v.y * 0.3) % 640) - 640}px, 0)`
     if (grade.current) { grade.current.style.backgroundSize = `${24 * v.z}px ${24 * v.z}px`; grade.current.style.backgroundPosition = `${v.x}px ${v.y}px` }
     if (rotuloZoom.current) rotuloZoom.current.textContent = `${Math.round(v.z * 100)}%`
     const mi = miniRef.current, j = janelaMini.current, t = tamRef.current
@@ -238,6 +244,51 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     el.addEventListener('scroll', travar)
     return () => { el.removeEventListener('wheel', aoRolar); el.removeEventListener('scroll', travar) }
   }, [roda, carregando, mapas.length, visao]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---------------------------------------------------------------- 3D e foco (30/11, Tiago: "mais 3D, cards animados, imersivo")
+  // O cartão sob o mouse inclina na direção dele, ganha um reflexo e acende as ligações; o resto do
+  // quadro fica em segundo plano. Tudo direto no DOM, só no cartão tocado: nada redesenha o quadro.
+  useEffect(() => {
+    const el = area.current; if (!el) return
+    if (typeof matchMedia !== 'undefined' && (matchMedia('(prefers-reduced-motion: reduce)').matches || !matchMedia('(hover: hover)').matches)) return
+    let atual: HTMLElement | null = null, quadroTilt = 0, ultimo: PointerEvent | null = null
+    const limpar = () => {
+      if (!atual) return
+      atual.classList.remove('inclinado'); atual.style.removeProperty('--rx'); atual.style.removeProperty('--ry')
+      el.classList.remove('foco'); el.querySelectorAll('.realce').forEach((n) => n.classList.remove('realce'))
+      realce.current = new Set(); atual = null
+    }
+    const focar = (c: HTMLElement) => {
+      atual = c; c.classList.add('inclinado', 'realce')
+      const id = c.dataset.bloco!, ids = new Set<string>()
+      el.querySelectorAll<SVGGElement>(`.fe-seta[data-de="${id}"], .fe-seta[data-para="${id}"]`).forEach((g) => {
+        g.classList.add('realce'); if (g.dataset.ligacao) ids.add(g.dataset.ligacao)
+        const outro = g.dataset.de === id ? g.dataset.para : g.dataset.de
+        el.querySelector(`.fe-bloco[data-bloco="${outro}"]`)?.classList.add('realce')
+      })
+      el.querySelectorAll(`.fe-rotulo[data-de="${id}"], .fe-rotulo[data-para="${id}"]`).forEach((r) => r.classList.add('realce'))
+      realce.current = ids
+      el.classList.add('foco')
+    }
+    const inclinar = () => {
+      quadroTilt = 0
+      const e = ultimo; if (!e || !atual) return
+      const r = atual.getBoundingClientRect(), px = (e.clientX - r.left) / r.width, py = (e.clientY - r.top) / r.height
+      atual.style.setProperty('--rx', `${((0.5 - py) * 9).toFixed(2)}deg`); atual.style.setProperty('--ry', `${((px - 0.5) * 11).toFixed(2)}deg`)
+      atual.style.setProperty('--gx', `${(px * 100).toFixed(1)}%`); atual.style.setProperty('--gy', `${(py * 100).toFixed(1)}%`)
+    }
+    const mover = (e: PointerEvent) => {
+      if (e.buttons || el.classList.contains('mexendo') || arrasto.current?.mexeu || ligandoRef.current) { limpar(); return }
+      const c = (e.target as HTMLElement).closest?.('.fe-bloco') as HTMLElement | null
+      if (c !== atual) { limpar(); if (c) focar(c) }
+      ultimo = e
+      if (atual && !quadroTilt) quadroTilt = requestAnimationFrame(inclinar)
+    }
+    el.addEventListener('pointermove', mover, { passive: true })
+    el.addEventListener('pointerleave', limpar)
+    el.addEventListener('pointerdown', limpar)
+    return () => { el.removeEventListener('pointermove', mover); el.removeEventListener('pointerleave', limpar); el.removeEventListener('pointerdown', limpar); cancelAnimationFrame(quadroTilt) }
+  }, [carregando, mapas.length, visao]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------------------------------------------------------------- salvar
   /** Campos mudados de cada bloco, esperando o envio: só eles vão no PATCH (não apaga a edição de outra pessoa). */
@@ -488,7 +539,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     const e = etapaDe(b); const le = e ? lerEtapa(e, numeros) : null
     return le?.entrada ?? 0
   }
-  const caminhos = useMemo(() => setas.map((s) => ({ x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2, m: s.meio, f: fluxoDe(s.l) })), [setas, numeros]) // eslint-disable-line react-hooks/exhaustive-deps
+  const caminhos = useMemo(() => setas.map((s) => ({ id: s.l.id, x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2, m: s.meio, f: fluxoDe(s.l) })), [setas, numeros]) // eslint-disable-line react-hooks/exhaustive-deps
   const ralos = useMemo(() => etapas.map((e) => {
     const l = lerEtapa(e, numeros)
     if (!l || l.mesmaFonte || l.entrada == null || l.saida == null || l.saida >= l.entrada) return null
@@ -587,23 +638,24 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     {visao === 'quadro' && <div className="fe-totais-barra"><TotaisDoFunil numeros={numeros} /></div>}
     <div className="fe-corpo" hidden={visao !== 'quadro'}>
       <div ref={area} className={`fe-area ${ligando ? 'ligando' : ''} ${zFixo < 0.32 ? 'longe' : ''}`} onDoubleClick={(e) => { if (!(e.target as HTMLElement).closest('[data-bloco]:not(.fe-etapa)')) { suavizar(); zoomEm(1.7, ponto(e)) } }} onPointerDown={aoApertarFundo} onPointerMove={aoMover} onPointerUp={aoSoltar} onPointerCancel={aoSoltar}>
+        <div className="fe-ceu" aria-hidden="true"><div ref={fundo} className="fe-ceu-pontos" /></div>
         <div ref={grade} className="fe-grade" style={{ backgroundSize: `${24 * v.z}px ${24 * v.z}px`, backgroundPosition: `${v.x}px ${v.y}px` }} />
         {carregando && <p className="fe-carregando">Abrindo o funil…</p>}
         <div ref={mundo} className="fe-mundo" style={{ transform: `translate(${v.x}px, ${v.y}px) scale(${v.z})` }}>
           {etapas.map((b) => <MolduraDaEtapa key={b.id} b={b} sel={sel?.id === b.id} numeros={numeros} subiu={subiu} />)}
           <svg className="fe-setas" width="1" height="1">
             <defs><marker id="fe-ponta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" /></marker></defs>
-            {setas.map((s, i) => <g key={s.l.id} className={`fe-seta ${s.ativa ? 'ativa' : ''} ${caminhos[i]?.f > 0 ? 'com-fluxo' : ''}`}>
+            {setas.map((s, i) => <g key={s.l.id} data-de={s.l.de} data-para={s.l.para} data-ligacao={s.l.id} className={`fe-seta ${s.ativa ? 'ativa' : ''} ${caminhos[i]?.f > 0 ? 'com-fluxo' : ''}`}>
               <path className="fe-seta-toque" d={s.d} onPointerDown={(e) => { e.stopPropagation(); setSel({ tipo: 'ligacao', id: s.l.id }) }} />
               <path className="fe-seta-linha" d={s.d} markerEnd="url(#fe-ponta)" />
             </g>)}
             {linhaTemp && <path className="fe-seta-temp" d={linhaTemp} />}
           </svg>
-          {lista.filter((b) => b.tipo !== 'etapa').map((b) => <CartaoDoBloco key={b.id} b={b} sel={sel?.id === b.id} saindo={apagados.includes(b.id)} perto={zFixo >= 0.32} valor={valorDe(b.metrica)} acoes={acoes} />)}
+          {lista.filter((b) => b.tipo !== 'etapa').map((b, i) => <CartaoDoBloco key={b.id} i={i} b={b} sel={sel?.id === b.id} saindo={apagados.includes(b.id)} perto={zFixo >= 0.32} valor={valorDe(b.metrica)} acoes={acoes} />)}
         </div>
-        <FluxoAoVivo caminhos={caminhos} ralos={ralos} vista={vistaRef} ligado={movimento && !carregando} />
+        <FluxoAoVivo caminhos={caminhos} ralos={ralos} vista={vistaRef} realce={realce} ligado={movimento && !carregando} />
         <div ref={camadaRotulos} className="fe-mundo fe-mundo-rotulos" style={{ transform: `translate(${v.x}px, ${v.y}px) scale(${v.z})` }}>
-          {setas.filter((s) => s.rot).map((s) => <span key={`r${s.l.id}`} className={`fe-rotulo ${s.ativa ? 'ativa' : ''}`} style={{ left: s.mx, top: s.my }} onPointerDown={(e) => { e.stopPropagation(); setSel({ tipo: 'ligacao', id: s.l.id }) }}>{s.rot}</span>)}
+          {setas.filter((s) => s.rot).map((s) => <span key={`r${s.l.id}`} data-de={s.l.de} data-para={s.l.para} className={`fe-rotulo ${s.ativa ? 'ativa' : ''}`} style={{ left: s.mx, top: s.my }} onPointerDown={(e) => { e.stopPropagation(); setSel({ tipo: 'ligacao', id: s.l.id }) }}>{s.rot}</span>)}
         </div>
 
         <div className="fe-zoom" onPointerDown={(e) => e.stopPropagation()}>
@@ -754,7 +806,7 @@ interface AcoesDoCartao { ligar: (e: PE, id: string) => void; editar: (id: strin
 const temVideo = (b: Bloco) => (b.tipo === 'anuncio' && !!txt(b.conteudo, 'video')) || (b.tipo === 'pagina' && Array.isArray(b.conteudo.secoes) && (b.conteudo.secoes as Array<Record<string, unknown>>).some((x) => txt(x, 'video')))
 
 /** Um cartão do quadro. memo: arrastar um cartão ou mexer na vista não redesenha os outros 30. */
-const CartaoDoBloco = memo(function CartaoDoBloco({ b, sel, saindo, perto, valor, acoes }: { b: Bloco; sel: boolean; saindo: boolean; perto: boolean; valor: number | null; acoes: AcoesDoCartao }) {
+const CartaoDoBloco = memo(function CartaoDoBloco({ i = 0, b, sel, saindo, perto, valor, acoes }: { i?: number; b: Bloco; sel: boolean; saindo: boolean; perto: boolean; valor: number | null; acoes: AcoesDoCartao }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = ref.current; if (!el) return
@@ -765,7 +817,7 @@ const CartaoDoBloco = memo(function CartaoDoBloco({ b, sel, saindo, perto, valor
   }, [b.id, acoes])
   const t = TIPO[b.tipo]
   const video = temVideo(b)
-  return <div ref={ref} data-bloco={b.id} className={`fe-bloco t-${b.tipo} ${sel ? 'sel' : ''} ${saindo ? 'saindo' : ''}`} style={{ left: b.x, top: b.y, width: largDe(b), ['--cor' as string]: t.cor }}
+  return <div ref={ref} data-bloco={b.id} className={`fe-bloco t-${b.tipo} ${sel ? 'sel' : ''} ${saindo ? 'saindo' : ''}`} style={{ left: b.x, top: b.y, width: largDe(b), ['--cor' as string]: t.cor, ['--i' as string]: `${(i % 24) * 28}ms` }}
     onDoubleClick={() => acoes.editar(b.id)}>
     <div className="fe-bloco-cab"><span className="fe-sigla" style={{ background: t.cor }}>{t.sigla}</span><span className="fe-bloco-tipo">{t.nome}</span><span className={`fe-sit ${b.situacao}`} title={NOME_DA_SITUACAO[b.situacao]} /><button className="fe-lapis" title="Editar este bloco (URL, textos, número)" aria-label="Editar" onPointerDown={(e) => e.stopPropagation()} onClick={() => acoes.editar(b.id)}>✎</button></div>
     <b className="fe-bloco-tit">{b.titulo || t.nome}</b>
@@ -786,8 +838,9 @@ const CartaoDoBloco = memo(function CartaoDoBloco({ b, sel, saindo, perto, valor
  * por cima do quadro. Antes eram ~180 bolinhas SVG com sombra dentro do quadro: o navegador
  * redesenhava o quadro inteiro a cada quadro de animação, e mover/aproximar travava.
  */
-function FluxoAoVivo({ caminhos, ralos, vista, ligado }: {
-  caminhos: Array<{ x1: number; y1: number; x2: number; y2: number; m: number; f: number }>
+function FluxoAoVivo({ caminhos, ralos, vista, realce, ligado }: {
+  realce: MutableRefObject<Set<string>>
+  caminhos: Array<{ id: string; x1: number; y1: number; x2: number; y2: number; m: number; f: number }>
   ralos: Array<{ x: number; y: number; k: number }>
   vista: MutableRefObject<Vista>; ligado: boolean
 }) {
@@ -814,18 +867,32 @@ function FluxoAoVivo({ caminhos, ralos, vista, ligado }: {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H)
       const v = vista.current, s = agora / 1000
       if (v.z < 0.1) return
+      const foco = realce.current
+      const ponto = (p: { x1: number; y1: number; x2: number; y2: number; m: number }, u: number) => {
+        // curva cúbica: (x1,y1) (x1+m,y1) (x2-m,y2) (x2,y2)
+        const w = 1 - u
+        return [w * w * w * p.x1 + 3 * w * w * u * (p.x1 + p.m) + 3 * w * u * u * (p.x2 - p.m) + u * u * u * p.x2,
+          w * w * w * p.y1 + 3 * w * w * u * p.y1 + 3 * w * u * u * p.y2 + u * u * u * p.y2]
+      }
       for (const p of dados.current.caminhos) {
         const k = p.f > 0 ? Math.max(1, Math.min(6, Math.round(Math.log10(p.f + 1) * 1.6))) : 1
-        const dur = 4.2, img = p.f > 0 ? ouro : cinza, r = Math.max(2.6, (p.f > 0 ? 7 : 5) * v.z) * 2.4
-        ctx.globalAlpha = p.f > 0 ? 1 : 0.5
+        // com um cartão em foco, as ligações dele acendem e as outras quase somem
+        const aceso = foco.size > 0 && foco.has(p.id), apagado = foco.size > 0 && !aceso
+        const dur = aceso ? 3.2 : 4.2, img = p.f > 0 || aceso ? ouro : cinza
+        const r = Math.max(2.6, (p.f > 0 ? 7 : 5) * v.z * (aceso ? 1.3 : 1)) * 2.4
+        const base = apagado ? 0.12 : p.f > 0 || aceso ? 1 : 0.5
         for (let i = 0; i < k; i++) {
-          const u = (s / dur + i / k) % 1, w = 1 - u
-          // curva cúbica: (x1,y1) (x1+m,y1) (x2-m,y2) (x2,y2)
-          const x = w * w * w * p.x1 + 3 * w * w * u * (p.x1 + p.m) + 3 * w * u * u * (p.x2 - p.m) + u * u * u * p.x2
-          const y = w * w * w * p.y1 + 3 * w * w * u * p.y1 + 3 * w * u * u * p.y2 + u * u * u * p.y2
-          const sx = x * v.z + v.x, sy = y * v.z + v.y
-          if (sx < -20 || sy < -20 || sx > W + 20 || sy > H + 20) continue
-          ctx.drawImage(img, sx - r, sy - r, r * 2, r * 2)
+          const u = (s / dur + i / k) % 1
+          // a pessoa e um rastro de luz atrás dela
+          for (let t = 2; t >= 0; t--) {
+            const ut = u - t * 0.014; if (ut < 0) continue
+            const [x, y] = ponto(p, ut)
+            const sx = x * v.z + v.x, sy = y * v.z + v.y
+            if (sx < -20 || sy < -20 || sx > W + 20 || sy > H + 20) continue
+            const rr = r * (t === 0 ? 1 : t === 1 ? 0.7 : 0.45)
+            ctx.globalAlpha = base * (t === 0 ? 1 : t === 1 ? 0.42 : 0.18)
+            ctx.drawImage(img, sx - rr, sy - rr, rr * 2, rr * 2)
+          }
         }
       }
       for (const q of dados.current.ralos) {
@@ -844,6 +911,6 @@ function FluxoAoVivo({ caminhos, ralos, vista, ligado }: {
     }
     id = requestAnimationFrame(desenhar)
     return () => cancelAnimationFrame(id)
-  }, [ligado, vista])
+  }, [ligado, vista, realce])
   return <canvas ref={tela} className="fe-fluxo" aria-hidden="true" />
 }
