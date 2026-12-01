@@ -1703,6 +1703,8 @@ export default function App() {
         else setTela(next)
       }} />}
       <header className="topbar">
+        {/* 01/12/2026: faixa da hora no iPhone (ver o fim de workspace.css) */}
+        <span className="faixa-da-hora" aria-hidden="true" />
         {JANELA ? (
           <div className="workspace-heading"><strong>{PAGE_NAMES[tela]}</strong><span className="js-subtitulo">Janela solta · arraste para onde quiser</span></div>
         ) : <div className="workspace-heading" ref={caixaDoTitulo}><strong>{PAGE_NAMES[tela]}</strong><span>{tela === 'inicio' ? 'Sua mesa de operações' : tela === 'operar' ? 'Seu terminal de operação manual' : tela === 'multiplicadores' ? 'Sem prazo: fecha quando quiser, e a perda para na entrada' : tela === 'robos' ? 'Estratégias e acompanhamento' : tela === 'gestao' ? 'Controle da plataforma' : tela === 'relatorios' ? 'O seu resultado, com os números da corretora' : tela === 'insights' ? 'Inteligência da plataforma' : tela === 'laboratorio' ? 'Monte, entenda e teste um robô sem escrever código' : tela === 'divulgacao' ? 'Seus links para divulgar a plataforma' : tela === 'monitoramento' ? 'Cabines dos clientes, ao vivo e somente leitura' : tela === 'aovivo' ? (LIVES_AO_VIVO ? 'Transmissões com a equipe, em tempo real' : 'Sala de treino da equipe, em tempo real') : tela === 'noticias' ? 'Cotações e as principais notícias do mercado' : tela === 'perfil' ? 'Seus dados, seu plano e sua segurança' : tela === 'ajuda' ? 'Respostas rápidas e o suporte da equipe' : tela === 'aulas' ? 'O treinamento completo da plataforma' : tela === 'marketplace' ? 'Estratégias e pacotes para a sua conta' : tela === 'gerenciamento' ? 'Simule entradas, limites e objetivos' : 'Seu espaço de trabalho'}</span></div>}

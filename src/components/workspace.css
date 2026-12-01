@@ -347,15 +347,20 @@
 }
 @media (max-width: 389px) { .workspace-app .topbar .topbar-right { gap: 5px; } }
 
-/* 01/12/2026 (print do Tiago no iPhone: um degradê cinza por cima da hora e da bateria, "ficou uma merda").
-   Desde o iOS 26 o app instalado ignora o theme-color e pinta a faixa da hora com a cor do fundo da peça
-   fixa ou "sticky" que está no alto da tela, aqui o cabeçalho. Mas, se essa peça tem "vidro fosco"
-   (backdrop-filter), o WebKit desiste da cor (PredominantColorType::Multiple em
-   LocalFrameView::fixedContainerEdges) e borra o que passa por baixo: era o degradê cinza.
-   O blur vinha da regra antiga de .topbar em app.css (até 760 px). O nosso cabeçalho tem fundo sólido,
-   então o vidro não mostrava nada. Sem ele, a hora fica em cima do mesmo azul do topo, como num app nativo.
-   (A primeira tentativa, uma faixa ::before fixa, não pegou: o iPhone olha o elemento, não o pseudo.)
-   O espaço da hora continua o mesmo (padding-top com --sat). Android e computador não mudam. */
+/* 01/12/2026 (print do Tiago no iPhone, iOS 27.2: um degradê cinza por cima da hora e da bateria, "ficou uma merda").
+   O app instalado não usa mais o theme-color: o iPhone desenha a própria faixa da hora e, sem achar no
+   alto da tela uma peça fixa de cor sólida, borra o conteúdo e mistura com o fundo claro da página.
+   Defeito aberto da Apple (WebKit 301994, reaberto no iOS 27). Duas tentativas que NÃO pegaram:
+   - um ::before fixo: o iPhone só conta elemento de verdade, nunca pseudo-elemento;
+   - só tirar o vidro fosco do cabeçalho (sticky): continuou igual no aparelho.
+   Agora: um <span class="faixa-da-hora"> de verdade, fixo no alto, da altura da área da hora e com o
+   fundo do próprio cabeçalho (inherit), por cima dele. Com --sat 0 (Android, computador) ele some. */
 @media (max-width: 900px) {
   .workspace-app .topbar { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .workspace-app .topbar > .faixa-da-hora {
+    position: fixed; top: 0; left: 0; right: 0; height: var(--sat); z-index: 1;
+    background: inherit; pointer-events: none;
+  }
 }
+.workspace-app .topbar > .faixa-da-hora { display: none; }
+@media (max-width: 900px) { .workspace-app .topbar > .faixa-da-hora { display: block; } }
