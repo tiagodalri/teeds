@@ -348,15 +348,14 @@
 @media (max-width: 389px) { .workspace-app .topbar .topbar-right { gap: 5px; } }
 
 /* 01/12/2026 (print do Tiago no iPhone: um degradê cinza por cima da hora e da bateria, "ficou uma merda").
-   Desde o iOS 26.1 o app instalado ignora o theme-color e pinta a faixa da hora com a cor da peça FIXA que
-   encontra no alto da tela (centro, 4 px abaixo da borda). Sem peça fixa ali, ele borra o que está por
-   baixo e mistura com o fundo claro da página: o degradê cinza. O cabeçalho é "sticky" e não entra nessa
-   conta. Esta faixa fixa, da altura exata da área da hora e com o mesmo fundo do cabeçalho, dá ao iPhone
-   uma cor sólida: a hora fica em cima do mesmo azul do topo, como num app nativo. Fora do iPhone a área
-   da hora vale 0 e a faixa não existe (Android e computador não mudam). */
+   Desde o iOS 26 o app instalado ignora o theme-color e pinta a faixa da hora com a cor do fundo da peça
+   fixa ou "sticky" que está no alto da tela, aqui o cabeçalho. Mas, se essa peça tem "vidro fosco"
+   (backdrop-filter), o WebKit desiste da cor (PredominantColorType::Multiple em
+   LocalFrameView::fixedContainerEdges) e borra o que passa por baixo: era o degradê cinza.
+   O blur vinha da regra antiga de .topbar em app.css (até 760 px). O nosso cabeçalho tem fundo sólido,
+   então o vidro não mostrava nada. Sem ele, a hora fica em cima do mesmo azul do topo, como num app nativo.
+   (A primeira tentativa, uma faixa ::before fixa, não pegou: o iPhone olha o elemento, não o pseudo.)
+   O espaço da hora continua o mesmo (padding-top com --sat). Android e computador não mudam. */
 @media (max-width: 900px) {
-  .workspace-app .topbar::before {
-    content: ''; position: fixed; top: 0; left: 0; right: 0; height: var(--sat); z-index: 1;
-    background: inherit; pointer-events: none;
-  }
+  .workspace-app .topbar { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
