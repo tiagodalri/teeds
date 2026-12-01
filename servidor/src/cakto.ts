@@ -180,3 +180,50 @@ export async function aplicarNoBanco(aviso: AvisoCakto, produtoId: string, marca
   if (!r.ok) throw new Error(`o banco respondeu ${r.status} ${(await r.text().catch(() => '')).slice(0, 200)}`)
   return (await r.json()) as ResultadoAplicacao
 }
+
+/*
+  De onde veio a venda (01/12/2026, Tiago: "tudo trackeado"). O checkout da Cakto recebe utm_* e src
+  dos links do site (webinário, cadastro, régua) e devolve isso no aviso. Não sabemos o nome exato do
+  campo em cada versão do aviso (utm_source, utmSource, dentro de um objeto, ou na URL do checkout),
+  então procura em todo o corpo. Só guarda: nunca muda a liberação.
+*/
+const CAMPOS_DA_ORIGEM: Record<string, string> = {
+  utmsource: 'utm_source', utmmedium: 'utm_medium', utmcampaign: 'utm_campaign',
+  utmcontent: 'utm_content', utmterm: 'utm_term', src: 'src', sck: 'sck',
+}
+
+export function origemDoAviso(corpo: unknown): Record<string, string> | null {
+  const achado: Record<string, string> = {}
+  const pegar = (chave: string, valor: unknown) => {
+    const nome = CAMPOS_DA_ORIGEM[chave.toLowerCase().replace(/[^a-z]/g, '')]
+    const v = texto(valor)
+    if (nome && v && !achado[nome]) achado[nome] = v.slice(0, 120)
+  }
+  const daUrl = (s: string) => {
+    if (!/[?&](utm_|src=|sck=)/i.test(s)) return
+    try { new URL(s, 'https://x.invalid').searchParams.forEach((v, k) => pegar(k, v)) } catch { /* não era link */ }
+  }
+  const andar = (v: unknown, fundo: number) => {
+    if (fundo > 5 || v == null) return
+    if (typeof v === 'string') { daUrl(v); return }
+    if (Array.isArray(v)) { for (const x of v.slice(0, 50)) andar(x, fundo + 1); return }
+    if (typeof v === 'object') for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+      if (k === 'secret') continue
+      if (typeof x === 'string' || typeof x === 'number') pegar(k, x)
+      andar(x, fundo + 1)
+    }
+  }
+  andar(corpo, 0)
+  return Object.keys(achado).length ? achado : null
+}
+
+/** Guarda a origem na linha da compra (pedido + evento). Falha aqui só vai para o log. */
+export async function guardarOrigem(aviso: AvisoCakto, origem: Record<string, string>): Promise<void> {
+  const r = await fetch(`${base()}/rest/v1/compras_cakto?pedido=eq.${encodeURIComponent(aviso.pedido)}&evento=eq.${encodeURIComponent(aviso.evento)}&origem=is.null`, {
+    method: 'PATCH',
+    signal: AbortSignal.timeout(10_000),
+    headers: { apikey: segredoBanco(), Authorization: `Bearer ${segredoBanco()}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+    body: JSON.stringify({ origem }),
+  })
+  if (!r.ok) throw new Error(`o banco respondeu ${r.status} ${(await r.text().catch(() => '')).slice(0, 200)}`)
+}
