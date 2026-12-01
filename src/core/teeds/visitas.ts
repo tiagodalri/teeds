@@ -114,7 +114,7 @@ export function registrarVisita(): void {
     sessionStorage.setItem(CHAVE_SESSAO, '1')
     const corpo = {
       marca: MARCA.id, visitante: visitante(),
-      origem: o.origem, meio: o.meio, campanha: o.campanha, referencia: o.referencia,
+      origem: o.origem, meio: o.meio, campanha: o.campanha, conteudo: o.conteudo, termo: o.termo, referencia: o.referencia,
       dispositivo: dispositivoAtual(),
       idioma: navigator.language || '',
       fuso: Intl.DateTimeFormat().resolvedOptions().timeZone || '',

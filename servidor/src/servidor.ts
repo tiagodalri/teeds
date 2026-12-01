@@ -795,6 +795,7 @@ async function atenderPedido(req: IncomingMessage, res: ServerResponse) {
         marca, visitante,
         origem: curto(d.origem, 60).toLowerCase(), meio: curto(d.meio, 60).toLowerCase(),
         campanha: curto(d.campanha, 80).toLowerCase(), referencia: curto(d.referencia, 100).toLowerCase(),
+        conteudo: curto(d.conteudo, 80).toLowerCase(), termo: curto(d.termo, 60).toLowerCase(),
         dispositivo: curto(d.dispositivo, 20), idioma: curto(d.idioma, 20), fuso: curto(d.fuso, 60),
         caminho: curto(d.caminho, 120),
       })

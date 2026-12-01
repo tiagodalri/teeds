@@ -1244,7 +1244,7 @@ export async function limparEspelhoAntigo(): Promise<unknown> {
  */
 export async function salvarVisita(d: {
   marca: string; visitante: string
-  origem?: string; meio?: string; campanha?: string; referencia?: string
+  origem?: string; meio?: string; campanha?: string; conteudo?: string; termo?: string; referencia?: string
   dispositivo?: string; idioma?: string; fuso?: string; caminho?: string
 }): Promise<void> {
   try {
@@ -1253,6 +1253,8 @@ export async function salvarVisita(d: {
       body: JSON.stringify({
         marca: d.marca, visitante: d.visitante,
         origem: d.origem || null, meio: d.meio || null, campanha: d.campanha || null,
+        // 01/12/2026: utm_content e utm_term (regra "todo link com UTM"; termo = código da pessoa)
+        conteudo: d.conteudo || null, termo: d.termo || null,
         referencia: d.referencia || null, dispositivo: d.dispositivo || null,
         idioma: d.idioma || null, fuso: d.fuso || null, caminho: d.caminho || null,
       }),
