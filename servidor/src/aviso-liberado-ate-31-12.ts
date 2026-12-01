@@ -36,7 +36,15 @@ export function emailDoLiberado(p: Cliente) {
   const marca = marcaPorId(MARCA)
   const nome = capitalizado((p.nome ?? '').trim().split(/\s+/)[0] || '')
   const parceiro = ['n', 'v', 'd'].includes(p.parceiro ?? '') ? p.parceiro : ''
-  const link = parceiro ? `https://globalflytrade.com/${parceiro}/inicio` : 'https://globalflytrade.com/'
+  /*
+    01/12/2026, REGRA do Tiago: "qualquer link precisa ser trackeado com UTM. JAMAIS nada deve sair
+    sem trackeamento." utm_source/medium = email, utm_campaign = a etapa, utm_content = o parceiro
+    e utm_term = os 8 primeiros caracteres do id da pessoa: a visita registrada (visitas.ts) diz
+    QUEM clicou, não só quantos. (Os 689 primeiros deste disparo saíram antes da regra, sem UTM.)
+  */
+  const utm = new URLSearchParams({ utm_source: 'email', utm_medium: 'email', utm_campaign: ETAPA, utm_content: parceiro || 'direto', utm_term: (p.user_id ?? '').slice(0, 8) })
+  if (!p.user_id) utm.delete('utm_term')
+  const link = `https://globalflytrade.com/${parceiro ? `${parceiro}/inicio/` : ''}?${utm}`
   return montarEmail(marca, 'convite', link, {
     assunto: 'Seu acesso à GlobalFly está liberado até 31/12',
     titulo: 'Seu acesso está liberado',
@@ -109,7 +117,7 @@ if (modo === 'previa') {
   const porParceiro = (p: string) => fila.filter((f) => (f.parceiro ?? '') === p).length
   console.log(`Público: ${lista.length} · sem e-mail: ${semEmail} · pediram para sair: ${pediramParaSair} · já receberam: ${jaRecebeu} · e-mail repetido: ${repetido} · na fila: ${fila.length} (Victor ${porParceiro('v')}, Naor ${porParceiro('n')}, outros ${fila.length - porParceiro('v') - porParceiro('n')})`)
   if (modo === 'ensaio') {
-    const e = emailDoLiberado({ email: 'exemplo@gmail.com', nome: 'Maria', parceiro: 'v' })
+    const e = emailDoLiberado({ user_id: '1234abcd-0000', email: 'exemplo@gmail.com', nome: 'Maria', parceiro: 'v' })
     console.log(`\nAssunto: ${e.assunto}\nRemetente: ${marca.email.remetente}\n\n${e.texto.split('Para não receber')[0]}`)
   } else {
     let mandados = 0, falhas = 0, seguidas = 0, invalidos = 0
