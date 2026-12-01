@@ -907,6 +907,19 @@ function EtapaCab({ b, numeros, subiu }: { b: Bloco; numeros: Numeros; subiu: Re
       {l.custo != null && <span><em>{reais(l.custo)}</em>por {typeof b.conteudo.rotuloCusto === 'string' ? b.conteudo.rotuloCusto : 'resultado'}</span>}
     </div>}
     {(l?.frase || desc) && <p className="fe-etapa-leitura">{l?.frase || desc}</p>}
+    <EtiquetaDeLonge titulo={b.titulo} l={l} />
+  </div>
+}
+
+/** A etapa vista de longe: número, nome e a linha de pessoas e conversão (o CSS só mostra no zoom baixo). */
+function EtiquetaDeLonge({ titulo, l }: { titulo: string; l: ReturnType<typeof lerEtapa> }) {
+  const m = /^\s*(\d+)\s*[·.\-–]\s*(.+)$/.exec(titulo)
+  const num = m ? m[1].padStart(2, '0') : '', nome = m ? m[2] : titulo
+  return <div className="fe-etapa-tag">
+    <span className="n">{num ? `ETAPA ${num}` : 'ETAPA'}</span>
+    <span className="t">{nome}</span>
+    <span className="d">{l && l.entrada != null && <><i /><b>{l.entrada.toLocaleString('pt-BR')}</b>{l.conversao == null && ' pessoas'}</>}
+      {l && l.conversao != null && <>{l.entrada != null && ' · '}<em className={`tom-${l.tom}`}>{pct(l.conversao)}</em></>}</span>
   </div>
 }
 

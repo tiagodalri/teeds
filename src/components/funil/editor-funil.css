@@ -593,23 +593,27 @@
 .fe-area.longe .fe-mini-wa, .fe-area.longe .fe-mini-mail, .fe-area.longe .fe-mini-secoes, .fe-area.longe .fe-mini-nota, .fe-area.longe .fe-mini-cond, .fe-area.longe .fe-bloco-tipo, .fe-area.longe .fe-metrica small { visibility: hidden; }
 .fe-area.longe .fe-metrica b { font-size: min(calc(11px / var(--zf, 1)), 48px); }
 .fe-area.longe .fe-rotulo { display: none; }
-/* a placa da etapa: escala junto com o afastamento para continuar legível (até 2,6×) */
-.fe-area.longe .fe-etapa-cab { --k: clamp(1, calc(.55 / var(--zf, 1)), 4); transform: scale(var(--k)); transform-origin: 0 0; right: auto; width: calc((100% - 48px) / var(--k)); }
-.fe-area.longe .fe-etapa-cab > small, .fe-area.longe .fe-etapa-leitura { display: none; }
 .fe-area.longe .fe-abandono-txt { transform: scale(clamp(1, calc(.55 / var(--zf, 1)), 4)); transform-origin: top center; }
 .fe-area.longe .fe-etapa { border-color: rgba(240,196,99,.42); background: linear-gradient(180deg, rgba(14,34,60,.78), rgba(5,21,40,.42)); }
-.fe-area.longe .fe-etapa-cab > b { grid-column: 1 / -1; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.1; }
-.fe-area.longe .fe-etapa-cab > .fe-etapa-gente { grid-column: 1 / -1; grid-row: 2; justify-self: start; }
-.fe-area.longe .fe-etapa-cab > .fe-etapa-kpis { grid-row: 3; }
-.fe-area.longe .fe-etapa-cab > .fe-etapa-kpis { grid-row: 2; grid-column: 2; margin: 0; align-self: center; }
-.fe-area.longe .fe-etapa-cab > .fe-etapa-gente { grid-column: 1; }
-.fe-area.longe .fe-etapa-kpis span:not(.conv) { display: none; }
-.fe-area.longe .fe-etapa-kpis span.conv { padding: 6px 12px; }
 .fe-area.longe .fe-bloco:has(.fe-assistir) .fe-vitrine::after { align-items: flex-start; padding-top: 16%; }
 .fe-area.longe .fe-assistir { top: auto; bottom: 10px; transform: translate(-50%, 0) scale(1.5); transform-origin: bottom center; }
 .fe-vitrine::after, .fe-area.longe .fe-bloco-tit { overflow-wrap: break-word; word-break: normal; hyphens: auto; -webkit-hyphens: auto; }
-.fe-area.longe .fe-etapa-cab { z-index: 2; padding: 10px 14px 12px; margin: -10px 0 0 -14px; border-radius: 16px; background: rgba(4,13,27,.9); border: 1px solid rgba(240,196,99,.28); box-shadow: 0 10px 30px rgba(0,0,0,.35); }
-.fe-area.longe .fe-etapa-gente small { white-space: nowrap; }
-.fe-area.longe .fe-etapa-cab > .fe-etapa-kpis { grid-row: 3; grid-column: 1 / -1; justify-self: start; }
-/* a placa fica como etiqueta logo acima da moldura: de longe ela nunca cobre os cartões */
-.fe-area.longe .fe-etapa-cab { top: auto; bottom: calc(100% + 14px); transform-origin: 0 100%; }
+
+/* 01/12/2026 — a etiqueta da etapa de longe (Tiago: "layout dos títulos muito feio"). Uma régua
+   tipográfica só, igual em todas as colunas: número pequeno, nome em até 2 linhas e a linha de números
+   embaixo. Sem caixa, sem pílula vazando; todas com a mesma altura, então ficam alinhadas na mesma linha.
+   O tamanho acompanha o zoom (px / --zf) até o teto de 106 px do quadro, que cabe numa coluna de 710: igual em todas, então nenhuma fica maior que a outra. */
+
+.fe-etapa-tag { display: none; }
+.fe-area.longe .fe-etapa-cab { top: auto; left: 0; right: auto; bottom: calc(100% + 9px / var(--zf, 1)); width: 118%; display: block; padding: 0; margin: 0; background: none; border: 0; box-shadow: none; transform: none; z-index: 2; }
+.fe-area.longe .fe-etapa-cab > :not(.fe-etapa-tag) { display: none; }
+.fe-area.longe .fe-etapa-tag { --f: min(calc(13px / var(--zf, 1)), 106px); display: grid; gap: calc(var(--f) * .3); font-size: var(--f); color: #F3F0E9; }
+.fe-etapa-tag .n { font-size: .62em; font-weight: 700; letter-spacing: .14em; color: #F0C463; font-variant-numeric: tabular-nums; }
+.fe-etapa-tag .t { font-weight: 700; line-height: 1.12; letter-spacing: -.012em; height: 2.24em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: normal; word-break: normal; hyphens: manual; }
+.fe-etapa-tag .d { display: flex; align-items: center; gap: .4em; font-size: .72em; font-weight: 600; color: #93A6BD; font-variant-numeric: tabular-nums; white-space: nowrap; min-height: 1.2em; }
+.fe-etapa-tag .d i { width: .5em; height: .5em; border-radius: 50%; background: #16C784; flex: none; }
+.fe-etapa-tag .d b { color: #F3F0E9; font-weight: 700; }
+.fe-etapa-tag .d em { font-style: normal; font-weight: 700; }
+.fe-etapa-tag .d em.tom-bom { color: #16C784; } .fe-etapa-tag .d em.tom-perto { color: #F0C463; } .fe-etapa-tag .d em.tom-ruim { color: #FF6B74; } .fe-etapa-tag .d em.tom-sem { color: #93A6BD; }
+.fe-area.longe .fe-etapa { border-top: 2px solid rgba(240,196,99,.55); }
+
