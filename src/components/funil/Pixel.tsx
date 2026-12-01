@@ -84,7 +84,7 @@ export const PixelDoCartao = memo(function PixelDoCartao({ d }: { d: PixelDoBloc
   if (!p.pessoas) return <div className="fp fp-vazio"><span className="fp-dot apagado" />Sem visitas no período</div>
   return <div className="fp">
     <div className="fp-linha">
-      <span><b>{num(p.pessoas)}</b><small>pessoas</small></span>
+      <span><b>{num(p.pessoas)}</b><small>{p.pessoas === 1 ? 'pessoa' : 'pessoas'}</small></span>
       <span><b>{pc(p.r50, p.pessoas)}%</b><small>rolaram metade</small></span>
       {p.form_comecou > 0 ? <span><b>{pc(p.form_enviou, p.form_comecou)}%</b><small>enviaram</small></span> : <span><b>{pc(p.cliques, p.pessoas)}%</b><small>clicaram</small></span>}
     </div>
@@ -107,7 +107,7 @@ export function PixelDetalhado({ d, pixelMeta }: { d: PixelDoBloco; pixelMeta: A
   if (d.tipo === 'mensagem') return <section className="fp-det">
     <h4>Link da mensagem</h4>
     <p className="fp-det-nota">Pessoas que abriram o link curto desta mensagem (código <code>{d.codigo}</code>) no período.</p>
-    <div className="fp-grande"><b>{num(d.pessoas)}</b><span>pessoas</span></div>
+    <div className="fp-grande"><b>{num(d.pessoas)}</b><span>{d.pessoas === 1 ? 'pessoa' : 'pessoas'}</span></div>
   </section>
   if (d.tipo === 'anuncio') {
     const m = d.m, v3 = m.video3s || 0
@@ -142,7 +142,7 @@ export function PixelDetalhado({ d, pixelMeta }: { d: PixelDoBloco; pixelMeta: A
     <h4>Pixel da página</h4>
     <p className="fp-det-nota"><code>{d.caminho}</code> · pessoas únicas no período, pelo nosso rastreio</p>
     {!p.pessoas ? <p className="fp-det-nota">Ninguém visitou esta página no período.</p> : <>
-      <div className="fp-grande"><b>{num(p.pessoas)}</b><span>pessoas · {num(p.visitas)} visitas</span></div>
+      <div className="fp-grande"><b>{num(p.pessoas)}</b><span>{p.pessoas === 1 ? 'pessoa' : 'pessoas'} · {num(p.visitas)} {p.visitas === 1 ? 'visita' : 'visitas'}</span></div>
       <Degrau rotulo="Rolou 25%" v={p.r25} base={p.pessoas} />
       <Degrau rotulo="Rolou 50%" v={p.r50} base={p.pessoas} />
       <Degrau rotulo="Rolou 75%" v={p.r75} base={p.pessoas} />
