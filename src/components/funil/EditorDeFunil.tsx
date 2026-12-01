@@ -68,6 +68,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   const anteriores = useRef<Numeros>({})
   const raiz = useRef<HTMLDivElement>(null)
   const mundo = useRef<HTMLDivElement>(null)
+  const camadaRotulos = useRef<HTMLDivElement>(null)
   const grade = useRef<HTMLDivElement>(null)
   const rotuloZoom = useRef<HTMLSpanElement>(null)
   const janelaMini = useRef<HTMLElement>(null)
@@ -75,10 +76,12 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   const tamRef = useRef({ w: 1000, h: 700 })
   const mapaIdRef = useRef(mapaId); mapaIdRef.current = mapaId
   const tSuave = useRef(0), tFim = useRef(0), quadro = useRef(0)
-  const suavizar = () => { const m = mundo.current; if (!m) return; m.classList.add('suave'); window.clearTimeout(tSuave.current); tSuave.current = window.setTimeout(() => m.classList.remove('suave'), 440) }
+  const suavizar = () => { const ms = [mundo.current, camadaRotulos.current].filter(Boolean) as HTMLElement[]; ms.forEach((m) => m.classList.add('suave')); window.clearTimeout(tSuave.current); tSuave.current = window.setTimeout(() => ms.forEach((m) => m.classList.remove('suave')), 440) }
   const pintar = () => {
     const v = vistaRef.current
-    if (mundo.current) mundo.current.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.z})`
+    const tr = `translate(${v.x}px, ${v.y}px) scale(${v.z})`
+    if (mundo.current) mundo.current.style.transform = tr
+    if (camadaRotulos.current) camadaRotulos.current.style.transform = tr
     if (grade.current) { grade.current.style.backgroundSize = `${24 * v.z}px ${24 * v.z}px`; grade.current.style.backgroundPosition = `${v.x}px ${v.y}px` }
     if (rotuloZoom.current) rotuloZoom.current.textContent = `${Math.round(v.z * 100)}%`
     const mi = miniRef.current, j = janelaMini.current, t = tamRef.current
@@ -472,7 +475,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     const meio = Math.max(60, Math.abs(x2 - x1) / 2)
     const d = `M${x1},${y1} C${x1 + meio},${y1} ${x2 - meio},${y2} ${x2},${y2}`
     const va = valorDe(a.metrica), vb = valorDe(b.metrica)
-    const pct = va && vb != null && va > 0 && a.metrica?.fonte !== 'meta_gasto' ? `${((vb / va) * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%` : ''
+    const pct = va && vb != null && va > 0 && vb <= va && a.metrica?.fonte !== 'meta_gasto' ? `${((vb / va) * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%` : ''
     const rot = [l.rotulo, pct].filter(Boolean).join(' · ')
     return { l, d, x1, y1, x2, y2, meio, mx: (x1 + x2) / 2, my: (y1 + y2) / 2, rot, ativa: sel?.id === l.id || sel?.id === a.id || sel?.id === b.id }
   }).filter(Boolean) as Array<{ l: Ligacao; d: string; x1: number; y1: number; x2: number; y2: number; meio: number; mx: number; my: number; rot: string; ativa: boolean }>, [ligacoes, blocos, caixa, valorDe, sel])
@@ -581,8 +584,8 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
 
     {visao === 'funil' && <VisaoFunil blocos={lista} numeros={numeros} aoAbrir={(b) => { setVisao('quadro'); setSel({ tipo: 'bloco', id: b.id }); window.setTimeout(() => irPara(b), 60) }} />}
     {visao === 'paginas' && <VisaoPaginas blocos={lista} aoAbrir={(b) => { setVisao('quadro'); setSel({ tipo: 'bloco', id: b.id }); setAba('editar'); window.setTimeout(() => irPara(b), 60) }} />}
+    {visao === 'quadro' && <div className="fe-totais-barra"><TotaisDoFunil numeros={numeros} /></div>}
     <div className="fe-corpo" hidden={visao !== 'quadro'}>
-      <TotaisDoFunil numeros={numeros} />
       <div ref={area} className={`fe-area ${ligando ? 'ligando' : ''} ${zFixo < 0.32 ? 'longe' : ''}`} onDoubleClick={(e) => { if (!(e.target as HTMLElement).closest('[data-bloco]:not(.fe-etapa)')) { suavizar(); zoomEm(1.7, ponto(e)) } }} onPointerDown={aoApertarFundo} onPointerMove={aoMover} onPointerUp={aoSoltar} onPointerCancel={aoSoltar}>
         <div ref={grade} className="fe-grade" style={{ backgroundSize: `${24 * v.z}px ${24 * v.z}px`, backgroundPosition: `${v.x}px ${v.y}px` }} />
         {carregando && <p className="fe-carregando">Abrindo o funil…</p>}
@@ -596,17 +599,19 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
             </g>)}
             {linhaTemp && <path className="fe-seta-temp" d={linhaTemp} />}
           </svg>
-          {setas.filter((s) => s.rot).map((s) => <span key={`r${s.l.id}`} className={`fe-rotulo ${s.ativa ? 'ativa' : ''}`} style={{ left: s.mx, top: s.my }} onPointerDown={(e) => { e.stopPropagation(); setSel({ tipo: 'ligacao', id: s.l.id }) }}>{s.rot}</span>)}
           {lista.filter((b) => b.tipo !== 'etapa').map((b) => <CartaoDoBloco key={b.id} b={b} sel={sel?.id === b.id} saindo={apagados.includes(b.id)} perto={zFixo >= 0.32} valor={valorDe(b.metrica)} acoes={acoes} />)}
         </div>
         <FluxoAoVivo caminhos={caminhos} ralos={ralos} vista={vistaRef} ligado={movimento && !carregando} />
-        <button className="fe-cheia-flutua" onPointerDown={(e) => e.stopPropagation()} onClick={alternarCheia} title="Tecla F">{cheia ? '⤡ Sair' : '⤢ Tela cheia'}</button>
+        <div ref={camadaRotulos} className="fe-mundo fe-mundo-rotulos" style={{ transform: `translate(${v.x}px, ${v.y}px) scale(${v.z})` }}>
+          {setas.filter((s) => s.rot).map((s) => <span key={`r${s.l.id}`} className={`fe-rotulo ${s.ativa ? 'ativa' : ''}`} style={{ left: s.mx, top: s.my }} onPointerDown={(e) => { e.stopPropagation(); setSel({ tipo: 'ligacao', id: s.l.id }) }}>{s.rot}</span>)}
+        </div>
 
         <div className="fe-zoom" onPointerDown={(e) => e.stopPropagation()}>
           <button onClick={() => { suavizar(); zoomEm(1 / 1.25) }} aria-label="Afastar">−</button>
           <span ref={rotuloZoom}>{Math.round(v.z * 100)}%</span>
           <button onClick={() => { suavizar(); zoomEm(1.25) }} aria-label="Aproximar">+</button>
           <button onClick={() => enquadrar()} className="larga">Enquadrar</button>
+          <button onClick={alternarCheia} className="larga" title="Tecla F" aria-label={cheia ? 'Sair da tela cheia' : 'Tela cheia'}>{cheia ? '⤡ Sair' : '⤢ Tela cheia'}</button>
         </div>
         {mini && <div className="fe-mini" style={{ width: mini.w + 12, height: mini.h + 12 }} onPointerDown={(e) => {
           e.stopPropagation()
@@ -717,6 +722,7 @@ function EtapaCab({ b, numeros, subiu }: { b: Bloco; numeros: Numeros; subiu: Re
       <span><em>{l.entrada == null ? '—' : l.entrada.toLocaleString('pt-BR')}</em>{l.rotuloEntrada}</span>
       {!l.mesmaFonte && <span><em>{l.saida == null ? '—' : l.saida.toLocaleString('pt-BR')}</em>{l.rotuloSaida}</span>}
       {l.conversao != null && <span className="conv"><em>{pct(l.conversao)}</em>{l.meta != null ? `meta ${pct(l.meta)}` : 'conversão'}</span>}
+      {l.acimaDaEntrada && <span className="outras"><em>+ outras origens</em>conversão não medível</span>}
       {l.custo != null && <span><em>{reais(l.custo)}</em>por {typeof b.conteudo.rotuloCusto === 'string' ? b.conteudo.rotuloCusto : 'resultado'}</span>}
     </div>}
     {(l?.frase || desc) && <p className="fe-etapa-leitura">{l?.frase || desc}</p>}

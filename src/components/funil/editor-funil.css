@@ -474,3 +474,37 @@
 .fe-lapis { margin-left: 6px; width: 26px; height: 26px; flex: none; display: grid; place-items: center; border-radius: 8px; border: 1px solid #1A2D45; background: #051528; color: #F0C463; font-size: 13px; cursor: pointer; }
 .fe-lapis:hover { background: #B78D39; color: #051528; border-color: #B78D39; }
 .fe-area.longe .fe-lapis { width: 44px; height: 44px; font-size: 22px; }
+
+/* 30/11 noite (Tiago: "textos e cards fora do espaço… nível Apple"): o conteúdo nunca sai do cartão.
+   A coluna do cartão tinha largura automática: a vitrine (300 px antes da escala) esticava tudo para fora. */
+.fe-bloco { grid-template-columns: minmax(0, 1fr); overflow: hidden; }
+.fe-bloco > * { min-width: 0; }
+.fe-bloco-cab { min-width: 0; }
+.fe-bloco-tipo { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fe-lapis { margin-left: 2px; }
+.fe-bloco-tit { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.fe-bloco-sub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.fe-bloco-midia { width: 100%; }
+.fe-vitrine { position: relative; display: block; width: 100%; padding: 0; }
+.fe-vitrine-escala { position: absolute; left: 50%; top: 8px; width: 300px; transform: translateX(-50%) scale(.44); transform-origin: top center; }
+.fe-metrica { min-width: 0; overflow: hidden; }
+.fe-metrica small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fe-porta.sai { right: -7px; }
+/* o cartão precisa mostrar a bolinha de ligar, que fica na borda: ela sai do recorte só ela */
+.fe-bloco { overflow: visible; }
+.fe-bloco > :not(.fe-porta) { max-width: 100%; }
+.fe-vitrine { overflow: hidden; }
+/* rótulos das setas numa camada própria, por cima das pessoas andando */
+.fe-mundo-rotulos { pointer-events: none; }
+.fe-mundo-rotulos .fe-rotulo { pointer-events: auto; box-shadow: 0 4px 14px rgba(0,0,0,.45); }
+.fe-etapa-kpis span.outras em { color: #93A6BD; font-size: 18px; }
+/* totais numa faixa própria, acima do quadro: nunca cobrem os cartões */
+.fe:has(> .fe-totais-barra) { grid-template-rows: auto auto auto minmax(0, 1fr); }
+.fe-totais-barra .fe-totais { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.fe-totais-barra .fe-totais > div { grid-template-columns: auto minmax(0, 1fr); align-items: baseline; column-gap: 10px; row-gap: 0; padding: 8px 12px; border-radius: 12px; background: linear-gradient(180deg, #0C1D33, #08172B); border-color: #1A2D45; }
+.fe-totais-barra .fe-totais small { grid-column: 1 / -1; font-size: 10px; }
+.fe-totais-barra .fe-totais b { font-size: 17px; }
+.fe-totais-barra .fe-totais span { font-size: 11px; }
+.fe-zoom .larga { white-space: nowrap; }
+@media (max-width: 1100px) { .fe-totais-barra .fe-totais { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 900px) { .fe-totais-barra { display: none; } }

@@ -12,6 +12,8 @@ export interface Leitura {
   conversao: number | null; meta: number | null; custo: number | null
   tom: Tom; frase: string
   mesmaFonte: boolean
+  /** saíram mais do que entraram: a saída também conta gente de outras origens (orgânico, base, outros links) */
+  acimaDaEntrada: boolean
 }
 
 const num = (n: Numeros, f: unknown): number | null => {
@@ -31,19 +33,22 @@ export function lerEtapa(e: Bloco, n: Numeros): Leitura | null {
   const rotuloSaida = typeof c.rotuloSaida === 'string' ? c.rotuloSaida : 'seguiram'
   const meta = typeof c.meta === 'number' ? c.meta : null
   const gasto = num(n, 'meta_gasto')
-  const conversao = !mesmaFonte && entrada && saida != null ? (saida / entrada) * 100 : null
+  const acimaDaEntrada = !mesmaFonte && entrada != null && saida != null && entrada > 0 && saida > entrada
+  const conversao = !mesmaFonte && entrada && saida != null && !acimaDaEntrada ? (saida / entrada) * 100 : null
   const custo = c.custo && gasto && saida ? gasto / saida : null
   const nota = typeof c.nota === 'string' ? c.nota : ''
   const foco = typeof c.foco === 'string' ? c.foco : ''
   let tom: Tom = 'sem', frase = ''
   if (entrada == null && saida == null) frase = nota || 'Sem dado no período: esta etapa começa a medir quando as páginas dela estiverem no ar.'
+  else if (acimaDaEntrada) frase = `${(saida ?? 0).toLocaleString('pt-BR')} ${rotuloSaida} para ${(entrada ?? 0).toLocaleString('pt-BR')} que ${rotuloEntrada}: parte veio de outras origens (orgânico, base, outros links), então a conversão desta etapa não dá para medir só por aqui.`
   else if (mesmaFonte || conversao == null) frase = nota || `${(saida ?? entrada ?? 0).toLocaleString('pt-BR')} ${rotuloSaida} no período.`
   else if (meta == null) { tom = 'perto'; frase = `De cada 100 que ${rotuloEntrada}, ${Math.round(conversao)} ${rotuloSaida}.` }
   else if (conversao >= meta) { tom = 'bom'; frase = `Acima da meta (${pct(meta)}): de cada 100 que ${rotuloEntrada}, ${Math.round(conversao)} ${rotuloSaida}.` }
   else if (conversao >= meta * 0.7) { tom = 'perto'; frase = `Perto da meta (${pct(meta)}). ${foco ? `Para chegar lá: ${foco}.` : ''}`.trim() }
   else { tom = 'ruim'; frase = `Abaixo da meta (${pct(meta)}): só ${pct(conversao)} ${rotuloSaida}. ${foco ? `Foco: ${foco}.` : ''}`.trim() }
   if (custo != null && tom !== 'sem') frase += ` Custo por ${typeof c.rotuloCusto === 'string' ? c.rotuloCusto : 'resultado'}: ${reais(custo)}.`
-  return { entrada, saida, rotuloEntrada, rotuloSaida, conversao, meta, custo, tom, frase, mesmaFonte }
+  if (acimaDaEntrada && custo != null) frase += ` Custo por ${typeof c.rotuloCusto === 'string' ? c.rotuloCusto : 'resultado'}: ${reais(custo)}.`
+  return { entrada, saida, rotuloEntrada, rotuloSaida, conversao, meta, custo, tom, frase, mesmaFonte, acimaDaEntrada }
 }
 
 export { pct, reais }
