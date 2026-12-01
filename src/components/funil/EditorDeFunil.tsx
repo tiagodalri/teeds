@@ -10,9 +10,10 @@
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type PointerEvent as PE, type ReactNode } from 'react'
 import { naPagina } from '../../core/escala'
-import { NOME_DA_FONTE, NOME_DA_SITUACAO, type Bloco, type FonteDaMetrica, type FunilApi, type Ligacao, type Mapa, type Metrica, type Numeros, type NovoBloco, type Situacao, type TipoBloco } from '../../core/teeds/funil'
+import { NOME_DA_FONTE, NOME_DA_SITUACAO, type Bloco, type FonteDaMetrica, type FunilApi, type Ligacao, type Mapa, type Metrica, type Numeros, type NovoBloco, type Situacao, type TipoBloco, type DetalhesDoFunil } from '../../core/teeds/funil'
 import { modeloDoFunilPerpetuo } from '../../core/teeds/funilModelos'
 import { Mockup } from './Mockups'
+import { PixelDetalhado, PixelDoCartao, pixelDoBloco, type PixelDoBloco } from './Pixel'
 import { lerEtapa, pct, reais } from './leitura'
 import { TotaisDoFunil, VisaoFunil, VisaoPaginas } from './Visoes'
 import { TIPO, TIPOS, type Campo, enderecoParaAbrir, txt } from './tipos'
@@ -54,6 +55,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   const [periodo, setPeriodo] = useState<number>(() => Number(ler('funil-periodo')) || 30)
   const [parceiro, setParceiro] = useState<string>(() => ler('funil-parceiro') || parceiros[0]?.codigo || '')
   const [numeros, setNumeros] = useState<Numeros>({})
+  const [detalhes, setDetalhes] = useState<DetalhesDoFunil | null>(null)
   const [apagados, setApagados] = useState<string[]>([])
   const [aviso, setAviso] = useState<{ texto: string; desfazer?: () => void } | null>(null)
   const [paleta, setPaleta] = useState(false)
@@ -239,6 +241,16 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     anteriores.current = {}
     void buscar()
     const t = window.setInterval(() => { if (document.visibilityState === 'visible') void buscar() }, 30000)
+    return () => { vivo = false; window.clearInterval(t) }
+  }, [api, periodo, parceiro])
+  // 01/12/2026: os números detalhados de cada cartão (pixel das páginas, vídeo, anúncios), a cada 5 min
+  useEffect(() => {
+    if (!api.detalhes) return
+    let vivo = true
+    setDetalhes(null)
+    const buscar = () => api.detalhes!(parceiro, hojeMenos(periodo - 1), hojeMenos(0)).then((d) => { if (vivo) setDetalhes(d) }).catch(() => { /* fica o último */ })
+    void buscar()
+    const t = window.setInterval(() => { if (document.visibilityState === 'visible') void buscar() }, 300000)
     return () => { vivo = false; window.clearInterval(t) }
   }, [api, periodo, parceiro])
   useEffect(() => { gravar('funil-movimento', movimento ? 'vivo' : 'parado') }, [movimento])
@@ -643,6 +655,18 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     void raiz.current?.requestFullscreen?.().catch(() => { /* fica a tela cheia da página */ })
   }
   const acoesRef = useRef({ ligar: (_e: PE, _id: string) => {}, editar: (_id: string) => {}, tocar: (_id: string) => {} })
+  // o mesmo objeto enquanto o cartão e os números não mudam: arrastar um cartão não redesenha os outros
+  const cachePixel = useRef(new Map<string, { b: Bloco; d: DetalhesDoFunil | null; p: string; v: PixelDoBloco | null }>())
+  const pixels = useMemo(() => {
+    const r: Record<string, PixelDoBloco | null> = {}, c = cachePixel.current
+    for (const b of lista) {
+      if (b.tipo === 'etapa') continue
+      const o = c.get(b.id)
+      if (o && o.d === detalhes && o.p === parceiro && o.b.conteudo === b.conteudo && o.b.titulo === b.titulo && o.b.tipo === b.tipo) { r[b.id] = o.v; continue }
+      const v = pixelDoBloco(b, detalhes, parceiro); c.set(b.id, { b, d: detalhes, p: parceiro, v }); r[b.id] = v
+    }
+    return r
+  }, [lista, detalhes, parceiro])
   const acoes = useMemo(() => ({ ligar: (e: PE, id: string) => acoesRef.current.ligar(e, id), editar: (id: string) => acoesRef.current.editar(id), tocar: (id: string) => acoesRef.current.tocar(id), medir }), [medir])
 
   const setas = useMemo(() => Object.values(ligacoes).map((l) => {
@@ -778,7 +802,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
             </g>)}
             {linhaTemp && <path className="fe-seta-temp" d={linhaTemp} />}
           </svg>
-          {lista.filter((b) => b.tipo !== 'etapa').map((b, i) => <CartaoDoBloco key={b.id} i={i} b={b} sel={sel?.id === b.id} saindo={apagados.includes(b.id)} valor={valorDe(b.metrica)} acoes={acoes} />)}
+          {lista.filter((b) => b.tipo !== 'etapa').map((b, i) => <CartaoDoBloco key={b.id} i={i} b={b} sel={sel?.id === b.id} saindo={apagados.includes(b.id)} valor={valorDe(b.metrica)} pixel={pixels[b.id] ?? null} acoes={acoes} />)}
           <div className="fe-veu" aria-hidden="true" />
           <svg ref={setasFoco} className="fe-setas-foco" width="1" height="1" aria-hidden="true" />
         </div>
@@ -806,7 +830,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
         {aviso && <div className="fe-aviso" role="status" onPointerDown={(e) => e.stopPropagation()}>{aviso.texto}{aviso.desfazer && <button onClick={aviso.desfazer}>Desfazer</button>}</div>}
       </div>
 
-      {selBloco && <Painel bloco={selBloco} aba={aba} setAba={setAba} valor={valorDe(selBloco.metrica)} parceiros={parceiros} tocar={tocar === selBloco.id}
+      {selBloco && <Painel pixel={pixels[selBloco.id] ?? null} pixelMeta={detalhes?.pixel ?? []} bloco={selBloco} aba={aba} setAba={setAba} valor={valorDe(selBloco.metrica)} parceiros={parceiros} tocar={tocar === selBloco.id}
         aoMudar={(c) => mudarBloco(selBloco.id, c)} aoFechar={() => { setSel(null); setTocar(null) }} aoApagar={() => void apagarBloco(selBloco.id)} aoDuplicar={() => void duplicar(selBloco.id)} aoCentralizar={() => irPara(selBloco)}
         ligacoes={Object.values(ligacoes).filter((l) => l.de === selBloco.id || l.para === selBloco.id)} blocos={blocos} />}
       {selLig && <div className="fe-painel estreito">
@@ -831,7 +855,8 @@ function Miniatura({ b }: { b: Bloco }) {
   return null
 }
 
-function Painel({ bloco, aba, setAba, valor, parceiros, tocar, aoMudar, aoFechar, aoApagar, aoDuplicar, aoCentralizar, ligacoes, blocos }: {
+function Painel({ pixel, pixelMeta, bloco, aba, setAba, valor, parceiros, tocar, aoMudar, aoFechar, aoApagar, aoDuplicar, aoCentralizar, ligacoes, blocos }: {
+  pixel: PixelDoBloco | null; pixelMeta: Array<{ nome: string; total: number }>
   bloco: Bloco; aba: 'previa' | 'editar'; setAba: (a: 'previa' | 'editar') => void; valor: number | null; parceiros: ParceiroDoFunil[]; tocar?: boolean
   aoMudar: (c: Partial<Bloco>) => void; aoFechar: () => void; aoApagar: () => void; aoDuplicar: () => void; aoCentralizar: () => void
   ligacoes: Ligacao[]; blocos: Record<string, Bloco>
@@ -863,6 +888,7 @@ function Painel({ bloco, aba, setAba, valor, parceiros, tocar, aoMudar, aoFechar
         </fieldset>}
         {(bloco.tipo === 'whatsapp' || bloco.tipo === 'email') && <p className="fe-nota alerta">Por enquanto este bloco só desenha a mensagem: ele não envia nada. O disparo automático entra numa próxima fase, com aprovação.</p>}
       </>}
+      {pixel && <PixelDetalhado d={pixel} pixelMeta={pixelMeta} />}
       {ligacoes.length > 0 && <div className="fe-ligados"><small>Ligado a</small>{ligacoes.map((l) => { const o = blocos[l.de === bloco.id ? l.para : l.de]; return o ? <span key={l.id}>{l.de === bloco.id ? '→' : '←'} {o.titulo}{l.rotulo ? ` (${l.rotulo})` : ''}</span> : null })}</div>}
     </div>
     <div className="fe-painel-pe">{enderecoParaAbrir(bloco) && <a className="fe-btn ouro" href={enderecoParaAbrir(bloco)} target="_blank" rel="noopener" title="Prévia: não conta visita">Abrir página ↗</a>}<button className="fe-btn" onClick={aoCentralizar}>Centralizar</button><button className="fe-btn" onClick={aoDuplicar}>Duplicar</button><button className="fe-btn perigo" onClick={aoApagar}>Apagar</button></div>
@@ -955,7 +981,7 @@ const Vitrine = memo(function Vitrine({ b }: { b: Bloco }) {
 }, (a, z) => a.b.conteudo === z.b.conteudo && a.b.tipo === z.b.tipo && a.b.titulo === z.b.titulo && a.b.subtitulo === z.b.subtitulo)
 
 /** Um cartão do quadro. memo: arrastar um cartão ou mexer na vista não redesenha os outros 30. */
-const CartaoDoBloco = memo(function CartaoDoBloco({ i = 0, b, sel, saindo, valor, acoes }: { i?: number; b: Bloco; sel: boolean; saindo: boolean; valor: number | null; acoes: AcoesDoCartao }) {
+const CartaoDoBloco = memo(function CartaoDoBloco({ i = 0, b, sel, saindo, valor, pixel, acoes }: { i?: number; b: Bloco; sel: boolean; saindo: boolean; valor: number | null; pixel: PixelDoBloco | null; acoes: AcoesDoCartao }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = ref.current; if (!el) return
@@ -977,6 +1003,7 @@ const CartaoDoBloco = memo(function CartaoDoBloco({ i = 0, b, sel, saindo, valor
     </div>
     {txt(b.conteudo, 'url') && <span className="fe-url-bloco">🔗 {txt(b.conteudo, 'url')}</span>}
     {b.metrica && <div className="fe-metrica"><b>{valor == null ? '—' : fmt(valor, b.metrica.fonte)}</b><small>{b.metrica.rotulo || NOME_DA_FONTE[b.metrica.fonte]}</small></div>}
+    {pixel && <PixelDoCartao d={pixel} />}
     {enderecoParaAbrir(b) && <a className="fe-abrir" href={enderecoParaAbrir(b)} target="_blank" rel="noopener" title="Abre a página numa aba nova, em prévia: não conta visita" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>Abrir página <span aria-hidden="true">↗</span></a>}
     <span className="fe-porta entra" aria-hidden="true" />
     <span className="fe-porta sai" title="Puxe até outro bloco para ligar" onPointerDown={(e) => acoes.ligar(e, b.id)} />

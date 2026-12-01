@@ -186,6 +186,11 @@ var WB = (function () {
     var v = caixa.querySelector('video'), b = caixa.querySelector('.wb-play')
     b.addEventListener('click', function () { v.controls = true; v.play().catch(function () { v.muted = true; v.play() }); b.hidden = true; GF.rastro('video', { video: src }) })
     v.addEventListener('pause', function () { if (!v.ended) return; b.hidden = false })
+    // 01/12/2026: quanto do vídeo a pessoa viu (25, 50, 75, 95 e 100%), uma vez cada, para o quadro do funil
+    var feitos = {}
+    function marco(m) { if (feitos[m]) return; feitos[m] = 1; GF.rastro('video-' + m, { video: src }) }
+    v.addEventListener('timeupdate', function () { if (!v.duration || !isFinite(v.duration)) return; var p = v.currentTime / v.duration * 100; [25, 50, 75, 95].forEach(function (m) { if (p >= m) marco(m) }) })
+    v.addEventListener('ended', function () { marco(95); marco(100) })
   }
 
   function relogio(alvo, el, aoChegar) {

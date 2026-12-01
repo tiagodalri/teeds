@@ -29,6 +29,18 @@ export default function LabFunil() {
       alterarLigacao: (i, rotulo) => { const l = { ...ligacoes.get(i)!, rotulo }; ligacoes.set(i, l); return espera(l) },
       desligar: (i) => { ligacoes.delete(i); return espera(undefined) },
       numeros: () => espera({ meta_gasto: 3051, meta_impressoes: 52012, meta_cliques: 2280, meta_cadastros: 542, cadastros: 612, cadastros_anuncio: 542, contas: 180, live: 310, liberados: 96 }),
+      // 01/12/2026: números detalhados de exemplo (pixel das páginas, vídeo, anúncios)
+      detalhes: (p) => {
+        const pg = (pessoas: number, video = 0) => ({ pessoas, visitas: Math.round(pessoas * 1.3), r25: Math.round(pessoas * .7), r50: Math.round(pessoas * .52), r75: Math.round(pessoas * .3), r100: Math.round(pessoas * .18), cliques: Math.round(pessoas * .41), t30: Math.round(pessoas * .46), t60: Math.round(pessoas * .27), form_comecou: Math.round(pessoas * .38), form_enviou: Math.round(pessoas * .29), cadastros: Math.round(pessoas * .28), video_play: video, v25: Math.round(video * .62), v50: Math.round(video * .41), v75: Math.round(video * .27), v95: Math.round(video * .16), v100: Math.round(video * .12), escolheu_plano: 0, checkout: 0 })
+        const ad = (nome: string, imp: number) => ({ id: nome, nome, m: { gasto: imp * .058, impressoes: imp, alcance: imp * .7, cliquesLink: imp * .044, cadastros: imp * .01, video3s: imp * .31, thruplay: imp * .09, p25: imp * .2, p50: imp * .12, p75: imp * .07, p95: imp * .04, p100: imp * .03 } })
+        return espera({
+          paginas: { [`/${p}/aula`]: pg(2280, 1310), [`/${p}/horario`]: pg(640), [`/${p}/confirmado`]: pg(590), [`/${p}/sala`]: pg(330, 310), [`/${p}/planos`]: { ...pg(250), escolheu_plano: 120, checkout: 44 }, [`/${p}/ativar`]: pg(180, 140), [`/${p}/pronto`]: pg(96) },
+          mensagens: { confirmacao: 412, vespera: 233, '1h': 301, '10min': 268, comecou: 120, saiu: 64, compra: 38 },
+          anuncios: [ad('NB1 · Mil, dois mil', 21000), ad('NB1 copia', 6000), ad('NB2 · Compartilha 10%', 14000), ad('NB4 aluno', 7012), ad('IRL 2', 4000)],
+          pixel: [{ nome: 'PageView', total: 9120 }, { nome: 'ViewContent', total: 4210 }, { nome: 'Lead', total: 612 }, { nome: 'CompleteRegistration', total: 590 }, { nome: 'InitiateCheckout', total: 44 }],
+          em: agora(),
+        })
+      },
       ouvir: (_m, f) => { ouvintes.add(f); return () => ouvintes.delete(f) },
     }
   }, [])

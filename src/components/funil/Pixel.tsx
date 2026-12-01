@@ -1,0 +1,180 @@
+import { memo } from 'react'
+import type { Bloco, DetalhesDoFunil, NumerosDaPagina } from '../../core/teeds/funil'
+import { txt } from './tipos'
+
+/*
+  01/12/2026 (Tiago: "métricas de pixels aqui também", "video view também, quantos % assistidos").
+  O que cada cartão mostra, tirado dos números detalhados do quadro:
+  - anúncio: os anúncios da Meta com o mesmo código no nome (NB1, IRL 2...), somados: impressões, CTR,
+    cadastros, custo por cadastro e o vídeo (views de 3 s, ThruPlay e quantos chegaram a 25/50/75/95/100%);
+  - página: o nosso rastreio da página (pessoas, rolagem, cliques, formulário, vídeo de 25 a 100%);
+  - mensagem: quantas pessoas chegaram pelo link curto dela (utm_content = código da mensagem).
+*/
+
+export type PixelDoBloco =
+  | { tipo: 'anuncio'; nomes: string[]; m: Record<string, number> }
+  | { tipo: 'pagina'; caminho: string; p: NumerosDaPagina }
+  | { tipo: 'mensagem'; codigo: string; pessoas: number }
+
+const codigoDoAnuncio = (t: string) => {
+  const m = /^\s*([A-Za-z]{2,4})\s*-?\s*(\d{1,3})\b/.exec(t)
+  return m ? `${m[1].toUpperCase()}${m[2]}` : ''
+}
+const semEspaco = (t: string) => t.toUpperCase().replace(/[\s_-]+/g, '')
+
+/** O pedaço dos números detalhados que é deste cartão (ou null quando não tem). */
+export function pixelDoBloco(b: Bloco, d: DetalhesDoFunil | null, parceiro: string): PixelDoBloco | null {
+  if (!d) return null
+  if (b.tipo === 'anuncio') {
+    const cod = codigoDoAnuncio(b.titulo)
+    if (!cod) return null
+    const re = new RegExp(`(^|[^A-Z0-9])${cod}($|[^0-9])`)
+    const achados = d.anuncios.filter((a) => re.test(semEspaco(a.nome)))
+    if (!achados.length) return null
+    const m: Record<string, number> = {}
+    for (const a of achados) for (const [k, v] of Object.entries(a.m)) if (typeof v === 'number') m[k] = (m[k] ?? 0) + v
+    m.ctrLink = m.impressoes ? (m.cliquesLink / m.impressoes) * 100 : 0
+    return { tipo: 'anuncio', nomes: achados.map((a) => a.nome), m }
+  }
+  const url = txt(b.conteudo, 'url')
+  if (url) {
+    const caminho = url.replace(/^https?:\/\//i, '').replace(/^[^/]+/, '').replace(/[?#].*$/, '').replace(/\/+$/, '').replace(/^\/[a-z0-9]+\//i, `/${parceiro}/`)
+    const p = d.paginas[caminho]
+    return p ? { tipo: 'pagina', caminho, p } : { tipo: 'pagina', caminho, p: VAZIA }
+  }
+  const link = txt(b.conteudo, 'link')
+  const m = /\/r\/([\w-]+)/.exec(link)
+  if (m) return { tipo: 'mensagem', codigo: m[1], pessoas: d.mensagens[m[1]] ?? 0 }
+  return null
+}
+
+const VAZIA: NumerosDaPagina = { pessoas: 0, visitas: 0, r25: 0, r50: 0, r75: 0, r100: 0, cliques: 0, t30: 0, t60: 0, form_comecou: 0, form_enviou: 0, cadastros: 0, video_play: 0, v25: 0, v50: 0, v75: 0, v95: 0, v100: 0, escolheu_plano: 0, checkout: 0 }
+
+const num = (v: number) => v >= 10000 ? `${(v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil` : Math.round(v).toLocaleString('pt-BR')
+const pc = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0)
+const reais = (v: number) => `R$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+
+/** A curva de quanto do vídeo foi visto: uma barra por marco, a altura é o % de quem deu play. */
+function Retencao({ base, marcos, rotulo }: { base: number; marcos: Array<[string, number]>; rotulo: string }) {
+  return <div className="fp-ret" aria-label={rotulo}>
+    {marcos.map(([nome, v]) => { const p = pc(v, base); return <div key={nome} className="fp-ret-col" title={`${num(v)} pessoas viram ${nome}`}>
+      <span className="fp-ret-pc">{p}%</span>
+      <i style={{ ['--h' as string]: `${Math.max(4, p)}%` }} />
+      <small>{nome}</small>
+    </div> })}
+  </div>
+}
+
+/** A linha de números no pé do cartão. */
+export const PixelDoCartao = memo(function PixelDoCartao({ d }: { d: PixelDoBloco }) {
+  if (d.tipo === 'mensagem') return <div className="fp fp-msg"><span className="fp-dot" /><b>{num(d.pessoas)}</b><span>{d.pessoas === 1 ? 'pessoa abriu o link' : 'pessoas abriram o link'}</span></div>
+  if (d.tipo === 'anuncio') {
+    const m = d.m, v3 = m.video3s || 0
+    return <div className="fp">
+      <div className="fp-linha">
+        <span><b>{num(m.impressoes || 0)}</b><small>impressões</small></span>
+        <span><b>{(m.ctrLink || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%</b><small>CTR</small></span>
+        <span><b>{num(m.cadastros || 0)}</b><small>{m.cadastros ? `${reais((m.gasto || 0) / m.cadastros)} cada` : 'cadastros'}</small></span>
+      </div>
+      {v3 > 0 && <><div className="fp-video"><span>▶ <b>{num(v3)}</b> views</span><span><b>{pc(m.thruplay || 0, v3)}%</b> ThruPlay</span></div>
+        <Retencao base={v3} rotulo="Quanto do vídeo do anúncio foi visto" marcos={[['25%', m.p25 || 0], ['50%', m.p50 || 0], ['75%', m.p75 || 0], ['95%', m.p95 || 0], ['100%', m.p100 || 0]]} /></>}
+    </div>
+  }
+  const p = d.p
+  if (!p.pessoas) return <div className="fp fp-vazio"><span className="fp-dot apagado" />Sem visitas no período</div>
+  return <div className="fp">
+    <div className="fp-linha">
+      <span><b>{num(p.pessoas)}</b><small>pessoas</small></span>
+      <span><b>{pc(p.r50, p.pessoas)}%</b><small>rolaram metade</small></span>
+      {p.form_comecou > 0 ? <span><b>{pc(p.form_enviou, p.form_comecou)}%</b><small>enviaram</small></span> : <span><b>{pc(p.cliques, p.pessoas)}%</b><small>clicaram</small></span>}
+    </div>
+    {p.video_play > 0 && <><div className="fp-video"><span>▶ <b>{num(p.video_play)}</b> deram play</span><span><b>{pc(p.video_play, p.pessoas)}%</b> das pessoas</span></div>
+      <Retencao base={p.video_play} rotulo="Quanto do vídeo da página foi visto" marcos={[['25%', p.v25], ['50%', p.v50], ['75%', p.v75], ['95%', p.v95], ['100%', p.v100]]} /></>}
+  </div>
+})
+
+/** Uma barra de funil: o valor, o rótulo e quanto ele é da base. */
+function Degrau({ rotulo, v, base, dica }: { rotulo: string; v: number; base: number; dica?: string }) {
+  const p = pc(v, base)
+  return <div className="fp-degrau" title={dica}>
+    <div className="fp-degrau-txt"><span>{rotulo}</span><b>{num(v)}</b><em>{base ? `${p}%` : ''}</em></div>
+    <div className="fp-degrau-barra"><i style={{ ['--w' as string]: `${Math.min(100, Math.max(base ? p : 0, v ? 2 : 0))}%` }} /></div>
+  </div>
+}
+
+/** O detalhe completo no painel do cartão. */
+export function PixelDetalhado({ d, pixelMeta }: { d: PixelDoBloco; pixelMeta: Array<{ nome: string; total: number }> }) {
+  if (d.tipo === 'mensagem') return <section className="fp-det">
+    <h4>Link da mensagem</h4>
+    <p className="fp-det-nota">Pessoas que abriram o link curto desta mensagem (código <code>{d.codigo}</code>) no período.</p>
+    <div className="fp-grande"><b>{num(d.pessoas)}</b><span>pessoas</span></div>
+  </section>
+  if (d.tipo === 'anuncio') {
+    const m = d.m, v3 = m.video3s || 0
+    return <section className="fp-det">
+      <h4>Na Meta</h4>
+      <p className="fp-det-nota">{d.nomes.length === 1 ? d.nomes[0] : `${d.nomes.length} anúncios com este código, somados`}</p>
+      <div className="fp-grade">
+        <span><small>Investido</small><b>{reais(m.gasto || 0)}</b></span>
+        <span><small>Impressões</small><b>{num(m.impressoes || 0)}</b></span>
+        <span><small>Alcance</small><b>{num(m.alcance || 0)}</b></span>
+        <span><small>Cliques no link</small><b>{num(m.cliquesLink || 0)}</b></span>
+        <span><small>CTR do link</small><b>{(m.ctrLink || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%</b></span>
+        <span><small>Custo por clique</small><b>{m.cliquesLink ? reais((m.gasto || 0) / m.cliquesLink) : '—'}</b></span>
+        <span><small>Cadastros</small><b>{num(m.cadastros || 0)}</b></span>
+        <span><small>Custo por cadastro</small><b>{m.cadastros ? reais((m.gasto || 0) / m.cadastros) : '—'}</b></span>
+      </div>
+      {v3 > 0 && <>
+        <h4>Vídeo</h4>
+        <Degrau rotulo="Views de 3 s" v={v3} base={m.impressoes || 0} dica="% das impressões" />
+        <Degrau rotulo="ThruPlay (15 s ou o fim)" v={m.thruplay || 0} base={v3} />
+        <Degrau rotulo="Viu 25%" v={m.p25 || 0} base={v3} />
+        <Degrau rotulo="Viu 50%" v={m.p50 || 0} base={v3} />
+        <Degrau rotulo="Viu 75%" v={m.p75 || 0} base={v3} />
+        <Degrau rotulo="Viu 95%" v={m.p95 || 0} base={v3} />
+        <Degrau rotulo="Viu até o fim" v={m.p100 || 0} base={v3} />
+      </>}
+      {pixelMeta.length > 0 && <PixelDaMeta l={pixelMeta} />}
+    </section>
+  }
+  const p = d.p
+  return <section className="fp-det">
+    <h4>Pixel da página</h4>
+    <p className="fp-det-nota"><code>{d.caminho}</code> · pessoas únicas no período, pelo nosso rastreio</p>
+    {!p.pessoas ? <p className="fp-det-nota">Ninguém visitou esta página no período.</p> : <>
+      <div className="fp-grande"><b>{num(p.pessoas)}</b><span>pessoas · {num(p.visitas)} visitas</span></div>
+      <Degrau rotulo="Rolou 25%" v={p.r25} base={p.pessoas} />
+      <Degrau rotulo="Rolou 50%" v={p.r50} base={p.pessoas} />
+      <Degrau rotulo="Rolou 75%" v={p.r75} base={p.pessoas} />
+      <Degrau rotulo="Rolou até o fim" v={p.r100} base={p.pessoas} />
+      <Degrau rotulo="Ficou 30 s ou mais" v={p.t30} base={p.pessoas} />
+      <Degrau rotulo="Ficou 1 min ou mais" v={p.t60} base={p.pessoas} />
+      <Degrau rotulo="Clicou em algo" v={p.cliques} base={p.pessoas} />
+      {p.form_comecou > 0 && <><h4>Formulário</h4>
+        <Degrau rotulo="Começou a preencher" v={p.form_comecou} base={p.pessoas} />
+        <Degrau rotulo="Enviou" v={p.form_enviou} base={p.form_comecou} dica="% de quem começou" />
+        {p.cadastros > 0 && <Degrau rotulo="Cadastro confirmado" v={p.cadastros} base={p.form_enviou} />}</>}
+      {(p.escolheu_plano > 0 || p.checkout > 0) && <><h4>Compra</h4>
+        <Degrau rotulo="Escolheu um plano" v={p.escolheu_plano} base={p.pessoas} />
+        <Degrau rotulo="Foi para o pagamento" v={p.checkout} base={p.pessoas} /></>}
+      {p.video_play > 0 && <><h4>Vídeo da página</h4>
+        <Degrau rotulo="Deu play" v={p.video_play} base={p.pessoas} />
+        <Degrau rotulo="Viu 25%" v={p.v25} base={p.video_play} />
+        <Degrau rotulo="Viu 50%" v={p.v50} base={p.video_play} />
+        <Degrau rotulo="Viu 75%" v={p.v75} base={p.video_play} />
+        <Degrau rotulo="Viu 95%" v={p.v95} base={p.video_play} />
+        <Degrau rotulo="Viu até o fim" v={p.v100} base={p.video_play} /></>}
+    </>}
+    {pixelMeta.length > 0 && <PixelDaMeta l={pixelMeta} />}
+  </section>
+}
+
+const NOME_DO_EVENTO: Record<string, string> = {
+  PageView: 'Visualização de página', ViewContent: 'Viu conteúdo', Lead: 'Lead', CompleteRegistration: 'Cadastro completo',
+  InitiateCheckout: 'Começou o pagamento', Purchase: 'Compra', StartTrial: 'Começou o Gold', Contact: 'Contato', Subscribe: 'Assinatura',
+}
+function PixelDaMeta({ l }: { l: Array<{ nome: string; total: number }> }) {
+  const topo = l[0]?.total || 0
+  return <><h4>Pixel da Meta (conta inteira)</h4>
+    {l.slice(0, 8).map((e) => <Degrau key={e.nome} rotulo={NOME_DO_EVENTO[e.nome] ?? e.nome} v={e.total} base={topo} />)}</>
+}

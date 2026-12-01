@@ -57,6 +57,22 @@ export type NovoBloco = Omit<Bloco, 'id' | 'mapaId' | 'atualizadoEm'> & { id?: s
 /** Os números do período, na forma que os blocos leem. */
 export type Numeros = Partial<Record<Exclude<FonteDaMetrica, 'manual'>, number>>
 
+/** 01/12/2026: o "pixel" de cada página (rastreio próprio, teeds_funil_paginas): pessoas únicas por evento. */
+export interface NumerosDaPagina {
+  pessoas: number; visitas: number; r25: number; r50: number; r75: number; r100: number; cliques: number; t30: number; t60: number
+  form_comecou: number; form_enviou: number; cadastros: number; video_play: number; v25: number; v50: number; v75: number; v95: number; v100: number
+  escolheu_plano: number; checkout: number
+}
+/** Os números detalhados do quadro: páginas e mensagens (nosso rastreio), anúncios e pixel (Meta). */
+export interface DetalhesDoFunil {
+  paginas: Record<string, NumerosDaPagina>
+  /** utm_content da mensagem -> pessoas que chegaram pelo link dela */
+  mensagens: Record<string, number>
+  anuncios: Array<{ id: string; nome: string; m: Record<string, number> }>
+  pixel: Array<{ nome: string; total: number }>
+  em: string
+}
+
 export interface FunilApi {
   listarMapas: () => Promise<Mapa[]>
   criarMapa: (nome: string, parceiro: string | null) => Promise<Mapa>
@@ -73,6 +89,8 @@ export interface FunilApi {
   alterarLigacao: (id: string, rotulo: string) => Promise<Ligacao>
   desligar: (id: string) => Promise<void>
   numeros: (parceiro: string, de: string, ate: string) => Promise<Numeros>
+  /** Os números detalhados de cada cartão (a cada 5 min; a Meta guarda 5 min no servidor). */
+  detalhes?: (parceiro: string, de: string, ate: string) => Promise<DetalhesDoFunil>
   /** Ao vivo: o que outra pessoa muda chega aqui. Devolve a função que fecha. */
   ouvir: (mapaId: string, aoMudar: (m: MudancaDoFunil) => void) => () => void
 }
@@ -168,6 +186,21 @@ export function funilDoBanco(sessao: SessaoTeeds, marca: string = MARCA.id): Fun
         n.meta_cadastros = Number(t.cadastros) || 0
       }
       return n
+    },
+    async detalhes(parceiro, de, ate) {
+      const [pg, meta] = await Promise.all([
+        rpc<any>('teeds_funil_paginas', { p_marca: marca, p_parceiro: parceiro, p_de: de, p_ate: ate }).catch(() => null),
+        fetch(`${SUPABASE.url}/functions/v1/meta-ads`, {
+          method: 'POST', headers: { apikey: SUPABASE.anonKey, Authorization: `Bearer ${sessao.token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ marca, acao: 'painel', parceiro, de, ate }),
+        }).then((x) => x.json()).catch(() => null),
+      ])
+      return {
+        paginas: pg?.paginas ?? {}, mensagens: pg?.mensagens ?? {},
+        anuncios: Array.isArray(meta?.anuncios) ? meta.anuncios.map((a: any) => ({ id: String(a.id), nome: String(a.nome ?? ''), m: a.m ?? {} })) : [],
+        pixel: Array.isArray(meta?.pixel?.eventos) ? meta.pixel.eventos : [],
+        em: new Date().toISOString(),
+      }
     },
     ouvir(mapaId, aoMudar) {
       const a = assinarMudancas({
