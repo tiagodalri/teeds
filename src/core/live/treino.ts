@@ -36,7 +36,7 @@ import { marcarTreinoAtivo } from './presenca'
 import { marcarEmUso } from '../atualizacaoSegura'
 import { aplicarFundo, fundoGuardado, guardarFundo, prepararFundo, type EscolhaDeFundo } from './fundos'
 import { vitrine } from '../teeds/parceiro'
-import { abrirTransmissao, gravarTransmissao, type Presenca } from './historico'
+import { abrirTransmissao, gravarTransmissao, retomarTransmissao, type Presenca } from './historico'
 
 /**
  * Como a sala segue quando a pessoa sai da página "Ao vivo" (20/10/2026,
@@ -1173,11 +1173,47 @@ function comecarRegistro() {
   window.clearInterval(registro.timer)
   registro.id = null; registro.inicio = Date.now(); registro.pessoas = new Map(); registro.pico = 0; registro.mensagens = 0
   if (sala) anotarPresencas(porConta([...sala.remoteParticipants.values()].filter((p) => !ehApresentador(p))))
-  void abrirTransmissao({ apresentador: estado.meuNome, teste: !!estado.teste, vitrines: estado.vitrines }).then((id) => { if (registro.inicio) registro.id = id })
+  const comecouEm = registro.inicio
+  void (async () => {
+    // 30/11/2026: a página caiu ou recarregou no meio da live: continua a mesma transmissão (o início não muda)
+    const antiga = await retomarTransmissao({ teste: !!estado.teste, desta: transmissaoDestaAba() }).catch(() => null)
+    if (registro.inicio !== comecouEm) return
+    if (antiga) {
+      registro.id = antiga.id
+      registro.inicio = Date.parse(antiga.iniciada_em) || comecouEm
+      registro.pico = Math.max(registro.pico, antiga.pico ?? 0)
+      registro.mensagens += antiga.mensagens ?? 0
+      for (const p of antiga.presencas ?? []) {
+        const agora = registro.pessoas.get(p.id)
+        registro.pessoas.set(p.id, { nome: agora?.nome ?? p.nome, ms: (agora?.ms ?? 0) + (p.segundos || 0) * 1000, entradas: (agora?.entradas ?? 0) + (p.entradas || 0), desde: agora?.desde ?? null })
+      }
+      guardarTransmissaoDestaAba(registro.id, registro.inicio)
+      if (sala) atualizarSala()
+      return
+    }
+    const id = await abrirTransmissao({ apresentador: estado.meuNome, teste: !!estado.teste, vitrines: estado.vitrines })
+    if (registro.inicio !== comecouEm) return
+    registro.id = id
+    if (id) guardarTransmissaoDestaAba(id, registro.inicio)
+  })()
   registro.timer = window.setInterval(() => { if (registro.id) gravarTransmissao(registro.id, resumoDoRegistro()) }, 30_000)
 }
 
+/** A transmissão que esta aba está fazendo (sobrevive à recarga e à aba restaurada pelo navegador). */
+const CHAVE_DA_ABA = `${MARCA.id}.treino.transmissao`
+function transmissaoDestaAba(): string | null {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(CHAVE_DA_ABA) ?? 'null') as { id: string; inicio: number } | null
+    return v && Date.now() - v.inicio < 8 * 3600_000 ? v.id : null
+  } catch { return null }
+}
+function guardarTransmissaoDestaAba(id: string, inicio: number): void {
+  try { sessionStorage.setItem(CHAVE_DA_ABA, JSON.stringify({ id, inicio })) } catch { /* sem armazenamento: vale só a busca no banco */ }
+}
+
 function fecharRegistro() {
+  // encerrou de propósito: a próxima live é outra
+  try { sessionStorage.removeItem(CHAVE_DA_ABA) } catch { /* nada */ }
   window.clearInterval(registro.timer)
   if (registro.id) gravarTransmissao(registro.id, resumoDoRegistro(true))
   registro.id = null; registro.inicio = 0

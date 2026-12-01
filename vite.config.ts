@@ -505,7 +505,9 @@ export default defineConfig({
           if (outra.id === MARCA.id) continue
           // As peças da família ficam (a Legacy Pro usa as da GlobalFly enquanto não tem as suas).
           if (outra.id === FAMILIA) continue
-          rmSync(join(SAIDA, outra.emblema), { force: true })
+          // 30/11/2026: a Legacy Pro herda o emblema da GlobalFly (...MARCAS.globalfly); sem esta conferência a
+          // montagem da GF apagava o próprio monograma (ícone quebrado no menu desde 25/11)
+          if (outra.emblema !== MARCA.emblema) rmSync(join(SAIDA, outra.emblema), { force: true })
           // Toda peca de marca na raiz com o prefixo da outra (assinatura,
           // monograma claro da GlobalFly...) fica so no site dela.
           for (const arquivo of readdirSync(SAIDA)) if (arquivo.startsWith(`${outra.id}-`) && /\.(png|svg|webp|jpg|pdf)$/.test(arquivo)) rmSync(join(SAIDA, arquivo), { force: true })
