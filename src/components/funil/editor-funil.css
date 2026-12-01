@@ -567,3 +567,6 @@
   .fe-totais-barra .fe-totais span { display: none; }
 }
 .fe-etapa-cab { text-align: left; justify-items: start; } .fe-etapa-cab > .fe-etapa-gente { justify-self: end; }
+
+/* 01/12/2026: o link rastreado embaixo do botão do e-mail */
+.fm-mail-link { display: block; margin: 6px 0 0; font-size: 10px; color: #6b7a8c; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }

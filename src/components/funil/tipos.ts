@@ -30,6 +30,8 @@ export interface TipoDoCatalogo {
 }
 
 const QUANDO: Campo = { chave: 'quando', rotulo: 'Quando sai', tipo: 'texto', dica: 'Ex.: 10 min antes da aula, logo após o cadastro' }
+/** 01/12/2026: o link curto e rastreado da mensagem (Admin › Divulgação › Mensagens da régua). O {link} do texto é ele. */
+const LINK_RASTREADO: Campo = { chave: 'link', rotulo: 'Link rastreado', tipo: 'link', dica: 'globalflytrade.com/n/r/… (utm da régua)' }
 
 export const TIPOS: TipoDoCatalogo[] = [
   { id: 'etapa', nome: 'Etapa (moldura)', cor: 'var(--fe-etapa)', sigla: '▦', explica: 'Uma faixa que agrupa os blocos de uma etapa do funil.', largura: 900,
@@ -77,6 +79,7 @@ export const TIPOS: TipoDoCatalogo[] = [
         { chave: 'de', rotulo: 'Quem manda (gf ou cliente)', tipo: 'texto' },
         { chave: 'texto', rotulo: 'Texto', tipo: 'area', dica: '*negrito*, {nome}, {horario}, {link}' },
       ] },
+      LINK_RASTREADO,
     ] },
   { id: 'email', nome: 'E-mail', cor: 'var(--fe-email)', sigla: '@', explica: 'Um e-mail (pelo Resend).',
     campos: [
@@ -86,6 +89,7 @@ export const TIPOS: TipoDoCatalogo[] = [
       { chave: 'titulo', rotulo: 'Título', tipo: 'texto' },
       { chave: 'corpo', rotulo: 'Texto', tipo: 'area', dica: 'Um parágrafo por linha. {nome}, {horario}' },
       { chave: 'botao', rotulo: 'Botão', tipo: 'texto' },
+      LINK_RASTREADO,
     ] },
   { id: 'aula', nome: 'Aula', cor: 'var(--fe-aula)', sigla: '▶', explica: 'A sala da aula gravada, com chat e oferta.', largura: 300,
     campos: [

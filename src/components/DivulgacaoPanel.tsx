@@ -3,7 +3,7 @@ import { useState } from 'react'
 import type { SessaoTeeds } from '../core/teeds/conta'
 import { MARCA } from '../marca'
 import { apagarLinkDoParceiro, configurarParceiro, meusLinks, salvarLinkDoParceiro, type LinkDoParceiro, type MeusLinks, type ParceiroComLinks } from '../core/teeds/parceiro'
-import { CAMPANHA_DO_CADASTRO, codigoCurto, FORMATOS_DO_LINK, linksDaSuperLive, REDES_DO_LINK } from '../core/teeds/linkCurto'
+import { CAMPANHA_DO_CADASTRO, CAMPANHA_DO_WEBINARIO, codigoCurto, curtoDoWebinario, FORMATOS_DO_LINK, LINKS_DA_REGUA, linksDaSuperLive, marcacoesDaRegua, REDES_DO_LINK } from '../core/teeds/linkCurto'
 import './divulgacao.css'
 
 /*
@@ -145,6 +145,30 @@ export function DivulgacaoPanel({ sessao, inicial }: { sessao: SessaoTeeds; inic
           <p className="dv-dica">Um link para cada lugar onde divulgar a Super Live. Cada inscrição fica marcada com o link de onde veio, e a contagem aparece no painel da Super Live, em Administração › Leads.</p>
         </section>
       )}
+
+      {MARCA.id === 'globalfly' && (p.codigo === 'n' || p.codigo === 'v') && (() => {
+        // 01/12/2026: o funil do webinário, com a mesma rede e o mesmo lugar do post escolhidos acima
+        const c = curtoDoWebinario(rede, formato)
+        const longo = (pagina: string, utm: Record<string, string>) => { const u = new URL(`${site()}/${p.codigo}/${pagina}/`); for (const [k, v] of Object.entries(utm)) u.searchParams.set(k, v); return u.toString() }
+        return (
+          <section className="dv-bloco">
+            <div className="dv-bloco-cab"><h2>Aula do webinário</h2></div>
+            <ul className="dv-lista">
+              <LinhaDeLink principal titulo="Página da aula" descricao="A inscrição na aula gratuita, com a rede e o lugar do post escolhidos acima."
+                url={c ? `${site()}/${p.codigo}/${c}` : `${site()}/${p.codigo}/aula/`}
+                completo={c ? longo('aula', { utm_source: rede, utm_medium: formato, utm_campaign: CAMPANHA_DO_WEBINARIO }) : null} />
+            </ul>
+            <div className="dv-bloco-cab"><h2>Mensagens da régua</h2></div>
+            <ul className="dv-lista">
+              {LINKS_DA_REGUA.map((m) => (
+                <LinhaDeLink key={m.codigo} titulo={m.nome} descricao={`${m.canal === 'email' ? 'E-mail' : 'WhatsApp'} · abre a página ${m.pagina}`}
+                  url={`${site()}/${p.codigo}/r/${m.codigo}`} completo={longo(m.pagina, marcacoesDaRegua(m))} />
+              ))}
+            </ul>
+            <p className="dv-dica">Cada mensagem tem o seu link. Na Central de rastreio aparece quantas pessoas clicaram em cada uma, e a inscrição e a venda ficam marcadas com a mensagem de onde vieram. Quem envia pode acrescentar ?t= com a turma da pessoa.</p>
+          </section>
+        )
+      })()}
 
       <section className="dv-bloco">
         <div className="dv-bloco-cab">

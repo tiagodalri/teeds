@@ -76,7 +76,22 @@ var WB = (function () {
   }
 
   /* ---------- WhatsApp, agenda ---------- */
-  function whats(texto) { return 'https://wa.me/' + WHATSAPP[DONO] + '?text=' + encodeURIComponent(texto) }
+  /* De onde a pessoa veio (01/12/2026, Tiago: "tudo trackeado"): o código do link (?o=), a mensagem da
+     régua (utm_content), ou a rede e o lugar do post. Vai no fim da mensagem pronta do WhatsApp e no src
+     do checkout da Cakto, para a conversa e a venda dizerem de onde vieram. */
+  function origem() {
+    var q = new URLSearchParams(location.search)
+    var o = q.get('o') || (q.get('utm_medium') === 'regua' ? 'msg-' + (q.get('utm_content') || '') : [q.get('utm_source'), q.get('utm_medium')].filter(Boolean).join('-'))
+    return (o || 'direto').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40)
+  }
+  function pagina() { return (location.pathname.split('/').filter(Boolean)[1] || 'aula').slice(0, 20) }
+  function whats(texto) { return 'https://wa.me/' + WHATSAPP[DONO] + '?text=' + encodeURIComponent(texto + '\n\nRef.: ' + pagina() + ' · ' + origem()) }
+  /* checkout da Cakto com as marcações da campanha (utm_*, src, sck) e, sem src, o funil e a origem */
+  function checkout(url) {
+    var u = new URL(GF.proxima(url), location.href)
+    if (!u.searchParams.get('src')) u.searchParams.set('src', 'webinario-' + DONO + '-' + origem())
+    return u.toString()
+  }
   function primeiroNome() { return (GF.ler().nome || '').trim() }
   function agendaGoogle(t) {
     var f = function (d) { return d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '') }
@@ -189,6 +204,6 @@ var WB = (function () {
   }
 
   return { DONO: DONO, EU: EU, OUTRO: OUTRO, VIDEOS: VIDEOS, OFERTA_AOS: OFERTA_AOS, DURACAO: DURACAO, DEPOSITO_DERIV: DEPOSITO_DERIV,
-    turmas: turmas, nomeDoDia: nomeDoDia, hora: hora, turmaEscolhida: turmaEscolhida, ir: ir, whats: whats, primeiroNome: primeiroNome,
+    turmas: turmas, nomeDoDia: nomeDoDia, hora: hora, turmaEscolhida: turmaEscolhida, ir: ir, whats: whats, checkout: checkout, origem: origem, primeiroNome: primeiroNome,
     agendaGoogle: agendaGoogle, agendaIcs: agendaIcs, pintar: pintar, player: player, relogio: relogio }
 })()

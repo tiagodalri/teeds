@@ -13,11 +13,12 @@ import { lista, txt } from './tipos'
 const FOTO = { naor: 'https://globalflytrade.com/superlive/img/naor-estudio.webp', victor: 'https://globalflytrade.com/superlive/img/victor-estudio.webp', naorRosto: 'https://globalflytrade.com/superlive/img/naor-retrato.webp', victorRosto: 'https://globalflytrade.com/superlive/img/victor-retrato.webp' }
 const LOGO = '/globalfly-assinatura-clara.png'
 const EXEMPLO: Record<string, string> = { nome: 'Marcos', horario: '19h', link: 'globalflytrade.com/n/aula/sala', dia: 'hoje', parceiro: 'Naor' }
-const preencher = (t: string) => t.replace(/\{(\w+)\}/g, (m, k: string) => EXEMPLO[k] ?? m)
+/** {link} vira o link rastreado do cartão, quando ele tem um (01/12/2026). */
+const preencher = (t: string, link?: string) => t.replace(/\{(\w+)\}/g, (m, k: string) => (k === 'link' && link ? link.replace(/^https?:\/\//, '') : EXEMPLO[k]) ?? m)
 
 /** *negrito* e _itálico_ do WhatsApp, sem HTML cru. */
-function formatar(t: string): ReactNode {
-  const partes = preencher(t).split(/(\*[^*\n]+\*|_[^_\n]+_)/g)
+function formatar(t: string, link?: string): ReactNode {
+  const partes = preencher(t, link).split(/(\*[^*\n]+\*|_[^_\n]+_)/g)
   return partes.map((p, i) => p.startsWith('*') && p.endsWith('*') && p.length > 2 ? <b key={i}>{p.slice(1, -1)}</b>
     : p.startsWith('_') && p.endsWith('_') && p.length > 2 ? <i key={i}>{p.slice(1, -1)}</i> : <Fragment key={i}>{p}</Fragment>)
 }
@@ -84,7 +85,7 @@ function MockWhats({ b }: { b: Bloco }) {
     <div className="fm-wa">
       {txt(b.conteudo, 'quando') && <div className="fm-wa-dia">{txt(b.conteudo, 'quando')}</div>}
       {m.length === 0 && <p className="fm-vazio">Escreva as mensagens no painel.</p>}
-      {m.map((x, i) => <div key={i} className={`fm-bolha ${txt(x, 'de') === 'cliente' ? 'eu' : 'gf'}`}>{txt(x, 'texto').split('\n').map((l, j) => <p key={j}>{l ? formatar(l) : ' '}</p>)}<small>19:0{i} {txt(x, 'de') === 'cliente' ? '✓✓' : ''}</small></div>)}
+      {m.map((x, i) => <div key={i} className={`fm-bolha ${txt(x, 'de') === 'cliente' ? 'eu' : 'gf'}`}>{txt(x, 'texto').split('\n').map((l, j) => <p key={j}>{l ? formatar(l, txt(b.conteudo, 'link')) : ' '}</p>)}<small>19:0{i} {txt(x, 'de') === 'cliente' ? '✓✓' : ''}</small></div>)}
     </div>
   </Celular>
 }
@@ -98,6 +99,7 @@ function MockEmail({ b }: { b: Bloco }) {
       <h4>{preencher(txt(c, 'titulo') || txt(c, 'assunto'))}</h4>
       {linhas(txt(c, 'corpo')).map((l, i) => <p key={i}>{l}</p>)}
       {txt(c, 'botao') && <span className="fm-botao cheio">{txt(c, 'botao')}</span>}
+      {txt(c, 'link') && <small className="fm-mail-link">O botão abre {txt(c, 'link').replace(/^https?:\/\//, '')}</small>}
       <p className="fm-mail-rod">Você recebeu este e-mail porque se inscreveu na aula da GlobalFly Trade. Sair da lista</p>
     </div>
   </div>

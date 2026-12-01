@@ -57,7 +57,7 @@
     }
     function desenhar(planos) {
       document.querySelector('[data-planos]').innerHTML = planos.map(function (p) {
-        var gold = p.id === 'gold', link = gold ? GF.proxima('../ativar/') : ((p.checkout_por_parceiro || {})[WB.DONO] || p.checkout_url || WB.whats('Oi! Quero o plano ' + p.nome + '.'))
+        var gold = p.id === 'gold', pago = (p.checkout_por_parceiro || {})[WB.DONO] || p.checkout_url, link = gold ? GF.proxima('../ativar/') : (pago ? WB.checkout(pago) : WB.whats('Oi! Quero o plano ' + p.nome + '.'))
         return '<article class="wb-plano' + (gold ? ' destaque' : '') + '">' + (gold ? '<span class="wb-tag">Condição da aula</span>' : '') +
           '<h3>' + p.nome + '</h3>' + (p.preco_referencia ? '<span class="de">De ' + reais(p.preco_referencia) + '</span>' : '') +
           '<span class="preco">' + (p.preco ? reais(p.preco) + ' <small>por ano</small>' : 'R$ 0 <small>sem adesão</small>') + '</span>' +

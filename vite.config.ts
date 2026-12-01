@@ -6,7 +6,7 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { MARCAS, marcaPorId, familiaDa } from './src/marca/marcas'
 import { paletaDaMarca, traduzir, type Paleta, type Traducao } from './scripts/paleta-da-marca'
 import { paginaDosTermos } from './scripts/pagina-dos-termos'
-import { linksDaSuperLive, todosOsCodigosCurtos } from './src/core/teeds/linkCurto'
+import { LINKS_DA_REGUA, linksDaSuperLive, linksDoWebinario, marcacoesDaRegua, todosOsCodigosCurtos } from './src/core/teeds/linkCurto'
 
 /**
  * Qual marca este build monta.
@@ -601,6 +601,18 @@ export default defineConfig({
           if (existsSync(join(SAIDA, codigo, 'superlive'))) for (const sl of linksDaSuperLive(codigo)) {
             mkdirSync(join(SAIDA, codigo, sl.curto), { recursive: true })
             writeFileSync(join(SAIDA, codigo, sl.curto, 'index.html'), `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Super Live · ${NOME_CURTO[MARCA.id] ?? MARCA.nome}</title><script>(function(){var q=new URLSearchParams(location.search);q.set('o','${sl.o}');location.replace('/${codigo}/superlive/?'+q.toString()+location.hash)})()</script><noscript><meta http-equiv="refresh" content="0; url=/${codigo}/superlive/?o=${sl.o}"></noscript><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#030A15;color:#8b9bb0;font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}</style></head><body><p>Abrindo a Super Live…</p></body></html>`)
+          }
+          // 01/12/2026 (Tiago: "todos os links do funil trackeados, na pegada dos links curtos"): o webinário.
+          // /n/a-ib abre /n/aula/ com as marcações da rede; /n/r/vespera abre a página da mensagem com as
+          // marcações da régua. O que vier na barra (?t= da turma, utm_term com o id da pessoa, fbclid...)
+          // segue junto e não é trocado.
+          if (existsSync(join(SAIDA, codigo, 'aula'))) {
+            const curtinha = (pasta: string, destino: string, utm: Record<string, string>, texto: string) => {
+              mkdirSync(join(SAIDA, codigo, pasta), { recursive: true })
+              writeFileSync(join(SAIDA, codigo, pasta, 'index.html'), `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${NOME_CURTO[MARCA.id] ?? MARCA.nome}</title><script>(function(){var q=new URLSearchParams(location.search),d=${JSON.stringify(utm)};for(var k in d)if(!q.has(k))q.set(k,d[k]);location.replace('/${codigo}/${destino}/?'+q.toString()+location.hash)})()</script><noscript><meta http-equiv="refresh" content="0; url=/${codigo}/${destino}/?${new URLSearchParams(utm).toString().replace(/&/g, '&amp;')}"></noscript><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#030A15;color:#8b9bb0;font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}</style></head><body><p>${texto}</p></body></html>`)
+            }
+            for (const l of linksDoWebinario()) curtinha(l.curto, 'aula', l.utm, 'Abrindo a aula…')
+            for (const m of LINKS_DA_REGUA) curtinha(`r/${m.codigo}`, m.pagina, marcacoesDaRegua(m), 'Abrindo…')
           }
         }
 

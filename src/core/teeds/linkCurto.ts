@@ -89,3 +89,67 @@ export function linksDaSuperLive(parceiro: string): Array<{ curto: string; o: st
   if (!nome) return []
   return CANAIS_DA_SUPERLIVE.map((c) => ({ curto: `sl-${c.id}`, o: `sl-${nome}-${c.id}`, canal: c.id, nome: c.nome }))
 }
+
+/*
+  Funil do webinário (01/12/2026, Tiago: "todos os links desse funil trackeados, com utm, na pegada dos
+  links curtos; cada link de cada mensagem, de cada e-mail, de cada página").
+  1) Divulgação por canal: /n/a-ib abre /n/aula/ com utm_source=instagram&utm_medium=bio&utm_campaign=webinario
+     (a = aula; as letras da rede e do lugar do post são as mesmas dos links de cadastro).
+  2) Régua de mensagens: cada mensagem tem o seu link, /n/r/vespera, que abre a página certa do funil com
+     utm_source = whatsapp ou email, utm_medium = regua, utm_campaign = webinario, utm_content = o código.
+     O que vier na barra segue junto (ex.: utm_term com o id da pessoa, posto por quem envia).
+  O build (vite.config.ts) gera uma página curta por código, no /n e no /v.
+*/
+export const CAMPANHA_DO_WEBINARIO = 'webinario'
+
+export type LinkDoWebinario = { curto: string; utm: Record<string, string>; rede: string; formato: string }
+
+/** Os links de divulgação da aula do webinário, um por rede e lugar do post. */
+export function linksDoWebinario(): LinkDoWebinario[] {
+  const lista: LinkDoWebinario[] = []
+  for (const r of REDES_DO_LINK) for (const f of FORMATOS_DO_LINK) {
+    lista.push({ curto: `a-${r.letra}${f.letra}`, rede: r.id, formato: f.id, utm: { utm_source: r.id, utm_medium: f.id, utm_campaign: CAMPANHA_DO_WEBINARIO } })
+  }
+  return lista
+}
+
+/** Código curto do link da aula para uma rede e um lugar do post (sem a barra do parceiro). */
+export function curtoDoWebinario(rede: string, formato: string): string | null {
+  return linksDoWebinario().find((l) => l.rede === rede && l.formato === formato)?.curto ?? null
+}
+
+export type PaginaDoWebinario = 'aula' | 'horario' | 'confirmado' | 'sala' | 'planos' | 'ativar' | 'pronto'
+export type LinkDaRegua = { codigo: string; nome: string; canal: 'whatsapp' | 'email'; pagina: PaginaDoWebinario }
+
+/** Cada mensagem da régua do webinário, com a página que o link dela abre. */
+export const LINKS_DA_REGUA: readonly LinkDaRegua[] = [
+  { codigo: 'confirmacao', nome: 'Confirmação da inscrição (trocar o horário)', canal: 'whatsapp', pagina: 'horario' },
+  { codigo: 'inscricao', nome: 'E-mail: inscrição confirmada', canal: 'email', pagina: 'confirmado' },
+  { codigo: 'horario', nome: 'Falta escolher o seu horário', canal: 'whatsapp', pagina: 'horario' },
+  { codigo: 'vespera', nome: 'Lembrete da véspera', canal: 'whatsapp', pagina: 'sala' },
+  { codigo: '1h', nome: 'Lembrete 1 hora antes', canal: 'whatsapp', pagina: 'sala' },
+  { codigo: '10min', nome: 'Link da aula (10 minutos antes)', canal: 'whatsapp', pagina: 'sala' },
+  { codigo: '10min-email', nome: 'E-mail: o link da aula', canal: 'email', pagina: 'sala' },
+  { codigo: 'comecou', nome: 'Já começou', canal: 'whatsapp', pagina: 'sala' },
+  { codigo: 'perdeu', nome: 'Não conseguiu entrar', canal: 'whatsapp', pagina: 'horario' },
+  { codigo: 'saiu', nome: 'Saiu antes da oferta', canal: 'whatsapp', pagina: 'planos' },
+  { codigo: 'compra', nome: 'Compra aprovada', canal: 'whatsapp', pagina: 'pronto' },
+  { codigo: 'acesso', nome: 'Depois da aula', canal: 'whatsapp', pagina: 'ativar' },
+  { codigo: 'acesso-email', nome: 'E-mail: o seu acesso', canal: 'email', pagina: 'ativar' },
+  { codigo: 'print', nome: 'Lembrete das 24 h', canal: 'whatsapp', pagina: 'ativar' },
+  { codigo: 'liberado', nome: 'Acesso liberado', canal: 'whatsapp', pagina: 'pronto' },
+  { codigo: 'liberado-email', nome: 'E-mail: acesso liberado', canal: 'email', pagina: 'pronto' },
+  { codigo: 'duvida', nome: 'Ficou alguma dúvida?', canal: 'whatsapp', pagina: 'planos' },
+  { codigo: 'resumo', nome: 'E-mail: a aula em 3 pontos', canal: 'email', pagina: 'planos' },
+  { codigo: 'de-novo', nome: 'Assistir de novo', canal: 'whatsapp', pagina: 'horario' },
+  { codigo: 'ajuda', nome: 'Ajuda para abrir a conta', canal: 'whatsapp', pagina: 'ativar' },
+  { codigo: 'ultimo-gold', nome: 'Último lembrete do Gold', canal: 'whatsapp', pagina: 'ativar' },
+  { codigo: 'proxima', nome: 'Próxima turma', canal: 'whatsapp', pagina: 'horario' },
+  { codigo: 'convite', nome: 'E-mail: último convite', canal: 'email', pagina: 'horario' },
+  { codigo: 'pagamento', nome: 'Ficou algo no pagamento?', canal: 'whatsapp', pagina: 'planos' },
+] as const
+
+/** As marcações que o link curto de uma mensagem põe no destino. */
+export function marcacoesDaRegua(m: LinkDaRegua): Record<string, string> {
+  return { utm_source: m.canal, utm_medium: 'regua', utm_campaign: CAMPANHA_DO_WEBINARIO, utm_content: m.codigo }
+}
