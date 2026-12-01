@@ -308,6 +308,17 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     suavizar(); definirVista({ z, x: W / 2 - (c.x + c.w / 2) * z, y: H / 2 - (c.y + c.h / 2) * z })
   }
 
+  /** 01/12/2026 (etapa 3): a câmera voa até a etapa, um pouco mais devagar que o zoom comum, e para com
+   *  a coluna inteira na largura da tela e o título dela no alto (dá para ler a placa e os primeiros cartões). */
+  const irParaEtapa = (b: Bloco) => {
+    const el = area.current; if (!el) return
+    const r = el.getBoundingClientRect(), W = naPagina(r.width), H = naPagina(r.height)
+    const w = largDe(b), h = b.altura ?? 600
+    void h
+    const z = dentro(Math.min((W - 160) / w, 0.85), ZMIN, 1)
+    definirVista({ z, x: W / 2 - (b.x + w / 2) * z, y: 70 - b.y * z + (z < 0.5 ? 90 : 0) }, { tau: 170 })
+  }
+
   const ponto = (e: { clientX: number; clientY: number }) => {
     const r = area.current!.getBoundingClientRect()
     return { x: naPagina(e.clientX) - naPagina(r.left), y: naPagina(e.clientY) - naPagina(r.top) }
@@ -540,7 +551,13 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     }
     if (!a.mexeu) {
       if (a.modo === 'pan') setSel(null)
-      else if (a.id) { setSel({ tipo: 'bloco', id: a.id }); setPaleta(false); setTocar(null) }
+      else if (a.id) {
+        // um clique (sem arrastar) no título da etapa leva a câmera até ela (sem abrir o painel por cima);
+        // o resto da moldura e os cartões continuam abrindo o painel
+        const b = blocos[a.id], noTitulo = (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest('.fe-etapa-cab')
+        if (b?.tipo === 'etapa' && noTitulo) { setSel(null); irParaEtapa(b) }
+        else { setSel({ tipo: 'bloco', id: a.id }); setPaleta(false); setTocar(null) }
+      }
       return
     }
     if (a.id) { salvarDepois(a.id, a.modo === 'tamanho' ? ['largura', 'altura'] : ['x', 'y'], 50); for (const f of a.filhos ?? []) salvarDepois(f.id, ['x', 'y'], 80) }
@@ -783,7 +800,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
           <button className="fe-btn ouro" onClick={() => setPaleta((p) => !p)}>+ Bloco</button>
           {paleta && <div className="fe-paleta" role="menu">{TIPOS.map((t) => <button key={t.id} role="menuitem" onClick={() => void criar(t.id)}><span className="fe-sigla" style={{ background: t.cor }}>{t.sigla}</span><span><b>{t.nome}</b><small>{t.explica}</small></span></button>)}</div>}
         </div>
-        <select className="fe-sel" value="" onChange={(e) => { const b = blocos[e.target.value]; if (b) irPara(b) }} aria-label="Ir para a etapa">
+        <select className="fe-sel" value="" onChange={(e) => { const b = blocos[e.target.value]; if (b) irParaEtapa(b) }} aria-label="Ir para a etapa">
           <option value="">Ir para a etapa…</option>
           {etapas.map((b) => <option key={b.id} value={b.id}>{b.titulo}</option>)}
         </select>
@@ -800,7 +817,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
 
     <div className="fe-legenda">
       {(Object.keys(NOME_DA_SITUACAO) as Situacao[]).map((s) => <span key={s} className={`fe-sit ${s}`}>{NOME_DA_SITUACAO[s]} · {contagem[s] ?? 0}</span>)}
-      <span className="fe-dica">{roda === 'zoom' ? 'Role para aproximar · arraste o fundo para andar' : 'Role para andar · Ctrl/⌘ + rolar para aproximar'} · F tela cheia · 0 enquadra</span>
+      <span className="fe-dica">{roda === 'zoom' ? 'Role para aproximar · arraste o fundo para andar' : 'Role para andar · Ctrl/⌘ + rolar para aproximar'} · clique no nome da etapa para ir até ela (2 cliques edita) · F tela cheia · 0 enquadra</span>
       <button className="fe-btn mini" onClick={() => setRoda((r) => (r === 'zoom' ? 'mover' : 'zoom'))}>{roda === 'zoom' ? 'Rolar: aproxima' : 'Rolar: move'}</button>
       <button className="fe-btn mini" onClick={() => void organizar()}>Organizar</button>
       <button className={`fe-btn mini ${movimento ? 'on' : ''}`} onClick={() => setMovimento((m) => !m)}>{movimento ? 'Movimento: ligado' : 'Movimento: parado'}</button>
@@ -811,7 +828,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     {visao === 'paginas' && <VisaoPaginas blocos={lista} aoAbrir={(b) => { setVisao('quadro'); setSel({ tipo: 'bloco', id: b.id }); setAba('editar'); window.setTimeout(() => irPara(b), 60) }} />}
     {visao === 'quadro' && <div className="fe-totais-barra"><TotaisDoFunil numeros={numeros} /></div>}
     <div className="fe-corpo" hidden={visao !== 'quadro'}>
-      <div ref={area} className={`fe-area ${ligando ? 'ligando' : ''} ${zFixo.longe ? 'longe' : ''}`} style={{ ['--zf' as string]: zFixo.z.toFixed(3) }} onDoubleClick={(e) => { if (!(e.target as HTMLElement).closest('[data-bloco]:not(.fe-etapa)')) { suavizar(); zoomEm(1.7, ponto(e)) } }} onPointerDown={aoApertarFundo} onPointerMove={aoMover} onPointerUp={aoSoltar} onPointerCancel={aoSoltar}>
+      <div ref={area} className={`fe-area ${ligando ? 'ligando' : ''} ${zFixo.longe ? 'longe' : ''}`} style={{ ['--zf' as string]: zFixo.z.toFixed(3) }} onDoubleClick={(e) => { const t = e.target as HTMLElement, cab = t.closest('.fe-etapa-cab'); if (cab) { const id = (cab.closest('[data-bloco]') as HTMLElement | null)?.dataset.bloco; if (id) { setSel({ tipo: 'bloco', id }); setPaleta(false) } return } if (!t.closest('[data-bloco]:not(.fe-etapa)')) { suavizar(); zoomEm(1.7, ponto(e)) } }} onPointerDown={aoApertarFundo} onPointerMove={aoMover} onPointerUp={aoSoltar} onPointerCancel={aoSoltar}>
         <div className="fe-ceu" aria-hidden="true"><div ref={fundo} className="fe-ceu-pontos" /></div>
         <div ref={grade} className="fe-grade" style={{ backgroundSize: `${24 * v.z}px ${24 * v.z}px`, backgroundPosition: `${v.x}px ${v.y}px` }} />
         {carregando && <p className="fe-carregando">Abrindo o funil…</p>}
@@ -989,7 +1006,11 @@ function Abandono({ b, numeros }: { b: Bloco; numeros: Numeros }) {
 
 /** A moldura de uma etapa. memo: só redesenha quando a própria etapa, a seleção ou os números mudam. */
 const MolduraDaEtapa = memo(function MolduraDaEtapa({ b, sel, numeros, subiu }: { b: Bloco; sel: boolean; numeros: Numeros; subiu: Record<string, number> }) {
+  // quando o número que entra na etapa sobe, a moldura acende uma vez (só a opacidade de uma camada anima)
+  const fonte = typeof b.conteudo.entrada === 'string' ? b.conteudo.entrada : ''
+  const pulso = fonte && subiu[fonte] && Date.now() - subiu[fonte] < 6000 ? subiu[fonte] : 0
   return <div data-bloco={b.id} className={`fe-etapa ${sel ? 'sel' : ''}`} style={{ left: b.x, top: b.y, width: largDe(b), height: b.altura ?? 600 }}>
+    {pulso ? <span key={pulso} className="fe-etapa-pulso" aria-hidden="true" /> : null}
     <EtapaCab b={b} numeros={numeros} subiu={subiu} />
     <Abandono b={b} numeros={numeros} />
     <span className="fe-tamanho" data-tamanho title="Arraste para mudar o tamanho" />

@@ -704,3 +704,26 @@ span.fe-conta.fe-conta { display: inline; font: inherit; color: inherit; letter-
 /* durante o gesto, uma película invisível por cima do quadro pega o mouse: os cartões não recebem
    hover nem clique e nada no quadro precisa recalcular estilo (antes era pointer-events no quadro inteiro) */
 .fe-escudo { position: absolute; inset: 0; display: none; z-index: 6; cursor: grabbing; }
+
+/* 01/12/2026 — etapa 3 (visual imersivo) */
+/* o cartão em destaque ganha o anel e o brilho na cor do tipo dele (anúncio rosa, página azul, WhatsApp verde...) */
+.fe-bloco.inclinado { border-color: color-mix(in srgb, var(--cor) 70%, #F0C463);
+  box-shadow: 0 30px 60px rgba(0,0,0,.55), 0 0 0 1px color-mix(in srgb, var(--cor) 60%, transparent), 0 0 46px color-mix(in srgb, var(--cor) 22%, transparent); }
+/* a etapa acende quando entra gente nova: uma camada própria anima só a opacidade (barato até numa moldura enorme) */
+.fe-etapa-pulso { position: absolute; inset: -3px; border-radius: inherit; pointer-events: none; border: 2px solid rgba(22,199,132,.85);
+  box-shadow: 0 0 0 6px rgba(22,199,132,.12), 0 0 60px rgba(22,199,132,.35), inset 0 0 40px rgba(22,199,132,.12);
+  opacity: 0; will-change: opacity; animation: fe-pulso 2.4s cubic-bezier(.2,.8,.2,1) forwards; }
+@keyframes fe-pulso { 0% { opacity: 0 } 12% { opacity: 1 } 40% { opacity: .55 } 55% { opacity: .9 } 100% { opacity: 0 } }
+/* o título da etapa é clicável: leva a câmera até ela */
+.fe-etapa-cab > b, .fe-etapa-tag .t { cursor: zoom-in; }
+.fe-etapa-cab > b { transition: color .2s; } .fe-etapa-cab:hover > b { color: #F7D88C; }
+/* números maiores e mais limpos: valor grande e firme, rótulo pequeno e calmo */
+.fe-totais-barra .fe-totais b { font-size: 24px; font-weight: 800; letter-spacing: -.02em; line-height: 1.05; }
+.fe-totais-barra .fe-totais small { font-size: 10px; letter-spacing: .12em; color: #7F93AB; }
+.fe-totais-barra .fe-totais > div { padding: 10px 14px; }
+.fe-etapa-kpis em { font-size: 26px; letter-spacing: -.02em; line-height: 1.05; }
+.fe-etapa-kpis span { font-size: 11.5px; letter-spacing: .02em; }
+.fe-etapa-gente { font-size: 28px; letter-spacing: -.02em; }
+.fe-metrica b { letter-spacing: -.015em; }
+.fp-linha b { font-size: 16px; letter-spacing: -.015em; }
+@media (prefers-reduced-motion: reduce) { .fe-etapa-pulso { animation: none; } }
