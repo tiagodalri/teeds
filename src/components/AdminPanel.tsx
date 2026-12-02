@@ -59,6 +59,7 @@ import { assessorNoAdm } from '../core/teeds/assessorWhatsapp'
 const AdminNotificacoes = lazy(() => import('./notificacoes/AdminNotificacoes').then((m) => ({ default: m.AdminNotificacoes })))
 const AdminAssessor = lazy(() => import('./assessor/AdminAssessor').then((m) => ({ default: m.AdminAssessor })))
 const CentralWhatsApp = lazy(() => import('./whatsapp/CentralWhatsApp').then((m) => ({ default: m.CentralWhatsApp })))
+const SuporteNaCentral = lazy(() => import('./suporte/SuporteNaCentral').then((m) => ({ default: m.SuporteNaCentral })))
 const AdminAnuncios = lazy(() => import('./anuncios/AdminAnuncios').then((m) => ({ default: m.AdminAnuncios })))
 const PsicologiaDoAluno = lazy(() => import('./admin/psicologia/PsicologiaDoAluno').then((m) => ({ default: m.PsicologiaDoAluno })))
 const VisaoGeralPainel = lazy(() => import('./admin/VisaoGeralPainel').then((m) => ({ default: m.VisaoGeralPainel })))
@@ -565,7 +566,10 @@ export function AdminPanel({ sessao, comissoes, onNavigate, mostrarMarkup = fals
             ? <SeletorDePlataforma valor={marcaFoco} opcoes={opcoes} onTrocar={trocarPlataforma} parceiros={parceirosDoFoco.filter((p) => contaAnuncio.codigos.includes(p.codigo))} parceiro={contaAnuncio.conta} onParceiro={(c) => { trocarParceiroFoco(c); setPagina(0) }} soParceiros />
             : <SeletorDePlataforma valor={marcaFoco} opcoes={opcoes} onTrocar={trocarPlataforma} parceiros={ABAS_SEM_PARCEIRO.includes(aba) ? [] : parceirosDoFoco} parceiro={parceiroFoco} onParceiro={(c) => { trocarParceiroFoco(c); setPagina(0) }} soParceiros={doParceiro} todosDoParceiro={veVarios && aba === 'visao'} />}<button className="admin-refresh" onClick={() => { if (aba === 'anuncios') setPedidoAnuncios((n) => n + 1); else { if (aba === 'psicologia' || aba === 'online' || aba === 'vendas' || aba === 'travadas' || aba === 'financeiro' || aba === 'receita') setPedidoAcessos((n) => n + 1); void recarregar() } }} disabled={aba === 'anuncios' ? carregandoAnuncios : carregando}><Icone nome="atualizar" />{(aba === 'anuncios' ? carregandoAnuncios : carregando) ? 'Atualizando…' : 'Atualizar'}</button></div></header>
       {naRede && PRECISA_DE_UMA.includes(aba) && pedirPlataforma}
-      {aba === 'suporte' && !naRede && <AdminSuporte key={chaveDoFoco} sessao={sessao} marca={marcaFoco} nomeDaEquipe={nomeDaEquipe} />}
+      {/* 02/12/2026: na GlobalFly o suporte abre na tela do WhatsApp do Assessor, com a ficha completa do cliente ao lado */}
+      {aba === 'suporte' && !naRede && marcaFoco === 'globalfly' && <Suspense fallback={<p className="og-carregando">Abrindo o suporte…</p>}><SuporteNaCentral key={chaveDoFoco} sessao={sessao} marca={marcaFoco} nomeDaEquipe={nomeDaEquipe}
+        onAbrirCliente={(id) => { void clientesPorId(sessao, [id], marcaFoco).then((l) => { if (l[0]) abrirCliente(l[0]) }) }} /></Suspense>}
+      {aba === 'suporte' && !naRede && marcaFoco !== 'globalfly' && <AdminSuporte key={chaveDoFoco} sessao={sessao} marca={marcaFoco} nomeDaEquipe={nomeDaEquipe} />}
       {aba === 'suporte' && naRede && <section className="admin-card adm-pede-marca"><div><span className="rot">Suporte</span><h3>Escolha uma plataforma</h3><p>Cada plataforma tem a sua caixa de entrada. Troque a plataforma no topo para ver as conversas dela.</p></div></section>}
       {aba === 'emails' && !naRede && <AdminEmails key={chaveDoFoco} sessao={sessao} marca={marcaFoco} />}
       {aba === 'estudo' && <AdminCentroDeEstudo key={chaveDoFoco} sessao={sessao} marcaFoco={marcaFoco} onAbrirMarca={(id) => { trocarMarcaFoco(id); setPagina(0); void recarregar() }} />}

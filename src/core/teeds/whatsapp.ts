@@ -42,6 +42,8 @@ export interface ContatoWpp {
   naoLidas: number; responsavel: string | null; situacao: 'aberta' | 'resolvida'; etiquetas: string[]; criadoEm: string; fixada: boolean
   /** Só no chat do Assessor: a equipe assumiu e a I.A. está quieta nesta conversa. */
   iaPausada?: boolean; pausadaEm?: string | null; pausadaPor?: string | null
+  /** Só no suporte da plataforma (02/12/2026): o que o atendimento tem além do WhatsApp. */
+  suporte?: import('./suporteChat').SuporteDoContato
 }
 export type TipoMsg = 'texto' | 'imagem' | 'audio' | 'video' | 'documento' | 'figurinha' | 'modelo' | 'localizacao' | 'contato' | 'botao' | 'outro'
 export type StatusMsg = 'pendente' | 'enviada' | 'entregue' | 'lida' | 'falhou' | 'recebida' | 'apagada' | 'editada'
@@ -82,6 +84,12 @@ export type MudancaWpp = { tipo: 'contato'; item: ContatoWpp } | { tipo: 'mensag
 export interface PerfilDaCentral {
   assessor?: boolean; semJanela?: boolean; semModelos?: boolean; semNovaConversa?: boolean
   titulo?: string; aviso?: string; boasVindas?: string
+  /**
+   * 02/12/2026: o suporte da plataforma na mesma central (Tiago: "deixar o chat do suporte no mesmo estilo do
+   * whatsapp do assessor... não vai ser um whats por trás mas sim o chat da própria plataforma"). Sem telefone
+   * no topo, só texto e print (é o que o chat do cliente mostra), prioridade, triagem e avaliação.
+   */
+  suporte?: boolean
 }
 
 export interface WhatsAppApi {
@@ -135,6 +143,8 @@ export interface WhatsAppApi {
   enviarFigurinha?(contatoId: string, arquivo: File): Promise<void>
   enviarLocalizacao?(contatoId: string, d: { titulo: string; endereco: string; latitude: number; longitude: number }): Promise<void>
   enviarContato?(contatoId: string, d: { nome: string; telefone: string }): Promise<void>
+  /** só no suporte da plataforma */
+  suporte?: import('./suporteChat').ApiDoSuporte
 }
 
 /* ------------------------------------------------------------ apoio */

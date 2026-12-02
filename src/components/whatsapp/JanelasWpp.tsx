@@ -91,18 +91,20 @@ export function NovaConversa({ api, onFechar, onCriada }: { api: WhatsAppApi; on
   </Janela>
 }
 
-export function GerirRespostas({ api, respostas, onFechar, onMudou }: { api: WhatsAppApi; respostas: RespostaPronta[]; onFechar: () => void; onMudou: () => void }) {
+export function GerirRespostas({ api, respostas, onFechar, onMudou, semAtalho }: { api: WhatsAppApi; respostas: RespostaPronta[]; onFechar: () => void; onMudou: () => void
+  /** suporte: as respostas não guardam atalho (ele sai do título) */
+  semAtalho?: boolean }) {
   const [edit, setEdit] = useState<(Omit<RespostaPronta, 'id'> & { id?: string }) | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   async function salvar() {
     if (!edit) return
-    if (!/^[a-z0-9-]{2,20}$/i.test(edit.atalho.replace(/^\//, ''))) { setErro('O atalho usa letras e números, sem espaço (ex.: live).'); return }
+    if (!semAtalho && !/^[a-z0-9-]{2,20}$/i.test(edit.atalho.replace(/^\//, ''))) { setErro('O atalho usa letras e números, sem espaço (ex.: live).'); return }
     if (!edit.titulo.trim() || !edit.texto.trim()) { setErro('Preencha o título e o texto.'); return }
     try { await api.salvarResposta(edit); setEdit(null); setErro(null); onMudou() } catch (e) { setErro((e as Error).message) }
   }
-  return <Janela titulo="Respostas prontas" subtitulo='Na conversa, digite "/" e o atalho para colar o texto. Vale para toda a equipe.' onFechar={onFechar} largo>
+  return <Janela titulo="Respostas prontas" subtitulo={semAtalho ? 'Na conversa, digite "/" e o começo do título para colar o texto. Use {nome} para o primeiro nome do cliente. Vale para toda a equipe.' : 'Na conversa, digite "/" e o atalho para colar o texto. Vale para toda a equipe.'} onFechar={onFechar} largo>
     {edit ? <div className="wz-form">
-      <div className="wz-form-linha"><label><span>Atalho</span><input value={edit.atalho} onChange={(e) => setEdit({ ...edit, atalho: e.target.value })} placeholder="Ex.: live" /></label>
+      <div className="wz-form-linha">{!semAtalho && <label><span>Atalho</span><input value={edit.atalho} onChange={(e) => setEdit({ ...edit, atalho: e.target.value })} placeholder="Ex.: live" /></label>}
         <label className="cresce"><span>Título</span><input value={edit.titulo} onChange={(e) => setEdit({ ...edit, titulo: e.target.value })} placeholder="Live de 09/11" /></label></div>
       <label><span>Texto</span><textarea rows={5} value={edit.texto} onChange={(e) => setEdit({ ...edit, texto: e.target.value })} /></label>
       {erro && <p className="wz-compor-erro">{erro}</p>}

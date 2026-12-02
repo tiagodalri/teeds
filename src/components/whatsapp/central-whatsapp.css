@@ -940,3 +940,76 @@
   .wz-faixa.wz-faixa-assessor b .wz-ponto { margin-left: 2px; font-size: 0; padding: 0; width: 18px; height: 18px; display: inline-grid; place-items: center; }
   .wz-faixa.wz-faixa-assessor b .wz-ponto::before { margin: 0; width: 8px; height: 8px; }
 }
+
+/* ================================================================ suporte da plataforma (02/12/2026)
+   A mesma central com o chat de suporte da plataforma por trás: números na faixa, prioridade, triagem,
+   resposta automática, avaliação e o bloco "Neste atendimento" na ficha. */
+.wz-faixa-suporte { min-width: 0; }
+.wz-faixa.wz-faixa-suporte > .wz-faixa-suporte-quem { flex: 1 1 auto; min-width: 160px; }
+.wz-faixa-suporte .wz-faixa-icone svg { width: 16px; height: 16px; }
+.wz-faixa.wz-faixa-suporte > .wz-kpis { display: flex; flex: 0 1 auto; gap: 6px; margin-left: auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.wz-kpis::-webkit-scrollbar { display: none; }
+.wz-kpi { display: inline-flex; align-items: baseline; gap: 6px; flex: none; padding: 5px 10px; border-radius: 99px; border: 1px solid var(--wz-linha); background: var(--wz-app); color: var(--wz-sub); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.wz-kpi b { color: var(--wz-texto); font-size: 13px; font-variant-numeric: tabular-nums; }
+.wz-kpi.alerta { border-color: color-mix(in srgb, var(--wz-ouro) 55%, var(--wz-linha)); }
+.wz-kpi.alerta b { color: var(--wz-ouro); }
+.wz-kpi.perigo { border-color: color-mix(in srgb, #EA3943 50%, var(--wz-linha)); }
+.wz-kpi.perigo b { color: #EA3943; }
+.wz-kpi.ok b { color: var(--wz-verde); }
+@media (max-width: 1180px) { .wz-faixa-suporte small { display: none; } }
+@media (max-width: 640px) {
+  .wz-faixa.wz-faixa-suporte { flex-wrap: wrap; }
+  .wz-faixa.wz-faixa-suporte > .wz-faixa-suporte-quem { flex: 1 1 0; }
+  .wz-faixa.wz-faixa-suporte > .wz-kpis { order: 3; flex: 1 1 100%; margin-left: 0; }
+}
+
+/* lista: prioridade e situação */
+.wz-item.p-urgente::before { content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: #EA3943; }
+
+.wz-item-selos i.prio.urgente { background: color-mix(in srgb, #EA3943 14%, transparent); color: #EA3943; }
+.wz-item-selos i.prio.alta { background: color-mix(in srgb, var(--wz-ouro) 16%, transparent); color: var(--wz-ouro); }
+.wz-item-selos i.cliente { color: var(--wz-texto); }
+.wz-item-selos i.resolvida { background: color-mix(in srgb, var(--wz-verde) 14%, transparent); color: var(--wz-verde); }
+.wz-menu button.perigo { color: #EA3943; }
+
+/* topo da conversa */
+.wz-onde { color: var(--wz-sub); }
+.wz-email { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@container conversa (max-width: 600px) { .wz-onde { display: none; } }
+.wz-prioridade.p-urgente { border-color: color-mix(in srgb, #EA3943 50%, var(--wz-linha)); color: #EA3943; }
+.wz-prioridade.p-urgente select { color: #EA3943; }
+.wz-prioridade.p-alta { border-color: color-mix(in srgb, var(--wz-ouro) 55%, var(--wz-linha)); color: var(--wz-ouro); }
+.wz-prioridade.p-alta select { color: var(--wz-ouro); }
+.wz-prioridade select { max-width: 96px; }
+
+/* triagem, resposta automática e avaliação */
+.wz-triagem { align-self: center; width: min(560px, 92%); margin: 4px auto 10px; padding: 12px 14px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--wz-ouro) 40%, var(--wz-linha)); background: var(--wz-app); box-shadow: 0 1px .5px var(--wz-sombra); font-size: 13px; color: var(--wz-texto); }
+.wz-triagem > b { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 4px 0 6px; font-size: 14px; }
+.wz-triagem > b i { padding: 1px 8px; border-radius: 6px; background: color-mix(in srgb, #EA3943 14%, transparent); color: #EA3943; font-size: 11px; font-style: normal; font-weight: 700; }
+.wz-triagem dl { display: grid; gap: 3px; margin: 0; }
+.wz-triagem dl > div { display: flex; justify-content: space-between; gap: 12px; }
+.wz-triagem dt { color: var(--wz-sub); }
+.wz-triagem dd { margin: 0; font-weight: 700; text-align: right; }
+.wz-triagem small { display: block; margin-top: 6px; color: var(--wz-sub); font-size: 12px; }
+.wz-sistema { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 4px auto; color: var(--wz-sub); font-size: 12px; }
+.wz-sistema svg { width: 13px; height: 13px; stroke: var(--wz-verde); }
+.wz-avaliacao { display: flex; flex-direction: column; align-items: center; gap: 2px; width: fit-content; max-width: 90%; margin: 12px auto 4px; padding: 8px 16px; border-radius: 10px; background: var(--wz-app); box-shadow: 0 1px .5px var(--wz-sombra); text-align: center; }
+.wz-avaliacao b { color: var(--wz-ouro); font-size: 16px; letter-spacing: 2px; }
+.wz-avaliacao span { color: var(--wz-sub); font-size: 12.5px; }
+
+/* ficha: neste atendimento */
+.wz-neste .wz-btn { justify-self: start; }
+.wz-neste .wz-select-mini.p-urgente { color: #EA3943; }
+.wz-neste .wz-select-mini.p-alta { color: var(--wz-ouro); }
+.wz-trocar-email { display: grid; gap: 8px; }
+.wz-trocar-email input { height: 38px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--wz-linha); background: var(--wz-app); color: var(--wz-texto); font-size: 14px; }
+.wz-trocar-email small { color: var(--wz-sub); font-size: 12px; }
+.wz-trocar-email > div { display: flex; gap: 8px; justify-content: flex-end; }
+.wz-neste-aviso { margin: 0; padding: 8px 10px; border-radius: 8px; font-size: 12.5px; line-height: 1.45; }
+.wz-neste-aviso.ok { background: color-mix(in srgb, var(--wz-verde) 12%, transparent); color: var(--wz-verde); }
+.wz-neste-aviso.erro { background: color-mix(in srgb, #EA3943 12%, transparent); color: #EA3943; }
+.wz-outras { display: grid; gap: 6px; }
+.wz-outras button { display: grid; gap: 2px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--wz-linha); background: var(--wz-app); text-align: left; cursor: pointer; color: var(--wz-texto); }
+.wz-outras button:hover { background: var(--wz-hover); }
+.wz-outras b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wz-outras small { color: var(--wz-sub); font-size: 12px; }

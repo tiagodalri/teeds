@@ -24,14 +24,28 @@ import { NovaConversaPainel, type EscolhaDeContato } from './NovaConversaPainel'
 import { FichaDoCliente } from '../assessor/FichaDoCliente'
 import { GaleriaDoContato, Visualizador, FaixaDeMidias, NotasDoContato } from './MidiasDoContato'
 import { formatar, soEmoji, rotuloDoTipo, horaCurta, dataCurta, dataEHora, tamanho, duracao, horaOuDia, diaDaMensagem, haQuanto, corDaEtiqueta, EMOJIS, REACOES } from './textoWpp'
+import { PRIORIDADES, STATUS, type Prioridade } from '../../core/teeds/suporte'
+import { PERGUNTAS } from '../../core/teeds/faq'
 import './central-whatsapp.css'
 
-type Filtro = 'todas' | 'esperando' | 'nao-lidas' | 'minhas' | 'sem-dono' | 'equipe' | 'resolvidas'
+const PESO_PRIORIDADE: Record<Prioridade, number> = { urgente: 4, alta: 3, normal: 2, baixa: 1 }
+/** As respostas prontas do suporte trazem {nome}: vira o primeiro nome do cliente (sem nome, some o vocativo). */
+function comNome(texto: string, nome: string | null): string {
+  const primeiro = (nome ?? '').trim().split(/\s+/)[0]
+  if (!texto.includes('{nome}')) return texto
+  if (primeiro && !primeiro.includes('@')) return texto.replace(/\{nome\}/g, primeiro)
+  return texto.replace(/,\s*\{nome\}/g, '').replace(/\{nome\},\s*/g, '').replace(/\{nome\}/g, '').replace(/^\s*\S/, (l) => l.trim().toUpperCase())
+}
+
+type Filtro = 'todas' | 'esperando' | 'nao-lidas' | 'minhas' | 'sem-dono' | 'equipe' | 'resolvidas' | 'arquivadas'
 
 /** Há quanto tempo o cliente espera resposta (a última mensagem é dele). Verde até 5 min, amarelo até 30, vermelho depois. */
 function espera(c: ContatoWpp): { min: number; tom: 'ok' | 'alerta' | 'perigo'; texto: string } | null {
-  if (c.situacao !== 'aberta' || c.ultimaDirecao !== 'entrada' || !c.ultimaEm) return null
-  const min = Math.max(0, Math.floor((Date.now() - new Date(c.ultimaEm).getTime()) / 60_000))
+  // suporte: conta desde a 1ª mensagem do cliente ainda sem resposta (o mesmo prazo de 30 min da tela antiga)
+  const desde = c.suporte ? (c.suporte.status === 'aberta' && !c.suporte.arquivada ? c.suporte.aguardandoDesde ?? c.ultimaEm : null)
+    : c.situacao === 'aberta' && c.ultimaDirecao === 'entrada' ? c.ultimaEm : null
+  if (!desde) return null
+  const min = Math.max(0, Math.floor((Date.now() - new Date(desde).getTime()) / 60_000))
   const texto = min < 1 ? 'agora' : min < 60 ? `${min} min` : min < 1440 ? `${Math.floor(min / 60)} h` : `${Math.floor(min / 1440)} d`
   return { min, tom: min < 5 ? 'ok' : min < 30 ? 'alerta' : 'perigo', texto }
 }
@@ -59,6 +73,8 @@ export function CentralWhatsApp({ sessao, marca, apiDeTeste, onAbrirCliente, ped
   const [expandido, setExpandido] = useState(false)
   const [postandoStatus, setPostandoStatus] = useState(false)
   const [avisoStatus, setAvisoStatus] = useState(false)
+  // suporte: os números do dia na faixa saem da mesma lista de conversas
+  const [contatosDaFaixa, setContatosDaFaixa] = useState<ContatoWpp[] | null>(null)
   useEffect(() => {
     if (!expandido) return
     const f = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.wz-fundo, .wz-menu')) setExpandido(false) }
@@ -73,7 +89,7 @@ export function CentralWhatsApp({ sessao, marca, apiDeTeste, onAbrirCliente, ped
 
   const api = useMemo(() => {
     if (!estado) return null
-    if (real.perfil?.assessor) return real
+    if (real.perfil?.assessor || real.perfil?.suporte) return real
     if (estado.conectado && estado.podeVer && !real.exemplo) return real
     return whatsappDeExemplo(estado, sessao.usuario.id)
   }, [estado, real, sessao.usuario.id])
@@ -85,9 +101,10 @@ export function CentralWhatsApp({ sessao, marca, apiDeTeste, onAbrirCliente, ped
       <p>O WhatsApp conectado nesta plataforma é {estado.dono ? <>do parceiro <b>/{estado.dono}</b></> : 'da equipe geral'}. As conversas ficam só com o dono do número e com o administrador geral.</p></section>
   }
 
-  return <div className={`wz ${api.perfil?.assessor ? 'wz-assessor' : ''} ${expandido ? 'wz-expandido' : ''}`}>
-    {api.perfil?.assessor ? <FaixaDoAssessor estado={estado} extra={extraFaixa} expandido={expandido} onExpandir={() => setExpandido((v) => !v)} onStatus={api.postarStatus ? () => setPostandoStatus(true) : undefined} statusPublicado={avisoStatus} onConexao={onConexao} onGeral={api.pausarGeral ? async (sim) => { await api.pausarGeral!(sim); await carregar() } : undefined} /> : <FaixaDaConexao estado={estado} onAbrir={() => setConectando(true)} />}
-    <Mesa key={api.exemplo ? 'exemplo' : 'real'} api={api} estado={estado} marca={marca} onAbrirCliente={onAbrirCliente} pedido={pedido ?? null} />
+  return <div className={`wz ${api.perfil?.assessor || api.perfil?.suporte ? 'wz-assessor' : ''} ${api.perfil?.suporte ? 'wz-suporte' : ''} ${expandido ? 'wz-expandido' : ''}`}>
+    {api.perfil?.suporte ? <FaixaDoSuporte contatos={contatosDaFaixa} titulo={api.perfil.titulo ?? 'Suporte'} expandido={expandido} onExpandir={() => setExpandido((v) => !v)} />
+      : api.perfil?.assessor ? <FaixaDoAssessor estado={estado} extra={extraFaixa} expandido={expandido} onExpandir={() => setExpandido((v) => !v)} onStatus={api.postarStatus ? () => setPostandoStatus(true) : undefined} statusPublicado={avisoStatus} onConexao={onConexao} onGeral={api.pausarGeral ? async (sim) => { await api.pausarGeral!(sim); await carregar() } : undefined} /> : <FaixaDaConexao estado={estado} onAbrir={() => setConectando(true)} />}
+    <Mesa key={api.exemplo ? 'exemplo' : 'real'} api={api} estado={estado} marca={marca} onAbrirCliente={onAbrirCliente} pedido={pedido ?? null} onContatos={api.perfil?.suporte ? setContatosDaFaixa : undefined} />
     {conectando && <Conexao api={real} estado={estado} onFechar={() => setConectando(false)} onMudou={() => void carregar()} />}
     {postandoStatus && <JanelaStatus api={api} onFechar={() => setPostandoStatus(false)} onFeito={() => { setPostandoStatus(false); setAvisoStatus(true); setTimeout(() => setAvisoStatus(false), 5000) }} />}
   </div>
@@ -116,6 +133,48 @@ function FaixaDoAssessor({ estado, onConexao, onGeral, extra, expandido, onExpan
   </div>
 }
 
+/**
+ * A faixa do topo no suporte da plataforma (02/12/2026): os números da tela antiga numa linha só, para o chat
+ * ficar grande. Prazo da 1ª resposta: 30 min.
+ */
+const PRAZO_SUPORTE_MIN = 30
+function FaixaDoSuporte({ contatos, titulo, expandido, onExpandir }: { contatos: ContatoWpp[] | null; titulo: string; expandido?: boolean; onExpandir?: () => void }) {
+  const [, setTique] = useState(0)
+  useEffect(() => { const t = setInterval(() => setTique((n) => n + 1), 30_000); return () => clearInterval(t) }, [])
+  const k = useMemo(() => {
+    const l = (contatos ?? []).filter((c) => c.suporte)
+    const agora = Date.now()
+    const hoje = new Date(); hoje.setHours(0, 0, 0, 0)
+    const abertas = l.filter((c) => c.suporte!.status === 'aberta' && !c.suporte!.arquivada)
+    const tempos = l.filter((c) => c.suporte!.primeiraRespostaEm && Date.parse(c.suporte!.criadaEm) > agora - 7 * 86_400_000)
+      .map((c) => (Date.parse(c.suporte!.primeiraRespostaEm!) - Date.parse(c.suporte!.criadaEm)) / 60_000).sort((a, b) => a - b)
+    const notas = l.map((c) => c.suporte!.avaliacao).filter((n): n is number => !!n)
+    return {
+      abertas: abertas.length,
+      fora: abertas.filter((c) => c.suporte!.aguardandoDesde && agora - Date.parse(c.suporte!.aguardandoDesde) > PRAZO_SUPORTE_MIN * 60_000).length,
+      cliente: l.filter((c) => c.suporte!.status === 'respondida' && !c.suporte!.arquivada).length,
+      hoje: l.filter((c) => c.suporte!.resolvidaEm && Date.parse(c.suporte!.resolvidaEm) >= hoje.getTime()).length,
+      mediana: tempos.length ? tempos[Math.floor(tempos.length / 2)] : null,
+      media: notas.length ? notas.reduce((a, b) => a + b, 0) / notas.length : null, notas: notas.length,
+    }
+  }, [contatos])
+  const tempo = (m: number | null) => (m === null ? '—' : m < 60 ? `${Math.max(1, Math.round(m))} min` : `${(m / 60).toFixed(1).replace('.', ',')} h`)
+  return <div className={`wz-faixa wz-faixa-assessor wz-faixa-suporte ${k.fora ? 'perigo' : 'ok'}`}>
+    <span className="wz-faixa-icone"><I.balao /></span>
+    <div className="wz-faixa-suporte-quem"><b>{titulo} <em className="wz-ponto ok">Equipe online</em></b>
+      <small>Chat da plataforma: o que você manda aparece na hora no chat do cliente.</small></div>
+    <div className="wz-kpis" role="list" aria-label="Números do suporte">
+      <span role="listitem" className={`wz-kpi ${k.abertas ? 'alerta' : ''}`} title="Conversas em que o cliente espera a equipe">Aguardando a equipe <b>{k.abertas}</b></span>
+      <span role="listitem" className={`wz-kpi ${k.fora ? 'perigo' : 'ok'}`} title={`Esperando há mais de ${PRAZO_SUPORTE_MIN} min: responda essas primeiro`}>Fora do prazo ({PRAZO_SUPORTE_MIN} min) <b>{k.fora}</b></span>
+      <span role="listitem" className="wz-kpi" title="A equipe respondeu e espera o cliente">Aguardando o cliente <b>{k.cliente}</b></span>
+      <span role="listitem" className="wz-kpi ok">Resolvidas hoje <b>{k.hoje}</b></span>
+      <span role="listitem" className="wz-kpi" title="Mediana do tempo até a 1ª resposta da equipe, nos últimos 7 dias">1ª resposta · 7 dias <b>{tempo(k.mediana)}</b></span>
+      <span role="listitem" className="wz-kpi" title={`${k.notas} avaliaç${k.notas === 1 ? 'ão' : 'ões'} dos clientes`}>Satisfação <b>{k.media === null ? '—' : `${k.media.toFixed(1).replace('.', ',')} ★`}</b></span>
+    </div>
+    {onExpandir && <button className="wz-icone-btn" onClick={onExpandir} title={expandido ? 'Sair da tela cheia (Esc)' : 'Chat em tela cheia'} aria-label={expandido ? 'Sair da tela cheia' : 'Chat em tela cheia'}><I.ampliar /></button>}
+  </div>
+}
+
 function FaixaDaConexao({ estado, onAbrir }: { estado: EstadoWpp; onAbrir: () => void }) {
   const c = estado.conta
   if (!estado.conectado) {
@@ -136,8 +195,10 @@ function FaixaDaConexao({ estado, onAbrir }: { estado: EstadoWpp; onAbrir: () =>
 }
 
 /* ================================================================ mesa */
-function Mesa({ api, estado, marca, onAbrirCliente, pedido }: { api: WhatsAppApi; estado: EstadoWpp; marca: string; onAbrirCliente?: (userId: string) => void; pedido: { numero: string; nome: string; vez: number } | null }) {
+function Mesa({ api, estado, marca, onAbrirCliente, pedido, onContatos }: { api: WhatsAppApi; estado: EstadoWpp; marca: string; onAbrirCliente?: (userId: string) => void; pedido: { numero: string; nome: string; vez: number } | null; onContatos?: (l: ContatoWpp[] | null) => void }) {
   const [contatos, setContatos] = useState<ContatoWpp[] | null>(null)
+  useEffect(() => { onContatos?.(contatos) }, [contatos]) // eslint-disable-line react-hooks/exhaustive-deps
+  const suporte = !!api.perfil?.suporte
   const [aberto, setAberto] = useState<string | null>(null)
   const [msgs, setMsgs] = useState<Record<string, MensagemWpp[]>>({})
   const [tudo, setTudo] = useState<Record<string, boolean>>({})
@@ -334,8 +395,11 @@ function Mesa({ api, estado, marca, onAbrirCliente, pedido }: { api: WhatsAppApi
   const lista = useMemo(() => {
     const q = busca.trim().toLowerCase(), qd = q.replace(/\D/g, '')
     return (contatos ?? []).filter((c) => {
-      if (q && !(nomeDoContato(c).toLowerCase().includes(q) || (qd.length >= 3 && c.waId.includes(qd)) || c.etiquetas.some((e) => e.toLowerCase().includes(q)) || (c.ultimaTexto ?? '').toLowerCase().includes(q))) return false
+      if (q && !(nomeDoContato(c).toLowerCase().includes(q) || (qd.length >= 3 && c.waId.includes(qd)) || c.etiquetas.some((e) => e.toLowerCase().includes(q)) || (c.ultimaTexto ?? '').toLowerCase().includes(q) || (c.suporte?.email ?? '').toLowerCase().includes(q) || (c.suporte?.assunto ?? '').toLowerCase().includes(q))) return false
       if (etiquetaFiltro && !c.etiquetas.includes(etiquetaFiltro)) return false
+      // suporte: arquivada sai da fila (volta sozinha se o cliente escrever de novo); "Arquivadas" mostra só elas
+      if (c.suporte && (filtro === 'arquivadas') !== c.suporte.arquivada) return false
+      if (filtro === 'arquivadas') return true
       if (filtro === 'todas') return c.situacao === 'aberta'
       if (filtro === 'esperando') return !!espera(c)
       if (filtro === 'nao-lidas') return c.naoLidas > 0
@@ -344,13 +408,15 @@ function Mesa({ api, estado, marca, onAbrirCliente, pedido }: { api: WhatsAppApi
       if (filtro === 'equipe') return !!c.iaPausada && c.situacao === 'aberta'
       return c.situacao === 'resolvida'
     }).sort((a, b) => filtro === 'esperando'
-      ? (a.ultimaEm ?? '').localeCompare(b.ultimaEm ?? '') // quem espera há mais tempo primeiro
+      ? (a.suporte && b.suporte ? PESO_PRIORIDADE[b.suporte.prioridade] - PESO_PRIORIDADE[a.suporte.prioridade] || (a.suporte.aguardandoDesde ?? '').localeCompare(b.suporte.aguardandoDesde ?? '') // suporte: o mais urgente e quem espera há mais tempo
+        : (a.ultimaEm ?? '').localeCompare(b.ultimaEm ?? '')) // quem espera há mais tempo primeiro
       : Number(b.fixada) - Number(a.fixada) || (b.ultimaEm ?? b.criadoEm).localeCompare(a.ultimaEm ?? a.criadoEm))
   }, [contatos, busca, filtro, etiquetaFiltro, api.euId])
   const listaRef = useRef<ContatoWpp[]>([]); listaRef.current = lista
   const contagem = useMemo(() => {
-    const l = contatos ?? []
+    const l = (contatos ?? []).filter((c) => !c.suporte?.arquivada)
     return {
+      arquivadas: (contatos ?? []).filter((c) => c.suporte?.arquivada).length,
       todas: l.filter((c) => c.situacao === 'aberta').length, esperando: l.filter((c) => !!espera(c)).length, 'nao-lidas': l.filter((c) => c.naoLidas > 0).length,
       minhas: l.filter((c) => c.responsavel === api.euId && c.situacao === 'aberta').length, 'sem-dono': l.filter((c) => !c.responsavel && c.situacao === 'aberta').length,
       equipe: l.filter((c) => !!c.iaPausada && c.situacao === 'aberta').length,
@@ -362,14 +428,34 @@ function Mesa({ api, estado, marca, onAbrirCliente, pedido }: { api: WhatsAppApi
   const nomeDe = (id: string | null) => (id ? (id === 'assessor' ? 'Assessor GF · I.A.' : id === api.euId ? 'Você' : equipe.find((p) => p.id === id)?.nome ?? 'Equipe') : null)
   const semNova = !!api.perfil?.semNovaConversa
   const mudar = (id: string, c: Parameters<WhatsAppApi['mudarContato']>[1]) => {
-    setContatos((l) => (l ?? []).map((x) => (x.id === id ? { ...x, ...c } : x)))
+    setContatos((l) => (l ?? []).map((x) => (x.id === id ? { ...x, ...c, ...(x.suporte && c.situacao ? { suporte: { ...x.suporte, status: c.situacao === 'resolvida' ? 'resolvida' as const : 'aberta' as const } } : {}) } : x)))
     void api.mudarContato(id, c)
+  }
+  /** suporte: prioridade e arquivar (o banco confirma pelo tempo real) */
+  const mudarSuporte = (id: string, c: { prioridade?: Prioridade; arquivada?: boolean }) => {
+    setContatos((l) => (l ?? []).map((x) => (x.id === id && x.suporte ? { ...x, suporte: { ...x.suporte, ...c } } : x)))
+    if (c.arquivada && aberto === id) setAberto(null)
+    void api.suporte?.mudar(id, c).catch((e) => window.alert((e as Error).message))
+  }
+  const apagarConversa = async (c: ContatoWpp) => {
+    if (!api.suporte || !window.confirm(`Apagar a conversa com ${nomeDoContato(c)}? As mensagens e os prints somem para a equipe e para o cliente. Não dá para desfazer. Para só tirar da fila, use Arquivar.`)) return
+    try {
+      await api.suporte.apagarConversa(c.id)
+      setContatos((l) => (l ?? []).filter((x) => x.id !== c.id))
+      if (aberto === c.id) setAberto(null)
+    } catch (e) { window.alert((e as Error).message) }
+  }
+  /** suporte: abrir outra conversa do mesmo cliente (pela ficha), mesmo que seja antiga e não esteja na lista */
+  const abrirOutra = (c: ContatoWpp) => {
+    setContatos((l) => ((l ?? []).some((x) => x.id === c.id) ? l : [...(l ?? []), c]))
+    setFiltro(c.suporte?.arquivada ? 'arquivadas' : c.situacao === 'resolvida' ? 'resolvidas' : 'todas'); setBusca(''); setEtiquetaFiltro(null)
+    setTimeout(() => void abrirRef.current?.(c.id), 0)
   }
 
   return <div className={`wz-mesa ${aberto ? 'com-conversa' : ''} ${dadosAbertos && contato ? 'com-dados' : ''}`}>
     <aside className="wz-lista" aria-label="Conversas">
       <header className="wz-lista-topo">
-        <h2>Conversas{api.exemplo && <span className="wz-selo-exemplo">Exemplo</span>}</h2>
+        <h2>{suporte ? 'Suporte' : 'Conversas'}{api.exemplo && <span className="wz-selo-exemplo">Exemplo</span>}</h2>
         <div className="wz-lista-acoes">
           {!api.exemplo && <span className={`wz-vivo ${aoVivo ? 'on' : ''}`} title={aoVivo ? 'Recebendo ao vivo' : 'Reconectando…'}><i /></span>}
           {!semNova && <button className="wz-icone-btn" onClick={() => setNovaConversa(true)} title="Nova conversa (Alt + N)" aria-label="Nova conversa"><I.novaConversa /></button>}
@@ -384,10 +470,12 @@ function Mesa({ api, estado, marca, onAbrirCliente, pedido }: { api: WhatsAppApi
           </span>
         </div>
       </header>
-      <label className="wz-busca"><I.lupa /><input ref={campoBusca} value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Pesquisar nome, número ou mensagem" aria-label="Pesquisar conversa" />{busca && <button onClick={() => setBusca('')} aria-label="Limpar busca"><I.x /></button>}</label>
+      <label className="wz-busca"><I.lupa /><input ref={campoBusca} value={busca} onChange={(e) => setBusca(e.target.value)} placeholder={suporte ? 'Pesquisar nome, e-mail ou mensagem' : 'Pesquisar nome, número ou mensagem'} aria-label="Pesquisar conversa" />{busca && <button onClick={() => setBusca('')} aria-label="Limpar busca"><I.x /></button>}</label>
       <div className="wz-filtros" role="tablist" aria-label="Filtrar conversas">
         {(api.perfil?.assessor
           ? [['todas', 'Abertas'], ['nao-lidas', 'Não lidas'], ['equipe', 'Com a equipe'], ['esperando', 'Esperando'], ['minhas', 'Minhas'], ['resolvidas', 'Resolvidas']] as const
+          : suporte
+          ? [['todas', 'Abertas'], ['esperando', 'Esperando'], ['nao-lidas', 'Não lidas'], ['minhas', 'Minhas'], ['sem-dono', 'Sem dono'], ['resolvidas', 'Resolvidas'], ...(contagem.arquivadas || filtro === 'arquivadas' ? [['arquivadas', 'Arquivadas']] as const : [])] as const
           : [['todas', 'Abertas'], ['esperando', 'Esperando'], ['nao-lidas', 'Não lidas'], ['minhas', 'Minhas'], ['sem-dono', 'Sem dono'], ['resolvidas', 'Resolvidas']] as const).map(([id, nome]) =>
           <button key={id} role="tab" aria-selected={filtro === id} className={filtro === id ? 'on' : ''} onClick={() => setFiltro(id)}>{nome}{contagem[id] > 0 && id !== 'resolvidas' && <b>{contagem[id]}</b>}</button>)}
       </div>
@@ -403,10 +491,12 @@ function Mesa({ api, estado, marca, onAbrirCliente, pedido }: { api: WhatsAppApi
             : filtro === 'minhas' ? <><b>Nenhuma conversa sua</b><small>Assuma uma conversa no topo dela para ela aparecer aqui.</small></>
             : filtro === 'sem-dono' ? <><b>Todas têm responsável</b><small>Nenhuma conversa aberta sem dono.</small></>
             : filtro === 'equipe' ? <><b>O Assessor está em todas ✓</b><small>Nenhuma conversa assumida pela equipe agora.</small></>
-            : filtro === 'resolvidas' ? <><b>Nenhuma resolvida</b><small>Quando terminar um atendimento, toque em "Resolver".</small></>
-            : <><b>Nenhuma conversa ainda</b><small>Quando alguém mandar mensagem para o {api.perfil?.assessor ? 'Assessor' : 'número'}, ela aparece aqui na hora.</small></>}
+            : filtro === 'resolvidas' ? <><b>Nenhuma resolvida</b><small>Quando terminar um atendimento, toque em "{suporte ? 'Encerrar' : 'Resolver'}".</small></>
+            : filtro === 'arquivadas' ? <><b>Nenhuma arquivada</b><small>Arquive pelo menu da conversa para tirar da fila.</small></>
+            : <><b>{suporte ? 'Fila zerada ✓' : 'Nenhuma conversa ainda'}</b><small>{suporte ? 'Quando um cliente escrever pelo chat de suporte, a conversa aparece aqui na hora.' : <>Quando alguém mandar mensagem para o {api.perfil?.assessor ? 'Assessor' : 'número'}, ela aparece aqui na hora.</>}</small></>}
         </div>}
-        {lista.map((c) => <ItemDaLista key={c.id} c={c} api={api.fotoDoContato ? api : undefined} semJanela={!!api.perfil?.semJanela} ativo={c.id === aberto} rascunho={c.id !== aberto ? rascunhos[c.id] : undefined} nomeDe={nomeDe} onAbrir={() => void abrir(c.id)} onMudar={(x) => mudar(c.id, x)} />)}
+        {lista.map((c) => <ItemDaLista key={c.id} c={c} api={api.fotoDoContato ? api : undefined} semJanela={!!api.perfil?.semJanela} ativo={c.id === aberto} rascunho={c.id !== aberto ? rascunhos[c.id] : undefined} nomeDe={nomeDe} onAbrir={() => void abrir(c.id)} onMudar={(x) => mudar(c.id, x)}
+          onSuporte={c.suporte ? { arquivar: () => mudarSuporte(c.id, { arquivada: !c.suporte!.arquivada }), apagar: () => void apagarConversa(c) } : undefined} />)}
         {achados.length > 0 && <div className="wz-achados">
           <span className="wz-achados-titulo">Mensagens</span>
           {achados.map((a) => { const c = contatos?.find((x) => x.id === a.contatoId); if (!c) return null; return <button key={a.id} className="wz-achado-item" onClick={() => { void abrir(c.id).then(() => setIrPara({ id: a.id, vez: Date.now() })) }}>
@@ -440,6 +530,7 @@ function Mesa({ api, estado, marca, onAbrirCliente, pedido }: { api: WhatsAppApi
               setMsgs((t) => ({ ...t, [contato.id]: (t[contato.id] ?? []).map((x) => (x.id === m.id ? { ...x, reacaoEquipe: emoji || null } : x)) }))
               void api.reagir(contato.id, m.wamid!, emoji).catch(() => setMsgs((t) => ({ ...t, [contato.id]: (t[contato.id] ?? []).map((x) => (x.id === m.id ? { ...x, reacaoEquipe: m.reacaoEquipe } : x)) })))
             }}
+            onPrioridade={(pr) => mudarSuporte(contato.id, { prioridade: pr })}
             onModelosMudaram={setModelos} onRespostas={() => setGerirRespostas(true)} onRepetir={(m) => {
               setMsgs((t) => ({ ...t, [contato.id]: (t[contato.id] ?? []).filter((x) => x.id !== m.id) }))
               if (m.tipo === 'texto' && m.texto) void enviar(contato.id, { texto: m.texto, citando: m.citando }, () => api.enviarTexto(contato.id, m.texto!, m.citando))
@@ -448,7 +539,9 @@ function Mesa({ api, estado, marca, onAbrirCliente, pedido }: { api: WhatsAppApi
     </main>
 
     {contato && dadosAbertos && <DadosDoContato key={contato.id} api={api} contato={contato} equipe={equipe} mensagens={msgs[contato.id] ?? []} nomeDe={nomeDe}
-      onFechar={() => setDadosAbertos(false)} onMudar={(x) => mudar(contato.id, x)} onAbrirMidia={(m, itens) => setVisor({ itens, inicial: m.id })} onMostrar={mostrarNaConversa} onAbrirCliente={onAbrirCliente} />}
+      onFechar={() => setDadosAbertos(false)} onMudar={(x) => mudar(contato.id, x)} onAbrirMidia={(m, itens) => setVisor({ itens, inicial: m.id })} onMostrar={mostrarNaConversa} onAbrirCliente={onAbrirCliente}
+      onPrioridade={(pr) => mudarSuporte(contato.id, { prioridade: pr })} onAbrirOutra={abrirOutra}
+      onEmailTrocado={(email) => setContatos((l) => (l ?? []).map((x) => (x.suporte && x.userId === contato.userId ? { ...x, suporte: { ...x.suporte, email } } : x)))} />}
     {contato && visor && <Visualizador api={api} contato={contato} itens={visor.itens} inicial={visor.inicial} nomeDe={nomeDe} onFechar={() => setVisor(null)} onMostrar={mostrarNaConversa} />}
 
     {atalhos && <Janela titulo="Atalhos do teclado" onFechar={() => setAtalhos(false)}>
@@ -456,11 +549,18 @@ function Mesa({ api, estado, marca, onAbrirCliente, pedido }: { api: WhatsAppApi
         {([['Ctrl / ⌘ + K', 'Pesquisar conversas e mensagens'], ['Alt + N', 'Nova conversa'], ['Alt + ↓ / ↑', 'Próxima / conversa anterior'], ['Enter', 'Enviar'], ['Shift + Enter', 'Pular linha'], ['/', 'Respostas prontas'], ['Esc', 'Fechar painéis e menus'], ['?', 'Mostrar esta lista']] as const).map(([k, d]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{d}</dd></div>)}
       </dl>
     </Janela>}
-    {gerirRespostas && <GerirRespostas api={api} respostas={respostas} onFechar={() => setGerirRespostas(false)} onMudou={() => void api.respostas().then(setRespostas)} />}
+    {gerirRespostas && <GerirRespostas api={api} respostas={respostas} semAtalho={suporte} onFechar={() => setGerirRespostas(false)} onMudou={() => void api.respostas().then(setRespostas)} />}
   </div>
 }
 
 function BoasVindas({ exemplo, perfil, onNova }: { exemplo: boolean; perfil?: WhatsAppApi['perfil']; onNova: () => void }) {
+  if (perfil?.suporte) return <div className="wz-sem-conversa">
+    <div className="wz-sem-conversa-arte" aria-hidden><span className="a" /><span className="b" /><I.balao /></div>
+    <h3>{perfil.titulo ?? 'Suporte'}</h3>
+    <p>{perfil.boasVindas}</p>
+    <ul><li>A fila <b>Esperando</b> mostra primeiro o mais urgente e quem espera há mais tempo</li><li><kbd>/</kbd> abre as respostas prontas · nota interna o cliente não vê</li><li><kbd>Enter</kbd> envia · <kbd>Ctrl</kbd> + <kbd>Enter</kbd> envia e encerra · cole um print com <kbd>Ctrl</kbd> + <kbd>V</kbd></li></ul>
+    <small className="wz-cadeado"><I.cadeado /> {perfil.aviso}</small>
+  </div>
   if (perfil?.assessor) return <div className="wz-sem-conversa">
     <div className="wz-sem-conversa-arte" aria-hidden><span className="a" /><span className="b" /><I.whats /></div>
     <h3>{perfil.titulo ?? 'Assessor GF'} no WhatsApp</h3>
@@ -479,14 +579,18 @@ function BoasVindas({ exemplo, perfil, onNova }: { exemplo: boolean; perfil?: Wh
   </div>
 }
 
-function ItemDaLista({ c, ativo, rascunho, nomeDe, onAbrir, onMudar, semJanela, api }: {
+function ItemDaLista({ c, ativo, rascunho, nomeDe, onAbrir, onMudar, semJanela, api, onSuporte }: {
   c: ContatoWpp; ativo: boolean; rascunho?: string; nomeDe: (id: string | null) => string | null
   onAbrir: () => void; onMudar: (c: Parameters<WhatsAppApi['mudarContato']>[1]) => void; semJanela?: boolean; api?: WhatsAppApi
+  /** suporte: arquivar e apagar a conversa */
+  onSuporte?: { arquivar: () => void; apagar: () => void }
 }) {
   const [menu, setMenu] = useState(false)
   const j = semJanela ? JANELA_LIVRE : janela(c)
   const e = espera(c)
-  return <div className={`wz-item ${ativo ? 'on' : ''} ${c.naoLidas ? 'nao-lida' : ''}`} onMouseLeave={() => setMenu(false)}>
+  const s = c.suporte
+  return <div className={`wz-item ${ativo ? 'on' : ''} ${c.naoLidas ? 'nao-lida' : ''} ${s ? `p-${s.prioridade}` : ''}`} onMouseLeave={() => setMenu(false)}
+    onContextMenu={s ? (ev) => { ev.preventDefault(); setMenu(true) } : undefined}>
     <button className="wz-item-corpo" onClick={onAbrir}>
       {api ? <AvatarDoContato api={api} contato={c} /> : <Avatar nome={nomeDoContato(c)} />}
       <span className="wz-item-meio">
@@ -501,9 +605,12 @@ function ItemDaLista({ c, ativo, rascunho, nomeDe, onAbrir, onMudar, semJanela, 
             {c.naoLidas > 0 && <em className="wz-nao-lidas" aria-label={`${c.naoLidas} não lidas`}>{c.naoLidas}</em>}
           </span>
         </span>
-        {(c.etiquetas.length > 0 || c.responsavel || e || c.iaPausada || (semJanela && !c.userId) || (!j.aberta && c.situacao === 'aberta')) && <span className="wz-item-selos">
+        {(c.etiquetas.length > 0 || c.responsavel || e || c.iaPausada || s || (semJanela && !c.userId) || (!j.aberta && c.situacao === 'aberta')) && <span className="wz-item-selos">
+          {s && (s.prioridade === 'urgente' || s.prioridade === 'alta') && <i className={`prio ${s.prioridade}`}>{PRIORIDADES[s.prioridade]}</i>}
+          {s?.status === 'respondida' && <i className="cliente" title="A equipe respondeu: falta o cliente">Aguardando o cliente</i>}
+          {s?.status === 'resolvida' && <i className="resolvida">Resolvida{s.avaliacao ? ` · ${s.avaliacao} ★` : ''}</i>}
           {c.iaPausada && <i className="pausada" title="A equipe assumiu: o Assessor não responde esta conversa"><I.pausa />Com a equipe</i>}
-          {semJanela && !c.userId && <i className="fechada" title="Este número ainda não confirmou o WhatsApp no perfil: o Assessor não mexe em conta nenhuma"><I.alerta />Não confirmado</i>}
+          {semJanela && !c.userId && !s && <i className="fechada" title="Este número ainda não confirmou o WhatsApp no perfil: o Assessor não mexe em conta nenhuma"><I.alerta />Não confirmado</i>}
           {e && <i className={`espera ${e.tom}`} title="O cliente está esperando resposta"><I.relogio />Esperando {e.texto}</i>}
           {!j.aberta && c.situacao === 'aberta' && <i className="fechada" title="Janela de 24 horas fechada: só modelo aprovado"><I.relogio />Só modelo</i>}
           {c.responsavel && <i className="dono"><I.pessoa />{nomeDe(c.responsavel)}</i>}
@@ -516,7 +623,10 @@ function ItemDaLista({ c, ativo, rascunho, nomeDe, onAbrir, onMudar, semJanela, 
     {menu && <div className="wz-menu wz-menu-item" role="menu">
       <button role="menuitem" onClick={() => { onMudar({ fixada: !c.fixada }); setMenu(false) }}><I.alfinete />{c.fixada ? 'Desafixar' : 'Fixar conversa'}</button>
       <button role="menuitem" onClick={() => { onMudar({ naoLidas: c.naoLidas ? 0 : 1 }); setMenu(false) }}><I.balao />{c.naoLidas ? 'Marcar como lida' : 'Marcar como não lida'}</button>
-      <button role="menuitem" onClick={() => { onMudar({ situacao: c.situacao === 'aberta' ? 'resolvida' : 'aberta' }); setMenu(false) }}><I.certo />{c.situacao === 'aberta' ? 'Resolver' : 'Reabrir'}</button>
+      <button role="menuitem" onClick={() => { onMudar({ situacao: c.situacao === 'aberta' ? 'resolvida' : 'aberta' }); setMenu(false) }}><I.certo />{c.situacao === 'aberta' ? (s ? 'Encerrar' : 'Resolver') : 'Reabrir'}</button>
+      {onSuporte && <button role="menuitem" onClick={() => { onSuporte.arquivar(); setMenu(false) }}><I.arquivo />{s?.arquivada ? 'Voltar para a fila' : 'Arquivar'}</button>}
+      {onSuporte && s?.email && <button role="menuitem" onClick={() => { void navigator.clipboard?.writeText(s.email!); setMenu(false) }}><I.copiar />Copiar e-mail</button>}
+      {onSuporte && <button role="menuitem" className="perigo" onClick={() => { setMenu(false); onSuporte.apagar() }}><I.lixo />Apagar conversa</button>}
     </div>}
   </div>
 }
@@ -538,6 +648,8 @@ function Conversa(p: {
   presenca?: string | null
   contatos?: ContatoWpp[]
   onMensagemLocal?: (id: string, x: Partial<MensagemWpp>) => void
+  /** suporte: mudar a prioridade do atendimento */
+  onPrioridade?: (p: Prioridade) => void
 }) {
   const { api, contato, mensagens } = p
   const [citando, setCitando] = useState<MensagemWpp | null>(null)
@@ -593,11 +705,11 @@ function Conversa(p: {
         const corpo = [m.midia ? `<${rotuloDoTipo(m.tipo)}${m.midia.nome ? `: ${m.midia.nome}` : ''}>` : '', m.texto ?? ''].filter(Boolean).join(' ')
         return `[${dataEHora(m.criadoEm)}] ${quem}: ${corpo}`
       })
-      const cabeca = `Conversa no WhatsApp com ${nomeDoContato(contato)} (${telefoneBonito(contato.waId)})\nExportada em ${dataEHora(new Date().toISOString())}\n\n`
+      const cabeca = `${contato.suporte ? 'Conversa do suporte' : 'Conversa no WhatsApp'} com ${nomeDoContato(contato)} (${contato.suporte ? contato.suporte.email ?? '' : telefoneBonito(contato.waId)})\nExportada em ${dataEHora(new Date().toISOString())}\n\n`
       const blob = new Blob([cabeca + linhas.join('\n')], { type: 'text/plain;charset=utf-8' })
       const a = document.createElement('a')
       a.href = URL.createObjectURL(blob)
-      a.download = `WhatsApp - ${nomeDoContato(contato).replace(/[\\/:*?"<>|]/g, '')} - ${dataCurta(new Date().toISOString()).replace(/\//g, '-')}.txt`
+      a.download = `${contato.suporte ? 'Suporte' : 'WhatsApp'} - ${nomeDoContato(contato).replace(/[\\/:*?"<>|]/g, '')} - ${dataCurta(new Date().toISOString()).replace(/\//g, '-')}.txt`
       a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000)
     } finally { setExportando(false) }
   }
@@ -714,7 +826,7 @@ function Conversa(p: {
         <AvatarDoContato api={api} contato={contato} />
         <span>
           <b>{nomeDoContato(contato)}</b>
-          <small><span className="wz-tel">{telefoneBonito(contato.waId)}</span>{perfil?.assessor
+          <small>{contato.suporte ? <><span className="wz-email">{contato.suporte.email ?? 'Cliente da plataforma'}</span>{contato.suporte.onde && <span className="wz-onde"> · {contato.suporte.onde}</span>}</> : <span className="wz-tel">{telefoneBonito(contato.waId)}</span>}{contato.suporte ? null : perfil?.assessor
             ? p.presenca === 'COMPOSING' || p.presenca === 'RECORDING' || p.presenca === 'AVAILABLE'
               ? <span className="wz-presenca"><i />{p.presenca === 'COMPOSING' ? 'Digitando…' : p.presenca === 'RECORDING' ? 'Gravando áudio…' : 'Online'}</span>
               : <span className={`wz-janela ${contato.iaPausada || p.estado.assessorPausadoGeral ? 'fechada' : 'aberta'}`}><i />{contato.iaPausada ? <>Com a equipe · Assessor quieto</> : p.estado.assessorPausadoGeral ? <>Assessor pausado para todos</> : !contato.userId ? <>Número não confirmado</> : <>Assessor respondendo</>}</span>
@@ -722,6 +834,12 @@ function Conversa(p: {
         </span>
       </button>
       <div className="wz-conversa-acoes">
+        {contato.suporte && p.onPrioridade && <label className={`wz-dono wz-prioridade p-${contato.suporte.prioridade}`} title="Prioridade do atendimento">
+          <I.alerta />
+          <select value={contato.suporte.prioridade} onChange={(e) => p.onPrioridade!(e.target.value as Prioridade)} aria-label="Prioridade do atendimento">
+            {(Object.keys(PRIORIDADES) as Prioridade[]).map((x) => <option key={x} value={x}>{PRIORIDADES[x]}</option>)}
+          </select>
+        </label>}
         <label className="wz-dono" title="Quem cuida desta conversa">
           <I.pessoa />
           <select value={contato.responsavel ?? ''} onChange={(e) => p.onMudar({ responsavel: e.target.value || null })} aria-label="Responsável pela conversa">
@@ -733,18 +851,20 @@ function Conversa(p: {
           ? <button className="wz-btn devolver" onClick={() => p.onMudar({ iaPausada: false })} title="O Assessor volta a responder esta conversa"><I.whats /><span className="wz-btn-texto">Devolver</span></button>
           : <button className="wz-btn ouro assumir" onClick={() => p.onMudar({ iaPausada: true, ...(contato.responsavel ? {} : { responsavel: api.euId }) })} title="O Assessor para de responder esta conversa até você devolver"><I.pessoa /><span className="wz-btn-texto">Assumir</span></button>)}
         {contato.situacao === 'aberta'
-          ? <button className="wz-btn resolver" onClick={() => p.onMudar({ situacao: 'resolvida' })}><I.certo /><span className="wz-btn-texto">Resolver</span></button>
+          ? <button className="wz-btn resolver" onClick={() => p.onMudar({ situacao: 'resolvida' })}><I.certo /><span className="wz-btn-texto">{contato.suporte ? 'Encerrar' : 'Resolver'}</span></button>
           : <button className="wz-btn" onClick={() => p.onMudar({ situacao: 'aberta' })}><span className="wz-btn-texto">Reabrir</span></button>}
         <button className={`wz-icone-btn wz-so-largo ${buscando ? 'on' : ''}`} onClick={() => { setBuscando((v) => !v); setTermo('') }} title="Pesquisar na conversa" aria-label="Pesquisar na conversa"><I.lupa /></button>
         <span className="wz-menu-ancora">
           <button className={`wz-icone-btn ${menuTopo ? 'on' : ''}`} onClick={() => setMenuTopo((v) => !v)} aria-label="Mais opções" aria-expanded={menuTopo}><I.mais /></button>
           {menuTopo && <div className="wz-menu" role="menu" onMouseLeave={() => setMenuTopo(false)}>
             <button role="menuitem" className="wz-so-estreito" onClick={() => { setBuscando(true); setTermo(''); setMenuTopo(false) }}><I.lupa />Pesquisar na conversa</button>
-            <button role="menuitem" onClick={() => { p.onDados(); setMenuTopo(false) }}><I.pessoa />Dados do contato</button>
+            <button role="menuitem" onClick={() => { p.onDados(); setMenuTopo(false) }}><I.pessoa />{api.fichaCompleta ? 'Ficha do cliente' : 'Dados do contato'}</button>
             <button role="menuitem" onClick={() => { p.onMudar({ fixada: !contato.fixada }); setMenuTopo(false) }}><I.alfinete />{contato.fixada ? 'Desafixar conversa' : 'Fixar conversa'}</button>
             <button role="menuitem" onClick={() => { p.onMudar({ naoLidas: 1 }); setMenuTopo(false); p.onVoltar() }}><I.balao />Marcar como não lida</button>
             {!perfil?.semModelos && <button role="menuitem" onClick={() => { setEscolhendoModelo(true); setMenuTopo(false) }}><I.modelo />Mandar modelo aprovado</button>}
-            <button role="menuitem" onClick={() => { void navigator.clipboard?.writeText(telefoneBonito(contato.waId)); setMenuTopo(false) }}><I.copiar />Copiar número</button>
+            {contato.suporte
+              ? contato.suporte.email && <button role="menuitem" onClick={() => { void navigator.clipboard?.writeText(contato.suporte!.email!); setMenuTopo(false) }}><I.copiar />Copiar e-mail</button>
+              : <button role="menuitem" onClick={() => { void navigator.clipboard?.writeText(telefoneBonito(contato.waId)); setMenuTopo(false) }}><I.copiar />Copiar número</button>}
             {api.bloquear && <button role="menuitem" onClick={() => { setMenuTopo(false); void bloquear() }}><I.alerta />Bloquear contato</button>}
             <button role="menuitem" disabled={exportando} onClick={() => { void exportar(); setMenuTopo(false) }}><I.baixar />{exportando ? 'Exportando…' : 'Exportar conversa'}</button>
           </div>}
@@ -776,6 +896,7 @@ function Conversa(p: {
         {mensagens === null && <div className="wz-carregando pequeno"><i />Carregando a conversa…</div>}
         {mensagens && p.temMais && mensagens.length >= POR_PAGINA && <button className="wz-mais" onClick={pedirAntigas}>Ver mensagens anteriores</button>}
         {mensagens && <div className="wz-aviso-cripto"><I.cadeado />{perfil?.aviso ?? 'As mensagens chegam pelo WhatsApp oficial da Meta e ficam guardadas na plataforma. Só a equipe autorizada vê esta conversa.'}</div>}
+        {mensagens && contato.suporte?.triagem && <TriagemDoCliente t={contato.suporte.triagem} />}
         {mensagens && !mensagens.length && <div className="wz-conversa-vazia">
           <b>Conversa nova</b><small>{perfil?.assessor ? 'Escreva a primeira mensagem: ela sai pelo WhatsApp do Assessor e a conversa já fica com você (o Assessor quieto).' : j.aberta ? 'Escreva a primeira mensagem.' : 'Para falar primeiro com alguém, o WhatsApp pede um modelo aprovado. Quando a pessoa responder, a conversa fica livre por 24 horas.'}</small>
         </div>}
@@ -787,10 +908,11 @@ function Conversa(p: {
               contato={contato} api={api} janelaAberta={j.aberta} a={acoesFixas} />
           </div>)}
         </div>)}
+        {mensagens && contato.suporte?.avaliacao && <div className="wz-avaliacao"><b aria-label={`${contato.suporte.avaliacao} de 5 estrelas`}>{'★'.repeat(contato.suporte.avaliacao)}{'☆'.repeat(5 - contato.suporte.avaliacao)}</b><span>{contato.suporte.avaliacaoComentario ? `“${contato.suporte.avaliacaoComentario}”` : 'Avaliação do cliente'}</span></div>}
       </div>
       <div className="wz-descer-trilho">{(novasEmbaixo > 0 || longeDoFim) && <button className="wz-descer" onClick={() => { const el = rolagem.current; if (el) el.scrollTo({ top: el.scrollHeight, behavior: el.scrollHeight - el.scrollTop > 4000 ? 'auto' : 'smooth' }); setNovasEmbaixo(0) }} aria-label={novasEmbaixo ? 'Ir para as mensagens novas' : 'Ir para o fim da conversa'}>{novasEmbaixo > 0 && <b>{novasEmbaixo}</b>}<I.baixo /></button>}</div>
     </div>
-    {arrastando && <div className="wz-soltar"><span><I.clipe /></span><b>Solte para anexar</b><small>Foto, vídeo, áudio ou PDF</small></div>}
+    {arrastando && <div className="wz-soltar"><span><I.clipe /></span><b>Solte para anexar</b><small>{contato.suporte ? 'Imagem ou print' : 'Foto, vídeo, áudio ou PDF'}</small></div>}
 
     {perfil?.assessor && <div className={`wz-faixa-assumir ${contato.iaPausada ? 'com-equipe' : ''}`}>
       {contato.iaPausada
@@ -800,6 +922,7 @@ function Conversa(p: {
     </div>}
     {sugerindo && sugerindo !== 'Escrevendo…' && <div className="wz-aviso-sugestao" role="alert">{sugerindo}</div>}
     <Compositor key={contato.id} contato={contato} janelaAberta={j.aberta} semModelos={!!perfil?.semModelos} textoNovo={sugestao}
+      suporte={contato.suporte ? { encerrar: (t) => { p.onEnviar({ texto: t }, async () => { await api.enviarTexto(contato.id, t, null); p.onMudar({ situacao: 'resolvida' }) }) } } : undefined}
       extras={perfil?.assessor ? {
         localizacao: api.enviarLocalizacao ? () => setLocalizando(true) : undefined,
         contato: api.enviarContato ? () => setMandandoContato(true) : undefined,
@@ -852,7 +975,9 @@ function Balao({ m, anterior, citada, termo, contato, api, janelaAberta, nomeDe,
   onEncaminhar?: () => void; onEditar?: () => void; onApagar?: () => void
 }) {
   const [menu, setMenu] = useState(false)
-  const emSequencia = !!anterior && anterior.direcao === m.direcao && anterior.direcao !== 'nota' && new Date(m.criadoEm).getTime() - new Date(anterior.criadoEm).getTime() < 5 * 60_000
+  const emSequencia = !!anterior && anterior.direcao === m.direcao && anterior.direcao !== 'nota' && anterior.autor !== 'sistema' && new Date(m.criadoEm).getTime() - new Date(anterior.criadoEm).getTime() < 5 * 60_000
+  // suporte: a 1ª resposta automática da plataforma vira uma linha discreta no meio (como a tela antiga)
+  if (m.autor === 'sistema' && api.perfil?.suporte) return <div className="wz-sistema" title={m.texto ?? ''}><I.certo />Resposta automática enviada · {horaCurta(m.criadoEm)}</div>
   if (m.direcao === 'nota') {
     return <div className="wz-nota"><span className="wz-nota-rot"><I.nota />{(() => { const quem = nomeDe(m.autor) ?? 'Equipe'; return quem === 'Você' ? 'Sua nota interna' : `Nota interna de ${quem}` })()} · o cliente não vê</span>
       <p>{formatar(m.texto ?? '', termo)}</p><time title={dataEHora(m.criadoEm)}>{m.favorita && <I.estrela />}{horaCurta(m.criadoEm)}</time></div>
@@ -885,8 +1010,8 @@ function Balao({ m, anterior, citada, termo, contato, api, janelaAberta, nomeDe,
         {onEncaminhar && m.wamid && !apagada && <button role="menuitem" onClick={() => { setMenu(false); onEncaminhar() }}><I.encaminhar />Encaminhar</button>}
         {podeEditar && <button role="menuitem" onClick={() => { setMenu(false); onEditar!() }}><I.lapis />Editar</button>}
         {podeApagar && <button role="menuitem" className="perigo" onClick={() => { setMenu(false); onApagar!() }}><I.lixo />Apagar para todos</button>}
-        {!m.id.startsWith('tmp-') && <button role="menuitem" onClick={() => { onFavoritar(); setMenu(false) }}><I.estrela />{m.favorita ? 'Tirar dos favoritos' : 'Favoritar'}</button>}
-        <div className="wz-menu-info"><small>{sai ? `Enviada por ${nomeDe(m.autor) ?? 'Equipe'}` : `Recebida`} · {dataEHora(m.criadoEm)}</small>{sai && <small>{({ pendente: 'Enviando…', enviada: 'Enviada', entregue: 'Entregue no celular do cliente', lida: 'Lida pelo cliente', falhou: 'Não enviada', recebida: '', apagada: 'Apagada para todos', editada: 'Editada' } as Record<string, string>)[m.status]}</small>}</div>
+        {!m.id.startsWith('tmp-') && !api.perfil?.suporte && <button role="menuitem" onClick={() => { onFavoritar(); setMenu(false) }}><I.estrela />{m.favorita ? 'Tirar dos favoritos' : 'Favoritar'}</button>}
+        <div className="wz-menu-info"><small>{sai ? `Enviada por ${nomeDe(m.autor) ?? 'Equipe'}` : `Recebida`} · {dataEHora(m.criadoEm)}</small>{sai && <small>{({ pendente: 'Enviando…', enviada: 'Enviada', entregue: api.perfil?.suporte ? 'O cliente ainda não leu' : 'Entregue no celular do cliente', lida: 'Lida pelo cliente', falhou: 'Não enviada', recebida: '', apagada: 'Apagada para todos', editada: 'Editada' } as Record<string, string>)[m.status]}</small>}</div>
       </div>}
     </div>
     {reacoes.length > 0 && <span className="wz-reacao" title={[m.reacao && 'Reação do cliente', m.reacaoEquipe && 'Reação da equipe'].filter(Boolean).join(' · ')}>{reacoes.join('')}</span>}
@@ -953,9 +1078,12 @@ function Audio({ url, exemplo, duracaoExemplo, falhou, voz, sai }: { url: string
 }
 
 /* ================================================================ compositor */
-function Compositor({ contato, janelaAberta, semModelos, textoNovo, extras, respostas, citando, arquivoSolto, rascunho, onRascunho, onRespostas, onSoltouUsado, onTirarCitacao, onModelo, onTexto, onArquivo, onNota }: {
+function Compositor({ contato, janelaAberta, semModelos, textoNovo, extras, suporte, respostas, citando, arquivoSolto, rascunho, onRascunho, onRespostas, onSoltouUsado, onTirarCitacao, onModelo, onTexto, onArquivo, onNota }: {
   contato: ContatoWpp; janelaAberta: boolean; semModelos?: boolean; textoNovo?: { texto: string; vez: number } | null
-  extras?: { localizacao?: () => void; contato?: () => void; figurinha?: () => void }; respostas: RespostaPronta[]; citando: MensagemWpp | null; arquivoSolto: File[] | null
+  extras?: { localizacao?: () => void; contato?: () => void; figurinha?: () => void }
+  /** suporte da plataforma: só texto e imagem, sem áudio, e "Enviar e encerrar" (Ctrl/⌘ + Enter) */
+  suporte?: { encerrar: (t: string) => void }
+  respostas: RespostaPronta[]; citando: MensagemWpp | null; arquivoSolto: File[] | null
   rascunho: string; onRascunho: (t: string) => void; onRespostas: () => void
   onSoltouUsado: () => void; onTirarCitacao: () => void; onModelo: () => void
   onTexto: (t: string) => void; onArquivo: (f: File, legenda: string) => void; onNota: (t: string) => Promise<void>
@@ -996,7 +1124,7 @@ function Compositor({ contato, janelaAberta, semModelos, textoNovo, extras, resp
   const atalho = /^\/(\S*)$/.exec(texto)?.[1]
   const sugestoes = atalho !== undefined && !nota ? respostas.filter((r) => r.atalho.startsWith(atalho.toLowerCase()) || r.titulo.toLowerCase().includes(atalho.toLowerCase())).slice(0, 6) : []
   const mimeDeVoz = useMemo(() => {
-    if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getUserMedia) return null
+    if (suporte || typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getUserMedia) return null
     // o WhatsApp só aceita áudio em OGG (Opus) ou MP4/AAC; webm não passa
     return ['audio/ogg;codecs=opus', 'audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/aac'].find((t) => MediaRecorder.isTypeSupported(t)) ?? null
   }, [])
@@ -1004,8 +1132,10 @@ function Compositor({ contato, janelaAberta, semModelos, textoNovo, extras, resp
   function escolher(lista: File | File[]) {
     if (!janelaAberta) { setErro('Com a janela de 24 horas fechada, só dá para mandar modelo aprovado.'); return }
     const fs = (Array.isArray(lista) ? lista : [lista]).slice(0, 10)
-    const ruins = fs.map((f) => conferirArquivo(f)).filter(Boolean)
-    const bons = fs.filter((f) => !conferirArquivo(f))
+    // o chat do cliente só mostra imagem: o resto nem sai daqui
+    const conferir = (f: File) => (suporte && !f.type.startsWith('image/') ? 'Pelo chat do suporte dá para mandar só imagem (print ou foto).' : conferirArquivo(f))
+    const ruins = fs.map((f) => conferir(f)).filter(Boolean)
+    const bons = fs.filter((f) => !conferir(f))
     setErro(ruins[0] ? `${ruins[0]}${bons.length ? ` Os outros ${bons.length} vão normalmente.` : ''}` : null)
     if (!bons.length) return
     setArquivos(bons); setNota(false); setPrevia(bons[0].type.startsWith('image/') ? URL.createObjectURL(bons[0]) : null); setPainel(null); campo.current?.focus()
@@ -1016,6 +1146,11 @@ function Compositor({ contato, janelaAberta, semModelos, textoNovo, extras, resp
     if (arquivos.length) { arquivos.forEach((f, i) => onArquivo(f, i === 0 ? t : '')); setArquivos([]); setPrevia(null); setTexto(''); return }
     if (!t) return
     onTexto(t); setTexto('')
+  }
+  function mandarEEncerrar() {
+    const t = texto.trim()
+    if (!suporte || nota || arquivos.length || !t) return
+    suporte.encerrar(t); setTexto('')
   }
   async function gravar() {
     if (!mimeDeVoz) return
@@ -1076,38 +1211,40 @@ function Compositor({ contato, janelaAberta, semModelos, textoNovo, extras, resp
     {erro && <div className="wz-compor-erro" role="alert"><I.alerta />{erro}<button onClick={() => setErro(null)} aria-label="Fechar aviso"><I.x /></button></div>}
     {sugestoes.length > 0 && <div className="wz-sugestoes" role="listbox" aria-label="Respostas prontas">
       <div className="wz-sugestoes-topo"><span>Respostas prontas</span><button onClick={onRespostas}>Gerenciar</button></div>
-      {sugestoes.map((r, i) => <button key={r.id} role="option" aria-selected={i === sel} className={i === sel ? 'on' : ''} onMouseEnter={() => setSel(i)} onClick={() => { setTexto(r.texto); setSel(0); campo.current?.focus() }}><b>/{r.atalho}</b><span>{r.titulo}</span><small>{r.texto}</small></button>)}
+      {sugestoes.map((r, i) => <button key={r.id} role="option" aria-selected={i === sel} className={i === sel ? 'on' : ''} onMouseEnter={() => setSel(i)} onClick={() => { setTexto(comNome(r.texto, contato.nome)); setSel(0); campo.current?.focus() }}><b>/{r.atalho}</b><span>{r.titulo}</span><small>{r.texto}</small></button>)}
     </div>}
     {painel === 'emoji' && <div className="wz-emojis" role="dialog" aria-label="Emojis">
       {EMOJIS.map((g) => <div key={g.nome}><span>{g.nome}</span><div>{g.lista.map((e) => <button key={e} onClick={() => { const el = campo.current; const a = el?.selectionStart ?? texto.length, b = el?.selectionEnd ?? texto.length; setTexto(texto.slice(0, a) + e + texto.slice(b)); requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(a + e.length, a + e.length) }) }}>{e}</button>)}</div></div>)}
     </div>}
     {painel === 'mais' && <div className="wz-menu wz-menu-mais" role="menu">
-      <button role="menuitem" disabled={!janelaAberta} onClick={() => seletorFoto.current?.click()}><span className="roxo"><I.foto /></span>Fotos e vídeos</button>
-      <button role="menuitem" disabled={!janelaAberta} onClick={() => seletor.current?.click()}><span className="azul"><I.doc /></span>Documento</button>
+      <button role="menuitem" disabled={!janelaAberta} onClick={() => seletorFoto.current?.click()}><span className="roxo"><I.foto /></span>{suporte ? 'Imagem ou print' : 'Fotos e vídeos'}</button>
+      {!suporte && <button role="menuitem" disabled={!janelaAberta} onClick={() => seletor.current?.click()}><span className="azul"><I.doc /></span>Documento</button>}
       {extras?.figurinha && <button role="menuitem" onClick={() => { setPainel(null); extras.figurinha!() }}><span className="verde"><I.emoji /></span>Figurinha</button>}
       {extras?.localizacao && <button role="menuitem" onClick={() => { setPainel(null); extras.localizacao!() }}><span className="verde"><I.local /></span>Localização</button>}
       {extras?.contato && <button role="menuitem" onClick={() => { setPainel(null); extras.contato!() }}><span className="azul"><I.pessoa /></span>Contato</button>}
       <button role="menuitem" onClick={() => { setPainel(null); setTexto('/'); campo.current?.focus() }}><span className="verde"><I.raio /></span>Resposta pronta</button>
       {!semModelos && <button role="menuitem" onClick={() => { setPainel(null); onModelo() }}><span className="ouro"><I.modelo /></span>Modelo aprovado</button>}
       <button role="menuitem" onClick={() => { setPainel(null); setNota(true); campo.current?.focus() }}><span className="amarelo"><I.nota /></span>Nota interna</button>
+      {suporte && contato.situacao === 'aberta' && <button role="menuitem" disabled={!texto.trim() || nota || !!arquivos.length} onClick={() => { setPainel(null); mandarEEncerrar() }}><span className="verde"><I.certo /></span>Enviar e encerrar</button>}
     </div>}
     <div className="wz-compor-linha">
       <button className={`wz-icone-btn ${painel === 'emoji' ? 'on' : ''}`} onClick={() => setPainel((v) => (v === 'emoji' ? null : 'emoji'))} aria-label="Emojis" title="Emojis"><I.emoji /></button>
       <button className={`wz-icone-btn mais ${painel === 'mais' ? 'on' : ''}`} onClick={() => setPainel((v) => (v === 'mais' ? null : 'mais'))} aria-label="Anexar e mais" title="Anexar e mais"><I.nova /></button>
       <input ref={seletor} type="file" hidden multiple accept="application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,audio/*" onChange={(e) => { const f = [...(e.target.files ?? [])]; if (f.length) escolher(f); e.target.value = '' }} />
-      <input ref={seletorFoto} type="file" hidden multiple accept="image/*,video/mp4,video/3gpp" onChange={(e) => { const f = [...(e.target.files ?? [])]; if (f.length) escolher(f); e.target.value = '' }} />
+      <input ref={seletorFoto} type="file" hidden multiple accept={suporte ? 'image/*' : 'image/*,video/mp4,video/3gpp'} onChange={(e) => { const f = [...(e.target.files ?? [])]; if (f.length) escolher(f); e.target.value = '' }} />
       <textarea ref={campo} rows={1} value={texto} onChange={(e) => { setTexto(e.target.value); setSel(0) }} onFocus={() => setPainel((v) => (v === 'mais' ? null : v))}
-        placeholder={nota ? 'Escreva a nota para a equipe' : arquivo ? 'Legenda (opcional)' : 'Digite uma mensagem'}
+        placeholder={nota ? 'Escreva a nota para a equipe' : arquivo ? 'Legenda (opcional)' : suporte ? `Mensagem para ${(contato.nome ?? '').split(/\s+/)[0] || 'o cliente'}` : 'Digite uma mensagem'}
         aria-label={nota ? 'Nota interna' : 'Mensagem'}
         onPaste={(e) => { const f = [...(e.clipboardData.files ?? [])]; if (f.length && !nota) { e.preventDefault(); escolher(f) } }}
         onKeyDown={(e) => {
           if (sugestoes.length) {
             if (e.key === 'ArrowDown') { e.preventDefault(); setSel((s) => (s + 1) % sugestoes.length); return }
             if (e.key === 'ArrowUp') { e.preventDefault(); setSel((s) => (s - 1 + sugestoes.length) % sugestoes.length); return }
-            if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); setTexto(sugestoes[sel].texto); setSel(0); return }
+            if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); setTexto(comNome(sugestoes[sel].texto, contato.nome)); setSel(0); return }
             if (e.key === 'Escape') { setTexto(''); return }
           }
           if (e.key === 'Escape') setPainel(null)
+          if (e.key === 'Enter' && suporte && (e.metaKey || e.ctrlKey) && !nota && !arquivos.length && contato.situacao === 'aberta') { e.preventDefault(); mandarEEncerrar(); return }
           if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void mandar() }
         }} />
       {texto.trim() || arquivos.length || nota || !mimeDeVoz || !janelaAberta
@@ -1118,10 +1255,12 @@ function Compositor({ contato, janelaAberta, semModelos, textoNovo, extras, resp
 }
 
 /* ================================================================ dados do contato */
-function DadosDoContato({ api, contato, equipe, mensagens, nomeDe, onFechar, onMudar, onAbrirMidia, onMostrar, onAbrirCliente }: {
+function DadosDoContato({ api, contato, equipe, mensagens, nomeDe, onFechar, onMudar, onAbrirMidia, onMostrar, onAbrirCliente, onPrioridade, onAbrirOutra, onEmailTrocado }: {
   api: WhatsAppApi; contato: ContatoWpp; equipe: PessoaDaEquipe[]; mensagens: MensagemWpp[]; nomeDe: (id: string | null) => string | null
   onFechar: () => void; onMudar: (c: Parameters<WhatsAppApi['mudarContato']>[1]) => void
   onAbrirMidia: (m: MensagemWpp, itens: MensagemWpp[]) => void; onMostrar: (m: MensagemWpp) => void; onAbrirCliente?: (userId: string) => void
+  /** suporte */
+  onPrioridade?: (p: Prioridade) => void; onAbrirOutra?: (c: ContatoWpp) => void; onEmailTrocado?: (email: string) => void
 }) {
   const [editandoNome, setEditandoNome] = useState(false)
   const [novoNome, setNovoNome] = useState(contato.nome ?? '')
@@ -1162,6 +1301,8 @@ function DadosDoContato({ api, contato, equipe, mensagens, nomeDe, onFechar, onM
         </div>
       </section>}
 
+      {contato.suporte && api.suporte && <NesteAtendimento api={api} contato={contato} onPrioridade={onPrioridade} onAbrirOutra={onAbrirOutra} onEmailTrocado={onEmailTrocado} />}
+
       {arquivos === null
         ? <section className="wz-dados-bloco"><span className="wz-dados-titulo">Mídia, links e docs</span><div className="wz-faixa-midias-tira">{[0, 1, 2].map((i) => <span key={i} className="wz-mini grande esqueleto" />)}</div></section>
         : <FaixaDeMidias api={api} midias={midias} docs={docs} links={links} onAbrirGaleria={setGaleria} onAbrir={(m) => onAbrirMidia(m, midias)} />}
@@ -1199,15 +1340,17 @@ function DadosDoContato({ api, contato, equipe, mensagens, nomeDe, onFechar, onM
       <section className="wz-dados-bloco">
         <span className="wz-dados-titulo">Atendimento</span>
         <dl>
-          {api.perfil?.assessor
+          {contato.suporte
+            ? <div><dt>Situação</dt><dd className={contato.suporte.status === 'aberta' ? 'alerta' : 'ok'}>{STATUS[contato.suporte.status]}</dd></div>
+            : api.perfil?.assessor
             ? <div><dt>Assessor</dt><dd className={contato.iaPausada ? 'alerta' : 'ok'}>{contato.iaPausada ? 'Pausado · com a equipe' : 'Respondendo'}</dd></div>
             : <div><dt>Janela</dt><dd className={j.aberta ? 'ok' : 'alerta'}>{j.aberta ? textoDaJanela(j.restaMs).replace(/^./, (x) => x.toUpperCase()) : 'Fechada · só modelo'}</dd></div>}
           <div><dt>Responsável</dt><dd>
             <select className="wz-select-mini" value={contato.responsavel ?? ''} onChange={(e) => onMudar({ responsavel: e.target.value || null })} aria-label="Responsável">
               <option value="">Ninguém</option>{equipe.map((x) => <option key={x.id} value={x.id}>{x.id === api.euId ? 'Você' : x.nome}</option>)}
             </select></dd></div>
-          <div><dt>Situação</dt><dd>{contato.situacao === 'aberta' ? 'Em atendimento' : 'Resolvida'}</dd></div>
-          <div><dt>Primeiro contato</dt><dd>{dataCurta(contato.criadoEm)}</dd></div>
+          {!contato.suporte && <div><dt>Situação</dt><dd>{contato.situacao === 'aberta' ? 'Em atendimento' : 'Resolvida'}</dd></div>}
+          <div><dt>{contato.suporte ? 'Aberta em' : 'Primeiro contato'}</dt><dd>{contato.suporte ? dataEHora(contato.criadoEm) : dataCurta(contato.criadoEm)}</dd></div>
         </dl>
         <span className="wz-dados-titulo">Etiquetas</span>
         <div className="wz-etiquetas">
@@ -1226,12 +1369,73 @@ function DadosDoContato({ api, contato, equipe, mensagens, nomeDe, onFechar, onM
       <NotasDoContato notas={notas} nomeDe={nomeDe} onMostrar={onMostrar} />
 
       <section className="wz-dados-bloco wz-dados-rodape">
-        <div><I.cadeado /><span><b>Conversa protegida</b><small>As mensagens chegam pelo WhatsApp oficial da Meta. Só o administrador geral e o dono do número veem esta conversa.</small></span></div>
+        <div><I.cadeado /><span><b>Conversa protegida</b><small>{contato.suporte ? 'As mensagens são do chat de suporte da plataforma. Só a equipe vê esta conversa e as notas internas.' : 'As mensagens chegam pelo WhatsApp oficial da Meta. Só o administrador geral e o dono do número veem esta conversa.'}</small></span></div>
       </section>
     </div>
     {galeria && <GaleriaDoContato api={api} contato={contato} abaInicial={galeria} midias={midias} docs={docs} links={links} carregando={arquivos === null}
       onVoltar={() => setGaleria(null)} onAbrir={(m) => onAbrirMidia(m, midias)} onMostrar={onMostrar} />}
   </aside>
+}
+
+/** Suporte: o que a pessoa escolheu antes de escrever (a equipe não precisa perguntar o básico). */
+function TriagemDoCliente({ t }: { t: NonNullable<NonNullable<ContatoWpp['suporte']>['triagem']> }) {
+  const vistas = t.faqVistas.map((id) => PERGUNTAS.find((p) => p.id === id)?.pergunta).filter(Boolean)
+  return <div className="wz-triagem">
+    <span className="wz-rot">Triagem do cliente</span>
+    <b>{t.rotulo}{t.alta && <i>Prioridade alta</i>}</b>
+    {t.respostas.length > 0 && <dl>{t.respostas.map((r, n) => <div key={n}><dt>{r.pergunta}</dt><dd>{r.resposta}</dd></div>)}</dl>}
+    {vistas.length > 0 && <small>Leu na Ajuda e não resolveu: {vistas.join(' · ')}</small>}
+  </div>
+}
+
+/** Suporte: o bloco "Neste atendimento" da ficha (onde escreveu, prioridade, trocar o e-mail, outras conversas). */
+function NesteAtendimento({ api, contato, onPrioridade, onAbrirOutra, onEmailTrocado }: {
+  api: WhatsAppApi; contato: ContatoWpp; onPrioridade?: (p: Prioridade) => void; onAbrirOutra?: (c: ContatoWpp) => void; onEmailTrocado?: (email: string) => void
+}) {
+  const s = contato.suporte!
+  const [outras, setOutras] = useState<ContatoWpp[] | null>(null)
+  const [novoEmail, setNovoEmail] = useState<string | null>(null)
+  const [trocando, setTrocando] = useState(false)
+  const [aviso, setAviso] = useState<{ tom: 'ok' | 'erro'; texto: string } | null>(null)
+  useEffect(() => { let vivo = true; void api.suporte!.historico(contato.id).then((l) => vivo && setOutras(l)).catch(() => vivo && setOutras([])); return () => { vivo = false } }, [api, contato.id])
+  const valido = !!novoEmail && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(novoEmail.trim())
+  async function trocar() {
+    if (!valido || trocando) return
+    setTrocando(true); setAviso(null)
+    try {
+      const email = await api.suporte!.trocarEmail(contato.id, novoEmail!.trim())
+      setNovoEmail(null); onEmailTrocado?.(email)
+      setAviso({ tom: 'ok', texto: `Pronto: o e-mail de acesso agora é ${email}. A senha continua a mesma. Ficou uma nota interna na conversa.` })
+    } catch (e) { setAviso({ tom: 'erro', texto: (e as Error).message }) } finally { setTrocando(false) }
+  }
+  return <section className="wz-dados-bloco wz-neste">
+    <span className="wz-dados-titulo">Neste atendimento</span>
+    <dl>
+      {s.assunto && <div><dt>Assunto</dt><dd className="quebra">{s.assunto}</dd></div>}
+      <div><dt>Onde escreveu</dt><dd className="quebra">{s.onde || '—'}</dd></div>
+      {onPrioridade && <div><dt>Prioridade</dt><dd>
+        <select className={`wz-select-mini p-${s.prioridade}`} value={s.prioridade} onChange={(e) => onPrioridade(e.target.value as Prioridade)} aria-label="Prioridade">
+          {(Object.keys(PRIORIDADES) as Prioridade[]).map((x) => <option key={x} value={x}>{PRIORIDADES[x]}</option>)}
+        </select></dd></div>}
+      {s.email && <div><dt>E-mail de acesso</dt><dd className="quebra">{s.email}</dd></div>}
+    </dl>
+    {novoEmail === null
+      ? <button className="wz-btn" onClick={() => { setNovoEmail(''); setAviso(null) }}>Trocar o e-mail de acesso</button>
+      : <div className="wz-trocar-email">
+          <input type="email" autoFocus value={novoEmail} onChange={(e) => setNovoEmail(e.target.value)} placeholder="novo@email.com" aria-label="Novo e-mail de acesso"
+            onKeyDown={(e) => { if (e.key === 'Enter') void trocar(); if (e.key === 'Escape') setNovoEmail(null) }} />
+          <small>Confira com o cliente antes. A troca vale na hora; a senha continua a mesma.</small>
+          <div><button className="wz-btn" onClick={() => setNovoEmail(null)}>Cancelar</button><button className="wz-btn ouro" disabled={!valido || trocando} onClick={() => void trocar()}>{trocando ? 'Trocando…' : 'Confirmar'}</button></div>
+        </div>}
+    {aviso && <p className={`wz-neste-aviso ${aviso.tom}`} role={aviso.tom === 'erro' ? 'alert' : 'status'}>{aviso.texto}</p>}
+    <span className="wz-dados-titulo">Outras conversas {outras && outras.length > 0 && <b className="wz-n">{outras.length}</b>}</span>
+    {outras === null ? <div className="wz-carregando pequeno"><i />Procurando…</div>
+      : outras.length === 0 ? <small className="wz-dados-dica">Primeira conversa desta pessoa com o suporte.</small>
+      : <div className="wz-outras">{outras.slice(0, 6).map((o) => <button key={o.id} onClick={() => onAbrirOutra?.(o)}>
+          <b>{o.suporte?.assunto || o.ultimaTexto || 'Conversa'}</b>
+          <small>{dataCurta(o.criadoEm)} · {o.suporte ? STATUS[o.suporte.status] : ''}{o.suporte?.avaliacao ? ` · ${o.suporte.avaliacao} ★` : ''}</small>
+        </button>)}</div>}
+  </section>
 }
 
 /* ================================================================ peças */
@@ -1327,4 +1531,5 @@ const I = {
   lapis: icone('M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4'),
   encaminhar: icone('M14 5l6 6-6 6M20 11H9a5 5 0 0 0-5 5v3'),
   local: icone('M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 1 1 13 0c0 5.4-6.5 11-6.5 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z'),
+  arquivo: icone('M4 5h16v4H4zM5.5 9v10h13V9M10 13h4'),
 }

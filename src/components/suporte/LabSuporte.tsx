@@ -3,12 +3,14 @@ import { WorkspaceNav, type WorkspacePage } from '../WorkspaceNav'
 import { UserMenu } from '../UserMenu'
 import { SuporteWidget } from './SuporteWidget'
 import { AdminSuporte } from './AdminSuporte'
+import { SuporteNaCentral } from './SuporteNaCentral'
 import { AjudaPagina } from '../ajuda/AjudaPagina'
 import { InicioPanel } from '../inicio/InicioPanel'
 import type { SessaoTeeds } from '../../core/teeds/conta'
 
 /**
- * ?tela=suporte&modo=cliente|novo|admin|ajuda&tema=escuro|claro — o suporte
+ * ?tela=suporte&modo=cliente|novo|admin|central|ajuda&tema=escuro|claro — o suporte
+ * (central = a tela nova da GF, no estilo do WhatsApp do Assessor, com a ficha completa ao lado)
  * com conversas de EXEMPLO. As chamadas ao banco são respondidas aqui mesmo:
  * nada sai do navegador.
  */
@@ -35,6 +37,7 @@ const MENSAGENS: Record<string, unknown[]> = {
     msg('m3', 'c1', 'equipe', 'Cliente com saque via PIX pendente na Deriv. Ver se falta verificação.', 30, { interna: true }),
     msg('m4', 'c1', 'equipe', 'Olá, Lucas! Tudo bem? Aqui é da equipe GlobalFly Trade. Já estou vendo o seu caso. Consegue me mandar um print da área Caixa da Deriv?', 28),
     msg('m5', 'c1', 'cliente', 'Mando sim, só um minuto', 3),
+    msg('m5b', 'c1', 'cliente', '', 2, { anexo: 'globalfly/c1/print.png' }),
   ],
   c2: [msg('m6', 'c2', 'cliente', 'Como ligo o Falcon na conta demo?', 6), msg('m7', 'c2', 'sistema', 'Recebemos sua mensagem!', 6)],
   c3: [msg('m8', 'c3', 'cliente', 'Não consigo entrar, esqueci a senha', 130), msg('m9', 'c3', 'equipe', 'Na tela de entrada, toque em "Esqueci a senha" e receba o link no seu e-mail.', 110), msg('m10', 'c3', 'cliente', 'Pronto, já consegui entrar. Valeu!', 100)],
@@ -62,6 +65,19 @@ function instalarRespostas(modo: string) {
     const u = String(url); const metodo = init?.method ?? 'GET'
     if (u.includes('/rpc/teeds_suporte_status')) return responder({ online: true, minutos: 6 })
     if (u.includes('/rpc/teeds_suporte_apagar_conversa')) return responder([])
+    // a ficha completa (a mesma da live e do Assessor): a de exemplo do Assessor
+    if (u.includes('/rpc/teeds_ficha_do_membro')) {
+      const { assessorDeExemplo } = await import('../../core/teeds/assessorChat')
+      const b = JSON.parse(String(init?.body ?? '{}')) as { p_user?: string }
+      const d = await assessorDeExemplo().fichaCompleta!(`lab-${b.p_user ?? ''}2`)
+      const nome = (FICHAS[b.p_user ?? ''] as { nome?: string } | undefined)?.nome
+      return responder(d.ficha ? { ...d.ficha, pessoa: { ...d.ficha.pessoa, userId: b.p_user, nome: nome ?? d.ficha.pessoa.nome } } : null)
+    }
+    if (u.includes('/rpc/equipe_contatos')) return responder([{ user_id: 'lab', nome: 'Tiago Dal Ri' }, { user_id: 'saymonn', nome: 'Saymonn' }, { user_id: 'victor', nome: 'Victor Cordeiro' }])
+    if (u.includes('/storage/v1/object/authenticated/suporte/')) {
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420"><rect width="640" height="420" fill="#16222b"/><rect x="40" y="40" width="560" height="60" rx="10" fill="#22313b"/><text x="64" y="80" fill="#e9edef" font-family="sans-serif" font-size="24">Caixa · Saque via PIX</text><text x="64" y="170" fill="#8696a0" font-family="sans-serif" font-size="20">Valor: US$ 120,00</text><text x="64" y="210" fill="#F2D27A" font-family="sans-serif" font-size="20">Situação: aguardando verificação</text></svg>'
+      return new Response(new Blob([svg], { type: 'image/svg+xml' }), { status: 200 })
+    }
     if (u.includes('/suporte_conversas')) {
       if (metodo === 'HEAD') return new Response(null, { status: 200, headers: { 'content-range': '0-1/2' } })
       if (metodo === 'PATCH') return new Response(null, { status: 204 })
@@ -72,10 +88,16 @@ function instalarRespostas(modo: string) {
       return responder(u.includes('user_id=eq.') ? CONVERSAS.filter((c) => u.includes(c.user_id)) : CONVERSAS)
     }
     if (u.includes('/suporte_mensagens')) {
-      if (metodo === 'POST') { const b = JSON.parse(String(init?.body ?? '{}')); return responder([{ ...b, id: `m${Date.now()}`, criada_em: new Date().toISOString(), autor_nome: b.autor_nome ?? 'Lucas' }]) }
+      if (metodo === 'POST') {
+        const b = JSON.parse(String(init?.body ?? '{}'))
+        const nova = { ...b, id: `m${Date.now()}`, criada_em: new Date().toISOString(), autor_nome: b.autor_nome ?? 'Lucas' }
+        // a tela nova relê a conversa depois de enviar: a mensagem fica guardada aqui, como no banco
+        if (modo === 'central' && b.conversa_id) MENSAGENS[b.conversa_id] = [...(MENSAGENS[b.conversa_id] ?? []), nova]
+        return responder([nova])
+      }
       const id = /conversa_id=eq\.([^&]+)/.exec(u)?.[1] ?? ''
       const l = (MENSAGENS[id] ?? []) as Array<{ interna?: boolean }>
-      return responder(modo === 'admin' ? l : l.filter((m) => !m.interna))
+      return responder(modo === 'admin' || modo === 'central' ? l : l.filter((m) => !m.interna))
     }
     if (u.includes('/suporte_respostas')) return responder(RESPOSTAS)
     if (u.includes('/suporte_presenca')) return new Response(null, { status: 201 })
@@ -91,13 +113,13 @@ export default function LabSuporte() {
   const q = new URLSearchParams(location.search)
   const modo = q.get('modo') ?? 'cliente'
   instalarRespostas(modo)
-  const [tela, setTela] = useState<WorkspacePage>(modo === 'ajuda' ? 'ajuda' : modo === 'admin' ? 'gestao' : 'inicio')
+  const [tela, setTela] = useState<WorkspacePage>(modo === 'ajuda' ? 'ajuda' : modo === 'admin' || modo === 'central' ? 'gestao' : 'inicio')
   useEffect(() => { const t = q.get('tema'); if (t) document.documentElement.dataset.tema = t }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const sessao: SessaoTeeds = { token: 'lab', refresh: 'lab', expiraEm: agora + 3_600_000, usuario: { id: 'lab', email: 'lucas.andrade@exemplo.com', nome: 'Lucas Andrade', telefone: null, cpf: null, criadoEm: '', trocarSenha: false } }
   const nada = () => undefined
   return (
     <div className="app workspace-app">
-      <WorkspaceNav page={tela} admin={modo === 'admin'} mostrarInicio onNavigate={setTela} />
+      <WorkspaceNav page={tela} admin={modo === 'admin' || modo === 'central'} mostrarInicio onNavigate={setTela} />
       <header className="topbar">
         <div className="workspace-heading"><strong>{tela === 'ajuda' ? 'Ajuda' : tela === 'gestao' ? 'Administração' : 'Início'}</strong><span>{tela === 'ajuda' ? 'Respostas rápidas e o suporte da equipe' : tela === 'gestao' ? 'Suporte ao cliente' : 'Sua mesa de operações'}</span></div>
         <div className="topbar-right"><div className="status status-open so-bolinha" role="status" aria-label="Conectado" title="Conectado"><i /></div><UserMenu usuario={sessao.usuario} onSair={nada} onPerfil={nada} /></div>
@@ -109,13 +131,15 @@ export default function LabSuporte() {
             <nav>{['Suporte', 'Visão geral', 'Clientes', 'Leads', 'Robôs'].map((n, i) => <button key={n} className={i === 0 ? 'on' : ''} title={n}><i>{n[0]}</i><span>{n}</span>{i === 0 && <b className="admin-fila-suporte">1</b>}</button>)}</nav></aside>
           <main className="admin-main">
             <header className="admin-top"><div><span className="rot">GlobalFly Trade Admin</span><h1>Suporte ao cliente</h1><p>As conversas dos clientes, em tempo real: o mais urgente primeiro.</p></div><div className="admin-top-acoes"><button className="admin-refresh">Atualizar</button></div></header>
-            <AdminSuporte sessao={sessao} marca="globalfly" nomeDaEquipe="Tiago Dal Ri" />
+            {modo === 'central'
+              ? <SuporteNaCentral sessao={sessao} marca="globalfly" nomeDaEquipe="Tiago Dal Ri" />
+              : <AdminSuporte sessao={sessao} marca="globalfly" nomeDaEquipe="Tiago Dal Ri" />}
           </main>
         </div>
       ) : (
         <InicioPanel d={{ nome: 'Lucas Andrade', conta: { conectada: false, demo: true, saldo: 0, moeda: 'USD' }, hoje: null, plano: null, frota: [], cotacoes: [], manchetes: [], aula: null, treino: null, jornada: { deriv: false, demo: false, gestao: false, primeiraIa: false } }} aoIr={(t) => setTela(t)} aoSalvarPlano={() => undefined} aoPrepararRobo={() => undefined} />
       )}
-      {modo !== 'admin' && <SuporteWidget sessao={sessao} nome="Lucas Andrade" telaAtual={tela} admin={false} irPara={(t) => setTela(t as WorkspacePage)} />}
+      {modo !== 'admin' && modo !== 'central' && <SuporteWidget sessao={sessao} nome="Lucas Andrade" telaAtual={tela} admin={false} irPara={(t) => setTela(t as WorkspacePage)} />}
     </div>
   )
 }
