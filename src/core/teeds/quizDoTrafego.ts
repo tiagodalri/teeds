@@ -98,7 +98,10 @@ export const PAGINAS_DE_TRAFEGO: Record<string, PaginaDeTrafego> = {
    * liberar todos os seus acessos"). Os vídeos do Naor NÃO servem aqui (são a história dele).
    * HLS (1080p e 720p): as playlists ficam no site (public/aulas-globalfly/vsl/victor-v1/, porque o
    * armazenamento só aceita vídeo) e apontam para os pedaços fMP4 em aulas/globalfly/vsl-trafego/victor-v1/.
-   * Trocar: subir como victor-v2/ (playlists e pedaços) para o navegador não guardar o antigo. */
+   * Trocar: subir como victor-vN/ (playlists e pedaços) para o navegador não guardar o antigo.
+   * 03/12/2026 (Tiago aprovou a VSL v5): victor-v2 = a v5, com a planilha do compartilhamento de 2026
+   * regravada no lugar da antiga. Ficou 20 s mais curta (9:13), então o "veja agora se apareceu um
+   * botão verde" passou de 8:28 para 8:08 (botaoAos 488). */
   v: {
     codigo: 'v',
     nome: 'Victor Cordeiro',
@@ -107,7 +110,7 @@ export const PAGINAS_DE_TRAFEGO: Record<string, PaginaDeTrafego> = {
      * o número ligado ao NicoChat pela Z-API (instância "Atendimento Comercial VC - GF"), onde a I.A.
      * atende como ele. Antes (24/11) era só a VSL e o botão levava aos planos (VslUnica). */
     quiz: {
-      videos: [{ src: '/aulas-globalfly/vsl/victor-v1/index.m3u8', capa: '/aulas-globalfly/vsl/victor.webp', botaoAos: 508, duracao: 573 }],
+      videos: [{ src: '/aulas-globalfly/vsl/victor-v2/index.m3u8', capa: '/aulas-globalfly/vsl/victor.webp', botaoAos: 488, duracao: 553 }],
       whatsapp: '5511915181394',
       mensagem: 'Oi Victor, assisti o vídeo e quero fazer parte do projeto!',
     },
