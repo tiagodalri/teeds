@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { SessaoTeeds } from '../core/teeds/conta'
 import {
   conferenciaComissao, operacoesDoCliente, relatorioClientesPorConta,
-  type DiaConferencia, type LinhaClientePorConta, type MedidasDaConta, type OperacaoRoboRegistro,
+  type DiaConferencia, type JanelaDeDias, type LinhaClientePorConta, type MedidasDaConta, type OperacaoRoboRegistro,
 } from '../core/teeds/clientes'
 import { MARCA } from '../marca'
 import { IconeFechar } from './IconeFechar'
@@ -30,7 +30,48 @@ const diaBr = (iso: string | null) => iso ? new Date(`${iso}T12:00:00`).toLocale
 const horaBr = (iso: string) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
 const classe = (v: number) => v > 0 ? 'positivo' : v < 0 ? 'negativo' : ''
 
-const PERIODOS = [7, 30, 90] as const
+/*
+  PERÍODO E FILTROS (03/12/2026, Tiago: "quero mais filtros aqui, personalizados etc. datas etc").
+
+  O período deixou de ser só 7, 30 ou 90 dias: tem hoje, ontem, este mês, mês
+  passado e "Escolher datas" (de/até). Tudo em dia de Brasília, o mesmo dia
+  da comissão. O período é o único filtro que vai ao banco.
+
+  Os outros (busca, resultado, origem, comissão mínima) filtram a lista que já
+  chegou, e os cartões do topo somam só o que sobrou na lista: o número de cima
+  é sempre a soma das linhas de baixo. A conferência com a Deriv é do app
+  inteiro, por dia, então só o período vale para ela.
+*/
+type Periodo = 'hoje' | 'ontem' | 7 | 30 | 90 | 'mes' | 'mesPassado' | 'personalizado'
+const PERIODOS: Array<[Periodo, string]> = [
+  ['hoje', 'Hoje'], ['ontem', 'Ontem'], [7, '7 dias'], [30, '30 dias'], [90, '90 dias'],
+  ['mes', 'Este mês'], ['mesPassado', 'Mês passado'], ['personalizado', 'Escolher datas'],
+]
+const diaSp = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' })
+const hojeSp = () => diaSp.format(Date.now())
+const somarDias = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10)
+function janelaDo(periodo: Periodo, de: string, ate: string, hoje: string): JanelaDeDias {
+  switch (periodo) {
+    case 'hoje': return { de: hoje, ate: hoje }
+    case 'ontem': { const o = somarDias(hoje, -1); return { de: o, ate: o } }
+    case 'mes': return { de: `${hoje.slice(0, 8)}01`, ate: hoje }
+    case 'mesPassado': { const fim = somarDias(`${hoje.slice(0, 8)}01`, -1); return { de: `${fim.slice(0, 8)}01`, ate: fim } }
+    case 'personalizado': return de <= ate ? { de, ate } : { de: ate, ate: de }
+    default: return { de: somarDias(hoje, -(periodo - 1)), ate: hoje }
+  }
+}
+/** O período em palavras, para os títulos: "7 dias", "Ontem", "01/11 a 15/11". */
+function rotuloDo(periodo: Periodo, j: JanelaDeDias): string {
+  if (periodo === 'personalizado') return j.de === j.ate ? diaBr(j.de) : `${diaBr(j.de)} a ${diaBr(j.ate)}`
+  return PERIODOS.find(([id]) => id === periodo)![1]
+}
+
+type FiltroResultado = 'todos' | 'lucro' | 'prejuizo'
+const RESULTADOS: Array<[FiltroResultado, string]> = [['todos', 'Todos'], ['lucro', 'No lucro'], ['prejuizo', 'No prejuízo']]
+type FiltroOrigem = 'todas' | 'ia' | 'manual'
+const NOME_IA = MARCA.vocabularioIA ? 'I.A.' : 'robôs'
+const ORIGENS: Array<[FiltroOrigem, string]> = [['todas', 'Todas'], ['ia', `Com ${NOME_IA}`], ['manual', 'Só manual']]
+const semAcento = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
 /*
   CONTA REAL E DEMONSTRAÇÃO NÃO SE SOMAM.
@@ -112,7 +153,16 @@ const alternar = (atual: Ordem | null, col: ColCliente): Ordem =>
   atual?.col === col ? { col, dir: atual.dir === 'asc' ? 'desc' : 'asc' } : { col, dir: TEXTOS.includes(col) ? 'asc' : 'desc' }
 
 export function RelatorioClientes({ sessao }: { sessao: SessaoTeeds }) {
-  const [dias, setDias] = useState<number>(30)
+  const [periodo, setPeriodo] = useState<Periodo>(30)
+  const hoje = hojeSp()
+  const [de, setDe] = useState(() => somarDias(hojeSp(), -29))
+  const [ate, setAte] = useState(hojeSp)
+  const janela = useMemo(() => janelaDo(periodo, de, ate, hoje), [periodo, de, ate, hoje])
+  const rotulo = rotuloDo(periodo, janela)
+  const [busca, setBusca] = useState('')
+  const [resultado, setResultado] = useState<FiltroResultado>('todos')
+  const [origem, setOrigem] = useState<FiltroOrigem>('todas')
+  const [minimo, setMinimo] = useState('')
   /* Começa em conta real: é o dinheiro que existe. */
   const [conta, setConta] = useState<Conta>('real')
   const [linhas, setLinhas] = useState<LinhaClientePorConta[]>([])
@@ -128,15 +178,41 @@ export function RelatorioClientes({ sessao }: { sessao: SessaoTeeds }) {
   useEffect(() => {
     let vivo = true
     setCarregando(true)
-    Promise.all([relatorioClientesPorConta(sessao, dias), conferenciaComissao(sessao, dias)])
-      .then(([r, c]) => { if (vivo) { setLinhas(r); setConferencia(c) } })
-      .finally(() => vivo && setCarregando(false))
-    return () => { vivo = false }
-  }, [sessao.token, dias])
+    /* Digitando a data, cada tecla troca o valor: espera um instante antes de ir ao banco. */
+    const t = window.setTimeout(() => {
+      Promise.all([relatorioClientesPorConta(sessao, janela), conferenciaComissao(sessao, janela)])
+        .then(([r, c]) => { if (vivo) { setLinhas(r); setConferencia(c) } })
+        .finally(() => vivo && setCarregando(false))
+    }, periodo === 'personalizado' ? 400 : 0)
+    return () => { vivo = false; window.clearTimeout(t) }
+  }, [sessao.token, janela.de, janela.ate])
+
+  const minimoNum = Math.max(0, Number(minimo.replace(',', '.')) || 0)
+  const termo = semAcento(busca.trim())
+  /* Quem operou no período e passa nos filtros. Os filtros olham o lado que
+     manda na tela: a conta real, ou a demonstração quando só ela aparece. */
+  const filtradas = useMemo(() => linhas.filter((l) => {
+    if (!(conta === 'ambas' ? (operou(l.real) || operou(l.demo)) : operou(principal(l, conta)))) return false
+    const m = principal(l, conta === 'ambas' ? 'real' : conta)
+    if (termo && !semAcento(`${l.nome ?? ''} ${l.email ?? ''}`).includes(termo)) return false
+    if (resultado === 'lucro' && !(m.resultado > 0)) return false
+    if (resultado === 'prejuizo' && !(m.resultado < 0)) return false
+    if (origem === 'ia' && !(m.operacoesRobos > 0)) return false
+    if (origem === 'manual' && !(m.operacoes > 0 && m.operacoesRobos === 0)) return false
+    if (minimoNum > 0 && m.comissao < minimoNum) return false
+    return true
+  }), [linhas, conta, termo, resultado, origem, minimoNum])
+
+  /* Cada filtro ligado vira um selo que sai com um toque. */
+  const selos: Array<[string, () => void]> = []
+  if (termo) selos.push([`Busca: ${busca.trim()}`, () => setBusca('')])
+  if (resultado !== 'todos') selos.push([resultado === 'lucro' ? 'No lucro' : 'No prejuízo', () => setResultado('todos')])
+  if (origem !== 'todas') selos.push([origem === 'ia' ? `Com ${NOME_IA}` : 'Só manual', () => setOrigem('todas')])
+  if (minimoNum > 0) selos.push([`Comissão a partir de ${usd(minimoNum)}`, () => setMinimo('')])
+  const limpar = () => { setBusca(''); setResultado('todos'); setOrigem('todas'); setMinimo('') }
 
   const totais = useMemo(() => {
-    // Em "Lado a lado" quem opera dos dois jeitos conta uma vez só.
-    const ativos = linhas.filter((l) => conta === 'ambas' ? (operou(l.real) || operou(l.demo)) : operou(principal(l, conta)))
+    const ativos = filtradas
     const lado = (l: 'real' | 'demo') => somaDoLado(ativos, l)
     const m = conta === 'demo' ? lado('demo') : lado('real')
     return {
@@ -146,11 +222,9 @@ export function RelatorioClientes({ sessao }: { sessao: SessaoTeeds }) {
       perdendo: ativos.filter((l) => principal(l, conta === 'ambas' ? 'real' : conta).resultado < 0).length,
       semResultado: ativos.reduce((s, l) => s + l.diasSemResultado, 0),
     }
-  }, [linhas, conta])
+  }, [filtradas, conta])
 
-  const visiveis = useMemo(() =>
-    ordenarClientes(linhas.filter((l) => conta === 'ambas' ? (operou(l.real) || operou(l.demo)) : operou(principal(l, conta))), ordem, conta),
-    [linhas, conta, ordem])
+  const visiveis = useMemo(() => ordenarClientes(filtradas, ordem, conta), [filtradas, ordem, conta])
 
   const oficialTotal = conferencia.reduce((s, d) => s + d.oficial, 0)
   const calculadaTotal = conferencia.reduce((s, d) => s + d.calculada, 0)
@@ -161,18 +235,40 @@ export function RelatorioClientes({ sessao }: { sessao: SessaoTeeds }) {
 
   return <>
     <div className="rc-filtros">
-      <div className="rc-periodo">{PERIODOS.map((p) => <button key={p} className={dias === p ? 'on' : ''} onClick={() => setDias(p)}>{p} dias</button>)}</div>
+      <div className="rc-periodo" role="group" aria-label="Período">{PERIODOS.map(([p, nome]) => <button key={p} className={periodo === p ? 'on' : ''} aria-pressed={periodo === p} onClick={() => setPeriodo(p)}>{nome}</button>)}</div>
+      {periodo === 'personalizado' && <div className="rc-datas">
+        <label><span>De</span><input type="date" value={de} max={hoje} onChange={(e) => e.target.value && setDe(e.target.value)} /></label>
+        <label><span>Até</span><input type="date" value={ate} max={hoje} onChange={(e) => e.target.value && setAte(e.target.value)} /></label>
+      </div>}
       <div className="rc-conta" role="group" aria-label="Tipo de conta">
         {CONTAS.map(([id, nome]) => <button key={id} className={conta === id ? 'on' : ''} aria-pressed={conta === id} onClick={() => setConta(id)}>{nome}</button>)}
       </div>
       {carregando && <span className="rc-carregando">Atualizando…</span>}
     </div>
 
+    <div className="rc-filtros rc-finos">
+      <label className="rc-busca"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+        <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar cliente por nome ou e-mail" aria-label="Buscar cliente" /></label>
+      <div className="rc-periodo" role="group" aria-label="Resultado do cliente">
+        {RESULTADOS.map(([id, nome]) => <button key={id} className={resultado === id ? 'on' : ''} aria-pressed={resultado === id} onClick={() => setResultado(id)}>{nome}</button>)}
+      </div>
+      <div className="rc-periodo" role="group" aria-label="Como operou">
+        {ORIGENS.map(([id, nome]) => <button key={id} className={origem === id ? 'on' : ''} aria-pressed={origem === id} onClick={() => setOrigem(id)}>{nome}</button>)}
+      </div>
+      <label className="rc-minimo"><span>Comissão mínima US$</span>
+        <input type="text" inputMode="decimal" value={minimo} onChange={(e) => setMinimo(e.target.value.replace(/[^0-9.,]/g, ''))} placeholder="0,00" aria-label="Comissão mínima em dólares" /></label>
+    </div>
+    {selos.length > 0 && <div className="rc-selos" aria-live="polite">
+      <span>Os números abaixo somam só quem passa nos filtros:</span>
+      {selos.map(([texto, tirar]) => <button key={texto} type="button" onClick={tirar} title="Tirar este filtro">{texto}<i aria-hidden="true">×</i></button>)}
+      <button type="button" className="rc-limpar" onClick={limpar}>Limpar filtros</button>
+    </div>}
+
     <div className="adm-kpis">
       <article><span>Clientes que operaram</span><strong>{totais.clientes}</strong><small>{conta === 'demo' ? 'Em demonstração' : `${totais.ganhando} no lucro · ${totais.perdendo} no prejuízo`}</small></article>
       {/* Cada cartão mostra UM mundo por vez. Em "Lado a lado" os dois aparecem
           na mesma ficha, um sobre o outro — nunca somados numa cifra só. */}
-      <article><span>Operações · {dias} dias</span>
+      <article><span>Operações · {rotulo}</span>
         <strong>{inteiro(totais.vendo.operacoes)}</strong>
         <small>{conta === 'ambas' ? `${inteiro(totais.demo.operacoes)} em demonstração` : conta === 'demo' ? 'Dinheiro fictício' : 'Só contas reais'}</small></article>
       <article className={totais.vendo.resultado >= 0 ? 'ok' : 'perigo'}><span>Resultado dos clientes</span>
@@ -188,7 +284,7 @@ export function RelatorioClientes({ sessao }: { sessao: SessaoTeeds }) {
     </div>}
 
     <section className="admin-card full">
-      <header><div><span className="rot">Por cliente · {dias} dias · {conta === 'real' ? 'conta real' : conta === 'demo' ? 'demonstração' : 'real e demonstração, lado a lado'}</span><h3>Quem operou, quanto sobrou, quanto rendeu</h3></div><small>{visiveis.length} {visiveis.length === 1 ? 'cliente' : 'clientes'}{linhas.length >= TETO_CONSULTA ? ` · lista cortada nos ${inteiro(TETO_CONSULTA)} primeiros` : ''}</small></header>
+      <header><div><span className="rot">Por cliente · {rotulo} · {conta === 'real' ? 'conta real' : conta === 'demo' ? 'demonstração' : 'real e demonstração, lado a lado'}</span><h3>Quem operou, quanto sobrou, quanto rendeu</h3></div><small>{visiveis.length} {visiveis.length === 1 ? 'cliente' : 'clientes'}{linhas.length >= TETO_CONSULTA ? ` · lista cortada nos ${inteiro(TETO_CONSULTA)} primeiros` : ''}</small></header>
       {/* No celular a tabela vira cartões e o cabeçalho some: a ordem vai para um seletor. */}
       <label className="rc-ordem-cel"><span>Ordenar</span>
         <select value={ordem ? `${ordem.col}:${ordem.dir}` : ''} onChange={(e) => { const [col, dir] = e.target.value.split(':'); setOrdem(col ? { col: col as ColCliente, dir: dir as Direcao } : null) }}>
@@ -229,7 +325,7 @@ export function RelatorioClientes({ sessao }: { sessao: SessaoTeeds }) {
             <span>{diaBr(conta === 'demo' ? d.ultimoDia : m.ultimoDia)}</span>
           </button>
         )})}
-        {!carregando && !visiveis.length && <div className="adm-vazio">Nenhum cliente operou {conta === 'demo' ? 'em demonstração' : conta === 'real' ? 'em conta real' : ''} nesse período.</div>}
+        {!carregando && !visiveis.length && <div className="adm-vazio">{selos.length > 0 ? 'Nenhum cliente passa nesses filtros.' : `Nenhum cliente operou ${conta === 'demo' ? 'em demonstração ' : conta === 'real' ? 'em conta real ' : ''}nesse período.`}{selos.length > 0 && <> <button type="button" className="rc-limpar" onClick={limpar}>Limpar filtros</button></>}</div>}
       </div>
     </section>
 
@@ -277,21 +373,21 @@ export function RelatorioClientes({ sessao }: { sessao: SessaoTeeds }) {
       {!carregando && conferencia.length === 0 && <div className="adm-vazio">Nenhuma operação em conta real nesse período.</div>}
     </section>
 
-    {aberto && <ExtratoCliente sessao={sessao} cliente={aberto} dias={dias} fechar={() => setAberto(null)} />}
+    {aberto && <ExtratoCliente sessao={sessao} cliente={aberto} janela={janela} rotulo={rotulo} fechar={() => setAberto(null)} />}
   </>
 }
 
 /** O extrato de um cliente: as operações dos robôs, uma a uma, com os dois markups. */
-function ExtratoCliente({ sessao, cliente, dias, fechar }: { sessao: SessaoTeeds; cliente: LinhaClientePorConta; dias: number; fechar: () => void }) {
+function ExtratoCliente({ sessao, cliente, janela, rotulo, fechar }: { sessao: SessaoTeeds; cliente: LinhaClientePorConta; janela: JanelaDeDias; rotulo: string; fechar: () => void }) {
   const [ops, setOps] = useState<OperacaoRoboRegistro[] | null>(null)
   const [erroOps, setErroOps] = useState<string | null>(null)
   useEffect(() => {
     let vivo = true
     setErroOps(null)
-    operacoesDoCliente(sessao, cliente.userId, dias).then((o) => vivo && setOps(o))
+    operacoesDoCliente(sessao, cliente.userId, janela).then((o) => vivo && setOps(o))
       .catch((e) => { if (vivo) { setErroOps((e as Error).message || 'Não foi possível carregar o extrato.'); setOps([]) } })
     return () => { vivo = false }
-  }, [sessao.token, cliente.userId, dias])
+  }, [sessao.token, cliente.userId, janela.de, janela.ate])
 
   const resumo = useMemo(() => {
     const lista = ops ?? []
@@ -314,7 +410,7 @@ function ExtratoCliente({ sessao, cliente, dias, fechar }: { sessao: SessaoTeeds
         <button onClick={fechar}><IconeFechar /></button>
       </header>
       <div className="adm-detail-kpis">
-        <div><span>Operações · {dias}d</span><b>{inteiro(cliente.real.operacoes)}</b>{cliente.demo.operacoes > 0 && <small className="rc-demo-val">{inteiro(cliente.demo.operacoes)} em demonstração</small>}</div>
+        <div><span>Operações · {rotulo}</span><b>{inteiro(cliente.real.operacoes)}</b>{cliente.demo.operacoes > 0 && <small className="rc-demo-val">{inteiro(cliente.demo.operacoes)} em demonstração</small>}</div>
         <div><span>Resultado</span><b className={classe(cliente.real.resultado)}>{usd(cliente.real.resultado, true)}</b>{cliente.demo.operacoes > 0 && <small className="rc-demo-val">{usd(cliente.demo.resultado, true)} em demonstração</small>}</div>
         <div><span>Comissão de verdade</span><b>{usd(cliente.real.comissao)}</b>{cliente.demo.comissao > 0 && <small className="rc-demo-val">{usd(cliente.demo.comissao)} seria em demonstração</small>}</div>
         <div><span>Contas</span><b>{cliente.real.contas} {cliente.real.contas === 1 ? 'real' : 'reais'}</b>{cliente.demo.contas > 0 && <small className="rc-demo-val">{cliente.demo.contas} demo</small>}</div>

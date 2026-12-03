@@ -6,6 +6,24 @@
 .rc-tabela > .cab.rc-cab-ordem button.on { font-weight: 800; }
 .rc-tabela > .cab.rc-cab-ordem button > i { font-size: 8px; }
 
+/* Período com datas e os filtros finos (03/12/2026). Mesma forma dos campos de Movimentações. */
+.rc-periodo { flex-wrap: wrap; }
+.rc-datas { display: inline-flex; gap: 8px; }
+.rc-datas label, .rc-minimo { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--muted); font-size: 11px; font-weight: 650; white-space: nowrap; }
+.rc-datas input, .rc-minimo input { min-width: 0; border: 0; outline: 0; color: var(--text); background: transparent; font: inherit; font-weight: 600; font-variant-numeric: tabular-nums; }
+.rc-datas input { width: 128px; color-scheme: light dark; }
+.rc-minimo input { width: 64px; }
+.rc-busca { flex: 1 1 240px; display: flex; align-items: center; gap: 9px; height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--muted); }
+.rc-busca svg { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.rc-busca input { width: 100%; min-width: 0; border: 0; outline: 0; color: var(--text); background: transparent; font: inherit; font-size: 12px; }
+.rc-datas label:focus-within, .rc-minimo:focus-within, .rc-busca:focus-within { border-color: var(--primary); }
+.rc-filtros.rc-finos { gap: 10px 14px; }
+.rc-selos { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -4px 0 16px; color: var(--muted); font-size: 11px; }
+.rc-selos button { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; border: 1px solid var(--border); border-radius: 999px; color: var(--text); background: var(--surface); font: inherit; font-weight: 650; cursor: pointer; }
+.rc-selos button > i { font-style: normal; color: var(--muted); }
+.rc-selos button:hover { border-color: var(--primary); }
+.rc-limpar, .rc-selos button.rc-limpar { border: 0; padding: 0 4px; color: var(--primary); background: transparent; font: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; }
+
 /* O seletor só existe no celular, onde o cabeçalho some (a tabela vira cartões). */
 .rc-ordem-cel { display: none; }
 
@@ -26,6 +44,16 @@
      Movimentações usa as mesmas classes com o `.dps-topo`, e tem o arranjo dela. */
   .rc-filtros:not(.dps-topo) > :is(.rc-periodo, .rc-conta) { display: flex; width: 100%; }
   .rc-filtros:not(.dps-topo) > :is(.rc-periodo, .rc-conta) > button { flex: 1; min-height: 44px; padding-inline: 6px; font-size: 12px; }
+  /* Oito períodos não cabem numa linha: quatro por linha. */
+  .rc-filtros:not(.dps-topo, .rc-finos) > .rc-periodo > button { flex: 1 1 22%; }
+  .rc-datas { width: 100%; }
+  .rc-datas label { flex: 1; height: 44px; }
+  .rc-datas input { width: 100%; font-size: 16px; }
+  .rc-busca { flex-basis: 100%; height: 44px; }
+  .rc-busca input { font-size: 16px; }
+  .rc-minimo { width: 100%; height: 44px; }
+  .rc-minimo input { flex: 1; font-size: 16px; }
+  .rc-selos button { min-height: 36px; }
 }
 
 /* Tela de toque com o cabeçalho à vista (iPad, celular deitado): o título que
