@@ -5,7 +5,7 @@
  *   - Páginas e mensagens: todos os mockups lado a lado, por etapa, com o endereço e o momento.
  */
 import type { Bloco, Numeros } from '../../core/teeds/funil'
-import { NOME_DA_SITUACAO } from '../../core/teeds/funil'
+import { FONTES_DO_QUIZ, NOME_DA_SITUACAO } from '../../core/teeds/funil'
 import { Mockup } from './Mockups'
 import { Conta } from './Vivo'
 import { lerEtapa, pct, reais } from './leitura'
@@ -17,17 +17,35 @@ const INT = (x: number) => Math.round(x).toLocaleString('pt-BR')
 const n = (v: number | null | undefined) => (v == null ? '—' : v.toLocaleString('pt-BR'))
 const dentroDe = (e: Bloco, b: Bloco) => b.x >= e.x && b.y >= e.y && b.x < e.x + (e.largura ?? 700) && b.y < e.y + (e.altura ?? 600)
 
-export function TotaisDoFunil({ numeros }: { numeros: Numeros }) {
+/** 03/12/2026: o funil do Victor (quiz → VSL → WhatsApp) não tem aula nem cadastro no site. O tipo sai das
+ *  etapas do mapa: se alguma etapa lê os números do quiz e nenhum bloco é de aula, é um funil de quiz. */
+const DO_QUIZ = new Set<string>(FONTES_DO_QUIZ)
+export function funilDeQuiz(blocos: Bloco[]) {
+  const etapas = blocos.filter((b) => b.tipo === 'etapa')
+  const usaQuiz = etapas.some((e) => DO_QUIZ.has(String(e.conteudo.entrada ?? '')) || DO_QUIZ.has(String(e.conteudo.saida ?? '')))
+  const temAula = blocos.some((b) => b.tipo === 'aula') || etapas.some((e) => e.conteudo.entrada === 'live' || e.conteudo.saida === 'live')
+  return usaQuiz && !temAula
+}
+const vaiAoWhatsApp = (blocos: Bloco[]) => blocos.some((b) => b.tipo === 'etapa' && /whatsapp/i.test(b.titulo))
+
+export function TotaisDoFunil({ numeros, blocos }: { numeros: Numeros; blocos: Bloco[] }) {
   const g = numeros.meta_gasto, imp = numeros.meta_impressoes, cl = numeros.meta_cliques, cad = numeros.cadastros, live = numeros.live, lib = numeros.liberados
+  const quiz = funilDeQuiz(blocos)
+  const chegou = numeros.quiz_chegaram, apr = numeros.quiz_aprovados, foi = numeros.quiz_concluiram
   const itens: Array<[string, string, string?]> = [
     ['Investido', g == null ? '—' : reais(g)],
     ['Viram o anúncio', n(imp)],
     ['Clicaram', n(cl), imp && cl ? `${pct((cl / imp) * 100)} de cliques` : undefined],
-    ['Se inscreveram', n(cad), g && cad ? `${reais(g / cad)} por cadastro` : undefined],
-    ['Entraram na aula', n(live), cad && live != null ? `${pct((live / cad) * 100)} dos inscritos` : undefined],
+    ...(quiz ? [
+      ['Aprovados no quiz', n(apr), chegou && apr != null ? `${pct((apr / chegou) * 100)} de quem chegou` : undefined],
+      [vaiAoWhatsApp(blocos) ? 'Foram ao WhatsApp' : 'Clicaram no botão', n(foi), g && foi ? `${reais(g / foi)} por contato` : apr && foi != null ? `${pct((foi / apr) * 100)} dos aprovados` : undefined],
+    ] as Array<[string, string, string?]> : [
+      ['Se inscreveram', n(cad), g && cad ? `${reais(g / cad)} por cadastro` : undefined],
+      ['Entraram na aula', n(live), cad && live != null ? `${pct((live / cad) * 100)} dos inscritos` : undefined],
+    ] as Array<[string, string, string?]>),
     ['Acesso liberado', n(lib), g && lib ? `${reais(g / lib)} por ativação` : undefined],
   ]
-  const vals: Array<[number | null | undefined, (x: number) => string]> = [[g, (x) => reais(x)], [imp, INT], [cl, INT], [cad, INT], [live, INT], [lib, INT]]
+  const vals: Array<[number | null | undefined, (x: number) => string]> = [[g, (x) => reais(x)], [imp, INT], [cl, INT], [quiz ? apr : cad, INT], [quiz ? foi : live, INT], [lib, INT]]
   return <div className="fe-totais">{itens.map(([r, , d], i) => <div key={r}><small>{r}</small><b><Conta v={vals[i][0]} fmt={vals[i][1]} dur={1200} /></b>{d && <span>{d}</span>}</div>)}</div>
 }
 
@@ -37,7 +55,15 @@ export function VisaoFunil({ blocos, numeros, aoAbrir }: { blocos: Bloco[]; nume
   const maior = Math.max(1, ...leituras.map(({ l }) => l?.entrada ?? 0))
   // o funil 3D da aba Anúncios: as bolinhas descem na proporção real e as que não seguem escapam pela parede
   const g = numeros.meta_gasto ?? null
-  const passos: Array<[string, string, number | undefined, EtapaDoFunil['fonte'], string]> = [
+  const passos: Array<[string, string, number | undefined, EtapaDoFunil['fonte'], string]> = funilDeQuiz(blocos) ? [
+    ['imp', 'Viram o anúncio', numeros.meta_impressoes, 'Meta', 'Impressões na Meta'],
+    ['cli', 'Clicaram', numeros.meta_cliques, 'Meta', 'Cliques no link'],
+    ['qch', 'Chegaram no quiz', numeros.quiz_chegaram, 'Plataforma', 'Entraram na /trafego'],
+    ['qap', 'Aprovados no quiz', numeros.quiz_aprovados, 'Plataforma', 'Terminaram as perguntas'],
+    ['vbt', 'Viram o botão', numeros.vsl_botao, 'Plataforma', 'Assistiram a VSL até o botão verde'],
+    ['qok', vaiAoWhatsApp(blocos) ? 'Foram ao WhatsApp' : 'Clicaram no botão', numeros.quiz_concluiram, 'Plataforma', 'Clicaram no botão verde'],
+    ['lib', 'Acesso liberado', numeros.liberados, 'Plataforma', 'Ativos'],
+  ] : [
     ['imp', 'Viram o anúncio', numeros.meta_impressoes, 'Meta', 'Impressões na Meta'],
     ['cli', 'Clicaram', numeros.meta_cliques, 'Meta', 'Cliques no link'],
     ['cad', 'Se inscreveram', numeros.cadastros, 'Plataforma', 'Deixaram os dados'],
@@ -47,7 +73,7 @@ export function VisaoFunil({ blocos, numeros, aoAbrir }: { blocos: Bloco[]; nume
   ]
   const etapas3d: EtapaDoFunil[] = passos.filter(([, , v]) => typeof v === 'number').map(([id, nome, v, fonte, dica]) => ({ id, nome, valor: v as number, fonte, dica, custo: g && v ? g / v : null }))
   return <div className="fe-visao fe-visao-funil">
-    <TotaisDoFunil numeros={numeros} />
+    <TotaisDoFunil numeros={numeros} blocos={blocos} />
     {etapas3d.length >= 2 && <div className="fe-funil3d"><Funil3D etapas={etapas3d} mostrarCusto={g != null} /></div>}
     <ol className="fe-degraus">
       {leituras.map(({ e, l, dentro }, i) => {

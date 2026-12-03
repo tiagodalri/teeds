@@ -844,7 +844,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
 
     {visao === 'funil' && <VisaoFunil blocos={lista} numeros={numeros} aoAbrir={(b) => { setVisao('quadro'); setSel({ tipo: 'bloco', id: b.id }); window.setTimeout(() => irPara(b), 60) }} />}
     {visao === 'paginas' && <VisaoPaginas blocos={lista} aoAbrir={(b) => { setVisao('quadro'); setSel({ tipo: 'bloco', id: b.id }); setAba('editar'); window.setTimeout(() => irPara(b), 60) }} />}
-    {visao === 'quadro' && <div className="fe-totais-barra"><TotaisDoFunil numeros={numeros} /></div>}
+    {visao === 'quadro' && <div className="fe-totais-barra"><TotaisDoFunil numeros={numeros} blocos={lista} /></div>}
     <div className="fe-corpo" hidden={visao !== 'quadro'}>
       <div ref={area} className={`fe-area ${ligando ? 'ligando' : ''} ${zFixo.longe ? 'longe' : ''}`} style={{ ['--zf' as string]: zFixo.z.toFixed(3) }} onDoubleClick={(e) => { const t = e.target as HTMLElement, cab = t.closest('.fe-etapa-cab'); if (cab) { const id = (cab.closest('[data-bloco]') as HTMLElement | null)?.dataset.bloco; if (id) { setSel({ tipo: 'bloco', id }); setPaleta(false) } return } if (!t.closest('[data-bloco]:not(.fe-etapa)')) { suavizar(); zoomEm(1.7, ponto(e)) } }} onPointerDown={aoApertarFundo} onPointerMove={aoMover} onPointerUp={aoSoltar} onPointerCancel={aoSoltar}>
         <div className="fe-ceu" aria-hidden="true"><div ref={fundo} className="fe-ceu-pontos" /></div>

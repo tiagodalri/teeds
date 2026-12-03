@@ -27,6 +27,7 @@ export type FonteDaMetrica =
   | 'manual'
   | 'meta_gasto' | 'meta_impressoes' | 'meta_cliques' | 'meta_cadastros'
   | 'cadastros' | 'cadastros_anuncio' | 'contas' | 'live' | 'liberados'
+  | 'quiz_chegaram' | 'quiz_comecaram' | 'quiz_aprovados' | 'vsl_assistiram' | 'vsl_metade' | 'vsl_botao' | 'quiz_concluiram'
 export interface Metrica { fonte: FonteDaMetrica; parceiro?: string; valor?: number; rotulo?: string }
 
 export interface Bloco {
@@ -165,6 +166,7 @@ export function funilDoBanco(sessao: SessaoTeeds, marca: string = MARCA.id): Fun
     async numeros(parceiro, de, ate) {
       const n: Numeros = {}
       // o caminho dos cadastros (banco): cadastros, contas, live, liberados; e só os que vieram de anúncio
+      const quizP = rpc<any>('teeds_funil_quiz', { p_marca: marca, p_parceiro: parceiro, p_de: de, p_ate: ate }).catch(() => null)
       const f = await rpc<any>('teeds_meta_funil', { p_marca: marca, p_parceiro: parceiro, p_de: de, p_ate: ate }).catch(() => null)
       if (f?.total) {
         n.cadastros = Number(f.total.cadastros) || 0
@@ -173,6 +175,9 @@ export function funilDoBanco(sessao: SessaoTeeds, marca: string = MARCA.id): Fun
         n.liberados = Number(f.total.liberados) || 0
       }
       if (f?.anuncio) n.cadastros_anuncio = Number(f.anuncio.cadastros) || 0
+      // 03/12/2026: o quiz da /<parceiro>/trafego (teeds_funil_quiz): pessoas únicas por passo, sem robô
+      const q = await quizP
+      if (q) for (const k of FONTES_DO_QUIZ) if (q[k] != null) n[k] = Number(q[k]) || 0
       // a Meta (mesma função da aba Anúncios; sem chave, os números da Meta ficam em branco)
       const r = await fetch(`${SUPABASE.url}/functions/v1/meta-ads`, {
         method: 'POST', headers: { apikey: SUPABASE.anonKey, Authorization: `Bearer ${sessao.token}`, 'Content-Type': 'application/json' },
@@ -240,6 +245,16 @@ export const NOME_DA_FONTE: Record<FonteDaMetrica, string> = {
   contas: 'Contas na corretora',
   live: 'Assistiram à aula',
   liberados: 'Acessos liberados',
+  quiz_chegaram: 'Quiz: chegaram na página',
+  quiz_comecaram: 'Quiz: começaram',
+  quiz_aprovados: 'Quiz: aprovados',
+  vsl_assistiram: 'VSL do aprovado: começaram',
+  vsl_metade: 'VSL do aprovado: viram metade',
+  vsl_botao: 'VSL do aprovado: viram o botão',
+  quiz_concluiram: 'Clicaram no botão verde',
 }
+
+/** As fontes que vêm do quiz da /trafego (e não da Meta nem dos cadastros). */
+export const FONTES_DO_QUIZ = ['quiz_chegaram', 'quiz_comecaram', 'quiz_aprovados', 'vsl_assistiram', 'vsl_metade', 'vsl_botao', 'quiz_concluiram'] as const
 
 export const NOME_DA_SITUACAO: Record<Situacao, string> = { existe: 'Já existe', parte: 'Parte pronta', construir: 'A construir', decidir: 'A decidir' }
