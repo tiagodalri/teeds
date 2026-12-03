@@ -184,7 +184,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const area = useRef<HTMLDivElement>(null)
-  const arrasto = useRef<{ modo: 'pan' | 'bloco' | 'tamanho'; id?: string; px: number; py: number; ox: number; oy: number; mexeu: boolean; filhos?: Array<{ id: string; x: number; y: number }> } | null>(null)
+  const arrasto = useRef<{ modo: 'pan' | 'bloco' | 'tamanho'; id?: string; px: number; py: number; ox: number; oy: number; mexeu: boolean; filhos?: Array<{ id: string; x: number; y: number }>; etapa?: string } | null>(null)
   const toques = useRef(new Map<number, { x: number; y: number }>())
   const amostras = useRef<Array<{ t: number; x: number; y: number }>>([])
   const quadroArrasto = useRef(0), ultimoArrasto = useRef<{ dx: number; dy: number } | null>(null)
@@ -457,13 +457,19 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     const pegaTamanho = (e.target as HTMLElement).closest('[data-tamanho]')
     const b = alvo ? blocos[alvo.dataset.bloco!] : undefined
     // a moldura da etapa se arrasta pelo título (e leva os blocos de dentro); o meio dela move o quadro, como no Miro
-    const pelaMoldura = b?.tipo === 'etapa' && !pegaTamanho && !(e.target as HTMLElement).closest('.fe-etapa-cab')
-    if (b && !pelaMoldura) {
+    const noTitulo = !!(e.target as HTMLElement).closest('.fe-etapa-cab')
+    const pelaMoldura = b?.tipo === 'etapa' && !pegaTamanho && !noTitulo
+    /* 03/12/2026 (Tiago: "o título das etapas tá sem formato… não se mexem juntos, sobrepõem"): de longe o
+       título é grande e fica onde a gente pega para arrastar o quadro; quem arrastava levava a etapa inteira
+       junto sem querer (a 1 e a 5 do mapa do Naor saíram da linha). De longe o título só move o quadro e o
+       clique continua voando até a etapa; mover a etapa fica para o zoom de perto. */
+    const tituloDeLonge = b?.tipo === 'etapa' && noTitulo && vistaRef.current.z < 0.5
+    if (b && !pelaMoldura && !tituloDeLonge) {
       const id = b.id
       const filhos = b.tipo === 'etapa' && !pegaTamanho ? Object.values(blocos).filter((o) => o.tipo !== 'etapa' && o.x >= b.x && o.y >= b.y && o.x < b.x + largDe(b) && o.y < b.y + (b.altura ?? 600)).map((o) => ({ id: o.id, x: o.x, y: o.y })) : undefined
       arrasto.current = { modo: pegaTamanho ? 'tamanho' : 'bloco', id, px: e.clientX, py: e.clientY, ox: pegaTamanho ? largDe(b) : b.x, oy: pegaTamanho ? (b.altura ?? 600) : b.y, mexeu: false, filhos }
     } else {
-      arrasto.current = { modo: 'pan', px: e.clientX, py: e.clientY, ox: vistaRef.current.x, oy: vistaRef.current.y, mexeu: false }
+      arrasto.current = { modo: 'pan', px: e.clientX, py: e.clientY, ox: vistaRef.current.x, oy: vistaRef.current.y, mexeu: false, etapa: tituloDeLonge ? b!.id : undefined }
     }
   }
   const aoMover = (e: PE<HTMLDivElement>) => {
@@ -477,7 +483,8 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     if (ligando) { const m = noMundo(ponto(e)); setLigando({ ...ligando, x: m.x, y: m.y }); return }
     const a = arrasto.current; if (!a) return
     const dx = naPagina(e.clientX - a.px), dy = naPagina(e.clientY - a.py)
-    if (!a.mexeu && Math.hypot(dx, dy) < 4) return
+    // a etapa inteira só sai do lugar com um arrasto de verdade (um tremido no clique do título não a tira da linha)
+    if (!a.mexeu && Math.hypot(dx, dy) < (a.modo === 'bloco' && a.filhos ? 12 : 4)) return
     a.mexeu = true
     if (a.modo === 'pan') {
       const t = performance.now(); amostras.current.push({ t, x: dx, y: dy })
@@ -550,7 +557,8 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
       }
     }
     if (!a.mexeu) {
-      if (a.modo === 'pan') setSel(null)
+      if (a.modo === 'pan' && a.etapa && blocos[a.etapa]) { setSel(null); irParaEtapa(blocos[a.etapa]) }
+      else if (a.modo === 'pan') setSel(null)
       else if (a.id) {
         // um clique (sem arrastar) no título da etapa leva a câmera até ela (sem abrir o painel por cima);
         // o resto da moldura e os cartões continuam abrindo o painel
@@ -560,6 +568,16 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
       }
       return
     }
+    // a etapa solta perto da linha das outras encaixa nela (os títulos ficam todos na mesma altura)
+    if (a.id && a.modo === 'bloco' && a.filhos) setBlocos((s) => {
+      const b = s[a.id!]; if (!b) return s
+      const linha = linhaDasEtapas(Object.values(s).filter((o) => o.tipo === 'etapa' && o.id !== b.id))
+      const dy = linha == null ? 0 : linha - b.y
+      if (!dy || Math.abs(dy) > ENCAIXE) return s
+      const n = { ...s, [b.id]: { ...b, y: b.y + dy } }
+      for (const f of a.filhos ?? []) if (n[f.id]) n[f.id] = { ...n[f.id], y: n[f.id].y + dy }
+      return n
+    })
     if (a.id) { salvarDepois(a.id, a.modo === 'tamanho' ? ['largura', 'altura'] : ['x', 'y'], 50); for (const f of a.filhos ?? []) salvarDepois(f.id, ['x', 'y'], 80) }
   }
 
@@ -977,6 +995,15 @@ function EtapaCab({ b, numeros, subiu }: { b: Bloco; numeros: Numeros; subiu: Re
     {(l?.frase || desc) && <p className="fe-etapa-leitura">{l?.frase || desc}</p>}
     <EtiquetaDeLonge titulo={b.titulo} l={l} />
   </div>
+}
+
+/** A altura em que a maioria das etapas está (a linha dos títulos) e o quanto uma etapa solta perto dela encaixa. */
+const ENCAIXE = 160
+function linhaDasEtapas(etapas: Bloco[]): number | null {
+  if (!etapas.length) return null
+  const conta = new Map<number, number>()
+  for (const e of etapas) conta.set(Math.round(e.y), (conta.get(Math.round(e.y)) ?? 0) + 1)
+  return [...conta.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0]
 }
 
 /** A etapa vista de longe: número, nome e a linha de pessoas e conversão (o CSS só mostra no zoom baixo). */
