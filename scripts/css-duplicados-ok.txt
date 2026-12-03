@@ -1,0 +1,13 @@
+# Propriedade repetida DE PROPÓSITO (reforço para navegador antigo ou sobra inofensiva revisada em 03/12/2026).
+# Uma por linha: arquivo | seletor | propriedade. Nada entra aqui sem olhar a tela.
+src/casca/globalfly/styles/cadastro-planos.css | .cpl-cab-v-aviso | color
+src/casca/globalfly/styles/quiz-trafego.css | .qzt | min-height
+src/casca/globalfly/styles/tema.css | .in-jato-texto .logo-ia, .plv-jato-texto .logo-ia, .plv-capa-texto .logo-ia, .vr-foto-nome .logo-ia | font-size
+src/components/equipe/chat-da-equipe.css | .eq-msg-seta | background
+src/components/financeiro/financeiro.css | .fin-partilha-soma.ok | color
+src/components/funil/editor-funil.css | .fe-area.longe .fe-vitrine::after | display
+src/components/relatorios/relatorios.css | .rel-lista li > button | width
+src/components/sessaoSimulada/assistente.css | .cal-mostrador strong em | font-family
+src/components/stories/estudio.css | .est-enviar | border
+src/components/stories/estudio.css | .est-busca, .est-campo | font-size
+src/styles/app.css | .cine-trilha | position
