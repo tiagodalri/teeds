@@ -1032,12 +1032,15 @@ export interface MedidasDaConta {
   ultimoDia: string | null
 }
 
+/** Um intervalo de dias de Brasília ('aaaa-mm-dd'), os dois inclusive (03/12/2026). */
+export interface JanelaDeDias { de: string; ate: string }
+
 export async function relatorioClientesPorConta(
-  sessao: SessaoTeeds, dias = 30,
+  sessao: SessaoTeeds, janela: JanelaDeDias,
 ): Promise<LinhaClientePorConta[]> {
   try {
-    const linhas = await rest<any[]>('/rpc/teeds_relatorio_clientes_por_conta', sessao.token, {
-      method: 'POST', body: JSON.stringify({ p_dias: dias, p_marca: marcaAdmin() }),
+    const linhas = await rest<any[]>('/rpc/teeds_relatorio_clientes_por_conta_periodo', sessao.token, {
+      method: 'POST', body: JSON.stringify({ p_de: janela.de, p_ate: janela.ate, p_marca: marcaAdmin() }),
     })
     const n = (v: unknown) => Number(v ?? 0)
     return (linhas ?? []).map((l) => ({
@@ -1086,11 +1089,11 @@ export async function relatorioClientes(
 
 /** O extrato de operações de um cliente (o admin vê de qualquer um). */
 export async function operacoesDoCliente(
-  sessao: SessaoTeeds, userId: string, dias = 30,
+  sessao: SessaoTeeds, userId: string, janela: JanelaDeDias,
 ): Promise<OperacaoRoboRegistro[]> {
   try {
-    const linhas = await rest<any[]>('/rpc/teeds_operacoes_cliente', sessao.token, {
-      method: 'POST', body: JSON.stringify({ p_user_id: userId, p_dias: dias, p_marca: marcaAdmin() }),
+    const linhas = await rest<any[]>('/rpc/teeds_operacoes_cliente_periodo', sessao.token, {
+      method: 'POST', body: JSON.stringify({ p_user_id: userId, p_de: janela.de, p_ate: janela.ate, p_marca: marcaAdmin() }),
     })
     return (linhas ?? []).map((l) => ({
       contractId: Number(l.contract_id), userId, contaId: l.conta_id,
@@ -1159,12 +1162,12 @@ export interface DiaConferencia {
 }
 
 /** Os dois números lado a lado, dia a dia. Só conta real. */
-export async function conferenciaComissao(sessao: SessaoTeeds, dias = 30): Promise<DiaConferencia[]> {
+export async function conferenciaComissao(sessao: SessaoTeeds, janela: JanelaDeDias): Promise<DiaConferencia[]> {
   try {
-    const linhas = await rest<any[]>('/rpc/teeds_comissao_conferencia', sessao.token, {
+    const linhas = await rest<any[]>('/rpc/teeds_comissao_conferencia_periodo', sessao.token, {
       method: 'POST',
       // Na visão da rede a conferência é de todos os nossos apps, não de um.
-      body: JSON.stringify({ p_dias: dias, p_marca: marcaAdmin(), p_app_id: vendoARede() ? null : MARCA.appId }),
+      body: JSON.stringify({ p_de: janela.de, p_ate: janela.ate, p_marca: marcaAdmin(), p_app_id: vendoARede() ? null : MARCA.appId }),
     })
     return (linhas ?? []).map((l) => ({
       dia: l.dia, calculada: Number(l.calculada), oficial: Number(l.oficial),
