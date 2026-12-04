@@ -23,6 +23,7 @@ import {
 import './aovivo.css'
 import { dataComHora } from '../../core/datas'
 import { naPagina as emPxDaPagina } from '../../core/escala'
+import { BotaoDeEmoji, PainelDeEmoji, useEmojiNoCampo } from '../emoji/SeletorDeEmoji'
 
 /* ===================================================================== peças */
 
@@ -213,6 +214,9 @@ export function Chat({ s, aberto = true }: { s: EstadoDaSala; aberto?: boolean }
   const [erro, setErro] = useState<string | null>(null)
   const [menu, setMenu] = useState<string | null>(null)
   const fim = useRef<HTMLDivElement>(null)
+  const campo = useRef<HTMLInputElement>(null)
+  const emoji = useEmojiNoCampo(campo, texto, (v) => { setTexto(v); setErro(null) })
+  useEffect(() => { if (emoji.aberto) fim.current?.scrollIntoView({ block: 'end' }) }, [emoji.aberto])
   const lista = useRef<HTMLDivElement>(null)
   const fixada = s.mensagens.find((m) => m.fixada)
   useEffect(() => { marcarChatAberto(aberto); return () => marcarChatAberto(false) }, [aberto])
@@ -263,9 +267,11 @@ export function Chat({ s, aberto = true }: { s: EstadoDaSala; aberto?: boolean }
         <div ref={fim} />
       </div>
       {fechado && <p className="av-chat-fechado">{s.moderador ? 'Chat fechado para os alunos: só a equipe escreve.' : 'O chat está fechado agora. Você continua lendo as mensagens.'}</p>}
+      {emoji.aberto && podeEscrever && <PainelDeEmoji aoEscolher={emoji.inserir} aoFechar={() => emoji.setAberto(false)} />}
       <form className="av-escrever" onSubmit={(e) => { e.preventDefault(); void enviar() }}>
+        <BotaoDeEmoji aberto={emoji.aberto && podeEscrever} alternar={emoji.alternar} desligado={!podeEscrever} />
         <label htmlFor="av-campo" className="av-oculto">Mensagem</label>
-        <input id="av-campo" value={texto} maxLength={500} autoComplete="off"
+        <input ref={campo} onFocus={emoji.aoFocarCampo} id="av-campo" value={texto} maxLength={500} autoComplete="off"
           placeholder={s.silenciado ? 'O moderador pausou suas mensagens' : fechado && !s.moderador ? 'Chat fechado pelo moderador' : podeEscrever ? 'Escreva no chat' : 'O chat abre quando a live começar'}
           disabled={!podeEscrever} onChange={(e) => { setTexto(e.target.value); setErro(null) }} />
         <button type="submit" disabled={!podeEscrever || !texto.trim()} aria-label="Enviar">Enviar</button>

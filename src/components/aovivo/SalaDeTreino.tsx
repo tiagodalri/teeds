@@ -10,6 +10,7 @@ import './aovivo.css'
 import { SeletorDeFundo } from './SeletorDeFundo'
 import { BlocosDoChat } from './BlocosDoChat'
 import { MedidorDeVolume } from './MedidorDeVolume'
+import { BotaoDeEmoji, PainelDeEmoji, useEmojiNoCampo } from '../emoji/SeletorDeEmoji'
 import { MARCA, FAMILIA_GF, GF_MEMBRO } from '../../marca'
 import { ehCelular } from '../../core/celular'
 import type { SessaoTeeds } from '../../core/teeds/conta'
@@ -175,6 +176,8 @@ export function SalaDeTreino({ apresentador, aoSair, sessao = null }: { apresent
   const [canto, setCanto] = useState<CantoDaCamera>(cantoDoTreino)
   const [erro, setErro] = useState<string | null>(null)
   const [texto, setTexto] = useState('')
+  const campoDoChat = useRef<HTMLInputElement>(null)
+  const emoji = useEmojiNoCampo(campoDoChat, texto, setTexto)
   // antes de começar, a aba aberta é a dos ajustes; ao começar, vai para o chat
   const [aba, setAba] = useState<'chat' | 'simulacao'>(sim.ativa ? 'chat' : 'simulacao')
   const [vistas, setVistas] = useState(0)
@@ -484,9 +487,11 @@ export function SalaDeTreino({ apresentador, aoSair, sessao = null }: { apresent
           </div>
         ))}
       </div>
+      {emoji.aberto && <PainelDeEmoji aoEscolher={emoji.inserir} aoFechar={() => emoji.setAberto(false)} />}
       <form className="av-escrever" onSubmit={(e) => { e.preventDefault(); falarComoApresentador(texto, meuNome); setTexto('') }}>
+        <BotaoDeEmoji aberto={emoji.aberto} alternar={emoji.alternar} />
         <label htmlFor="tr-campo" className="av-oculto">Responder no chat</label>
-        <input id="tr-campo" value={texto} maxLength={500} autoComplete="off" placeholder="Escreva como equipe, todos veem" onChange={(e) => setTexto(e.target.value)} />
+        <input ref={campoDoChat} onFocus={emoji.aoFocarCampo} id="tr-campo" value={texto} maxLength={500} autoComplete="off" placeholder="Escreva como equipe, todos veem" onChange={(e) => setTexto(e.target.value)} />
         <button type="submit" disabled={!texto.trim()}>Enviar</button>
       </form>
     </section>

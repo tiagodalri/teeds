@@ -12,6 +12,7 @@ import { naPagina as emPxDaPagina } from '../../core/escala'
 import { alternarMudoDoTreino, definirVolumeDoTreino, useVolumeDoTreino, volumeAjustavel } from '../../core/live/volumeDoTreino'
 import { FAMILIA_GF } from '../../marca'
 import { PalcoLadoALado } from './PalcoLadoALado'
+import { BotaoDeEmoji, PainelDeEmoji, useEmojiNoCampo } from '../emoji/SeletorDeEmoji'
 
 /**
  * A sala de treino fora da página "Ao vivo" (20/10/2026, pedido do Tiago:
@@ -192,10 +193,14 @@ export function ChatDoTreino({ titulo = true, comoAluno = false }: { titulo?: bo
   const mensagens = comoAluno ? todas.filter((m) => !m.membro) : todas
   const [texto, setTexto] = useState('')
   const lista = useRef<HTMLDivElement>(null)
+  const campo = useRef<HTMLInputElement>(null)
+  const emoji = useEmojiNoCampo(campo, texto, setTexto)
   useEffect(() => {
     const l = lista.current
     if (l && l.scrollHeight - l.scrollTop - l.clientHeight < 140) l.scrollTop = l.scrollHeight
   }, [mensagens.length])
+  // o painel encolhe a lista: quem estava no fim continua vendo a última mensagem
+  useEffect(() => { const l = lista.current; if (l && emoji.aberto) l.scrollTop = l.scrollHeight }, [emoji.aberto])
   useEffect(() => { const l = lista.current; if (l) l.scrollTop = l.scrollHeight }, [])
   const eu = t.apresentador
   const fechado = !eu && !t.sim.chatAberto
@@ -224,9 +229,11 @@ export function ChatDoTreino({ titulo = true, comoAluno = false }: { titulo?: bo
           </div>
         ))}
       </div>
+      {emoji.aberto && pode && <PainelDeEmoji aoEscolher={emoji.inserir} aoFechar={() => emoji.setAberto(false)} />}
       <form className="av-escrever" onSubmit={(e) => { e.preventDefault(); void enviar() }}>
+        <BotaoDeEmoji aberto={emoji.aberto && pode} alternar={emoji.alternar} desligado={!pode} />
         <label htmlFor={`tr-chat-campo-${titulo ? 'p' : 'm'}`} className="av-oculto">Mensagem</label>
-        <input id={`tr-chat-campo-${titulo ? 'p' : 'm'}`} value={texto} maxLength={500} autoComplete="off" enterKeyHint="send"
+        <input ref={campo} onFocus={emoji.aoFocarCampo} id={`tr-chat-campo-${titulo ? 'p' : 'm'}`} value={texto} maxLength={500} autoComplete="off" enterKeyHint="send"
           placeholder={eu ? 'Responda como apresentador' : fechado ? 'O chat está fechado agora' : pode ? 'Escreva para o apresentador' : 'O chat abre quando a transmissão começar'}
           disabled={!pode} onChange={(e) => setTexto(e.target.value)} />
         <button type="submit" disabled={!pode || !texto.trim()}>Enviar</button>

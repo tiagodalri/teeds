@@ -1,0 +1,64 @@
+/* O painel de emoji do chat ao vivo (04/12/2026), no jeito do WhatsApp.
+   Só variáveis do tema: cada marca pinta com as suas cores. */
+.emj-botao { flex: none; display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; transition: color .15s, background .15s; }
+.emj-botao svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.emj-botao:hover:not(:disabled) { color: var(--text); background: var(--surface-alt); }
+.emj-botao.ativo { color: var(--primary); }
+.emj-botao:disabled { opacity: .4; cursor: not-allowed; }
+.emj-botao:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+/* o botão mora dentro do formulário do chat, antes do campo: não herda o jeito do "Enviar" */
+:root .av-escrever button.emj-botao { min-width: 38px; width: 38px; height: 38px; min-height: 38px; align-self: center; border-radius: 50%; background: transparent; color: var(--muted); }
+:root .av-escrever button.emj-botao.ativo { color: var(--primary); }
+:root .av-escrever button.emj-botao:hover:not(:disabled) { background: var(--surface-alt); color: var(--text); }
+:root .av-escrever button.emj-botao:disabled { opacity: .4; }
+.av-escrever:has(.emj-botao) { gap: 4px; padding-left: 6px; }
+
+/* o painel entra entre as mensagens e o campo: a lista encolhe, nada fica por cima */
+.emj-painel { flex: none; display: flex; flex-direction: column; height: clamp(190px, 46%, 330px); border-top: 1px solid var(--border); background: var(--surface); animation: emj-sobe .18s ease-out; }
+@keyframes emj-sobe { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+.emj-abas { flex: none; display: flex; justify-content: space-between; gap: 2px; padding: 4px 6px 0; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
+.emj-abas::-webkit-scrollbar { display: none; }
+.emj-abas button { position: relative; flex: 1 0 30px; display: grid; place-items: center; height: 36px; padding: 0; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
+.emj-abas button span { font-size: 18px; line-height: 1; filter: grayscale(1); opacity: .55; transition: filter .15s, opacity .15s, transform .15s; }
+.emj-abas button svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.emj-abas button:hover span { opacity: .85; }
+.emj-abas button.ativa { color: var(--primary); }
+.emj-abas button.ativa span { filter: none; opacity: 1; transform: scale(1.08); }
+.emj-abas button::after { content: ''; position: absolute; left: 18%; right: 18%; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--primary); transform: scaleX(0); transition: transform .2s; }
+.emj-abas button.ativa::after { transform: scaleX(1); }
+
+.emj-busca { flex: none; display: flex; align-items: center; gap: 8px; margin: 8px 10px 4px; padding: 0 10px; height: 34px; border-radius: 9px; background: var(--surface-alt); color: var(--muted); }
+.emj-busca svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.emj-busca input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 13px; outline: none; }
+.emj-busca input::-webkit-search-cancel-button { display: none; }
+.emj-busca button { flex: none; padding: 2px 4px; border: 0; background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; }
+
+.emj-lista { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 2px 8px 10px; overscroll-behavior: contain; scrollbar-width: thin; }
+.emj-lista section b { display: block; padding: 8px 4px 4px; color: var(--muted); font-size: 11.5px; font-weight: 700; }
+.emj-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); }
+.emj-grade button { display: grid; place-items: center; aspect-ratio: 1; max-height: 42px; padding: 0; border: 0; border-radius: 9px; background: transparent; font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif; font-size: 25px; line-height: 1; cursor: pointer; transition: transform .12s, background .12s; }
+.emj-grade button:hover { background: var(--surface-alt); transform: scale(1.18); }
+.emj-grade button:active { transform: scale(.92); }
+.emj-grade button.pulou { animation: emj-pulo .26s ease-out; }
+@keyframes emj-pulo { 40% { transform: scale(1.35); } 100% { transform: scale(1); } }
+.emj-vazio { margin: 28px 0; color: var(--muted); font-size: 13px; text-align: center; }
+
+/* celular: alvos de dedo maiores, como no WhatsApp */
+@media (hover: none) {
+  .emj-grade { grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); }
+  .emj-grade button { font-size: 28px; max-height: 46px; }
+  .emj-busca input { font-size: 16px; } /* 16px evita o zoom do iPhone ao focar */
+  .emj-painel { height: clamp(220px, 50%, 340px); }
+}
+
+/* painel da sala (equipe) e a tela de teatro usam as cores deles */
+.ps-chat .emj-painel { border-top-color: var(--ps-linha); background: var(--ps-card); }
+.ps-chat .emj-busca { background: var(--ps-card2); }
+.ps-chat .emj-abas { border-bottom-color: var(--ps-linha); }
+.av-teatro .emj-painel { background: transparent; border-top-color: var(--border); }
+
+@media (prefers-reduced-motion: reduce) {
+  .emj-painel, .emj-grade button.pulou { animation: none; }
+  .emj-grade button:hover { transform: none; }
+}
