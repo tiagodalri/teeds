@@ -1670,6 +1670,8 @@ export default function App() {
       catch (e) { throw new Error(traduzirErro((e as Error).message)) }
     },
     encerrar: (id) => { void encerrar(id) }, vendendo, aviso,
+    ultimas: ultimasDeHoje.filter((c) => !ehMultiplicador(c)),
+    markupDe: adminConfirmado && mostrarColuna && !menuAdminOculto ? markupDaManual : undefined,
   }
   // entrar na grade leva junto o ativo que está no gráfico (ele vira o quadro 1)
   const trocarQuadros = (n: 1 | 2 | 4 | 6) => mudarMultitela((e) => ({ ...(n > 1 && e.n === 1 && symbolCode ? comAtivoNaFrente(e, symbolCode) : e), n }))

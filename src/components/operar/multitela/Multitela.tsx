@@ -14,6 +14,7 @@ import { dinheiro, dinheiroComSinal } from '../../../core/dinheiro'
 import { pedeDeposito } from '../../../core/deriv/erros'
 import { naPagina } from '../../../core/escala'
 import { PositionCard } from '../../PositionCard'
+import { UltimasEntradas } from '../UltimasEntradas'
 import { IconeAtivo } from '../../IconeAtivo'
 import { MARCA } from '../../../marca'
 import { MAXIMO_NO_CELULAR, trocarItem, useMultitela, type Quadros, type Unidade } from './estado'
@@ -190,6 +191,8 @@ export function Multitela({ conta, ativos, sessao, ativoInicial, extraNaBarra }:
               </div>
             )
           })}
+          {/* 04/12/2026: o histórico do dia de todos os ativos (com 4 ou 6 quadros não cabe embaixo de cada boleta) */}
+          {conta.ultimas.length > 0 && <UltimasEntradas operacoes={conta.ultimas} markupDe={conta.markupDe} nomeDoAtivo={nomeDe} />}
         </div>
       )}
     </div>

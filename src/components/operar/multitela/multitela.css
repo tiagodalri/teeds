@@ -135,6 +135,9 @@
 .mtl-q .mtl-bl { border: 0; border-radius: 0; overflow: auto; }
 .mtl-v-coluna .mtl-bl { border-left: 1px solid var(--border); }
 .mtl-q .mtl-bl .bl-corpo { gap: 14px; }
+/* 04/12/2026: posições abertas e "Suas últimas entradas" do ativo embaixo da boleta (1 ou 2 quadros) */
+.mtl-hist { display: grid; gap: 12px; padding: 0 16px 18px; }
+.mtl-hist .bl-posicoes { margin-top: 0; }
 .mtl-aviso { margin: 0; padding: 8px 12px; border-radius: 10px; font-size: 12.5px; line-height: 1.45; }
 .mtl-aviso.ok { background: var(--up-soft); color: var(--up); }
 .mtl-aviso.erro { background: var(--down-soft); color: var(--down); }
@@ -224,5 +227,5 @@
    o último quadro deixa esse canto livre, e nenhum botão de compra fica embaixo deles */
 @media (min-width: 901px) {
   .mtl-grade > .mtl-celula:last-child .mtl-faixa { padding-right: 78px; }
-  .mtl-grade > .mtl-celula:last-child .mtl-bl .bl-corpo { padding-bottom: 156px; }
+  .mtl-grade > .mtl-celula:last-child .mtl-bl .bl-corpo:last-child, .mtl-grade > .mtl-celula:last-child .mtl-bl .mtl-hist { padding-bottom: 156px; }
 }

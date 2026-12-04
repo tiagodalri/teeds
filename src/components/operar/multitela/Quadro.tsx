@@ -23,6 +23,8 @@ import { DERIV, ehSintetico } from '../../../core/deriv/config'
 import { dinheiro, dinheiroComSinal, simboloMoeda } from '../../../core/dinheiro'
 import { pedeDeposito, traduzirErro } from '../../../core/deriv/erros'
 import { IconeAtivo } from '../../IconeAtivo'
+import { PositionCard } from '../../PositionCard'
+import { UltimasEntradas } from '../UltimasEntradas'
 import { BotaoCompra, MostradorDuracao, MostradorValor, ResumoDaCompra, VALOR_MINIMO } from '../Boleta'
 import { MARCA } from '../../../marca'
 
@@ -56,6 +58,10 @@ export interface ContaDaMultitela {
   vendendo: number | null
   /** Aviso da conta que não é de um quadro (ex.: compra perdida que foi encontrada). */
   aviso: { tipo: 'ok' | 'erro'; texto: string } | null
+  /** As manuais encerradas hoje nesta conta ("Suas últimas entradas"), da mais recente para a mais antiga. */
+  ultimas: OpenContract[]
+  /** O markup de cada manual (só o admin vê). */
+  markupDe?: (c: OpenContract) => number
 }
 
 export interface AtalhosDoQuadro { comprar: (tipo: 'CALL' | 'PUT') => void; passo: (sobe: boolean) => void }
@@ -200,6 +206,25 @@ export function Quadro(p: {
     </p>
   )
 
+  /* 04/12/2026 (Victor Cordeiro: "quando divide a tela e faz entrada, não aparece histórico, só a operação
+     rolando embaixo"): com 1 ou 2 quadros, embaixo da boleta ficam, como na tela de um ativo só, as posições
+     abertas e "Suas últimas entradas" — só deste ativo. Com 4 ou 6 não cabe: ficam na lista da barra de cima. */
+  const ultimasDoAtivo = useMemo(() => conta.ultimas.filter((c) => c.symbol === simbolo), [conta.ultimas, simbolo])
+  const vivasDoAtivo = conta.contratos.filter((c) => c.symbol === simbolo)
+  const historico = (vivasDoAtivo.length > 0 || ultimasDoAtivo.length > 0) && (
+    <div className="mtl-hist">
+      {vivasDoAtivo.length > 0 && (
+        <div className="bl-posicoes mtl-hist-pos" aria-label={`Posições abertas em ${nome}`}>
+          {vivasDoAtivo.map((c) => (
+            <PositionCard key={c.contractId} contrato={c} nomeAtivo={nome} onEncerrar={conta.encerrar} real={conta.real}
+              encerrando={conta.vendendo === c.contractId} markup={conta.markupDe?.(c)} />
+          ))}
+        </div>
+      )}
+      {ultimasDoAtivo.length > 0 && <UltimasEntradas operacoes={ultimasDoAtivo} markupDe={conta.markupDe} nomeDoAtivo={() => nome} />}
+    </div>
+  )
+
   const boletaInteira = (
     <section className="bl mtl-bl" aria-label={`Boleta de ${nome}`}>
       <div className="bl-corpo">
@@ -217,6 +242,7 @@ export function Quadro(p: {
         <ResumoDaCompra payouts={[call.payout, put.payout]} stake={stake} moeda={moeda} duracao={duracao} unidade={unidade} />
         {linhaDoAviso}
       </div>
+      {variante === 'coluna' && historico}
     </section>
   )
 

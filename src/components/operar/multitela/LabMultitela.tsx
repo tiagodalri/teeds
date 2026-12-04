@@ -73,6 +73,7 @@ export default function LabMultitela() {
         })
         if (fim.length) {
           setEncerradas((e) => [...fim, ...e].slice(0, 6))
+          setUltimas((u) => [...fim, ...u])
           setSaldo((s) => s + fim.reduce((t, c) => t + (c.status === 'won' ? c.payout : 0), 0))
           window.setTimeout(() => setContratos((l) => l.filter((c) => !fim.some((f) => f.contractId === c.contractId))), 7000)
         }
@@ -82,6 +83,8 @@ export default function LabMultitela() {
     return () => window.clearInterval(t)
   }, [])
 
+  // 04/12/2026: o histórico do dia ("Suas últimas entradas") que o App passa à Multitela
+  const [ultimas, setUltimas] = useState<OpenContract[]>([])
   const sim = useModoSimulado()
   const simulados = useContratosSimulados()
   const [fechadosSim, setFechadosSim] = useState<OpenContract[]>([])
@@ -96,7 +99,7 @@ export default function LabMultitela() {
     motivoDaConta: semDeriv ? 'Conecte a Deriv para operar' : null,
     real: q.has('real'), semDizerReal: false, tipoNaTela: semDeriv ? null : q.has('real') ? 'real' : 'demo',
     saldo: semDeriv ? null : saldo, moeda: 'USD', socket: null,
-    contratos, encerradas,
+    contratos, encerradas, ultimas, markupDe: q.has('markup') ? (c) => +(c.payout * 0.03).toFixed(2) : undefined,
     comprar: async (simbolo, tipo, valor, duracao, unidade) => {
       acompanhar(simbolo)
       await new Promise((r) => window.setTimeout(r, 450))
