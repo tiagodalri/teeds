@@ -196,7 +196,7 @@ export function RetencaoDaVsl({ api, parceiro, periodo }: { api: FunilApi; parce
     <section className="rv-kpis">
       {([
         ['Plays', v ? INT(v.plays) : '—', v && v.plays > v.pessoas ? `${INT(v.plays - v.pessoas)} assistiram de novo` : 'cada vez que o vídeo começou'],
-        ['Pessoas únicas', v ? INT(v.pessoas) : '—', podiam ? `taxa de play ${PCT(div(v?.pessoas ?? 0, podiam) * 100)} dos ${INT(podiam)} ${rotuloPodiam}` : 'quem deu play'],
+        ['Pessoas únicas', v ? INT(v.pessoas) : '—', v && podiam ? `taxa de play ${PCT(div(v.pessoas, podiam) * 100)} dos ${INT(podiam)} ${rotuloPodiam}` : podiam ? `${INT(podiam)} ${rotuloPodiam} no período` : 'quem deu play'],
         ['Engajamento', v ? PCT(div(v.media_seg, v.duracao) * 100) : '—', 'quanto do vídeo, em média, cada pessoa viu'],
         ['Tempo médio', v ? relogio(v.media_seg) : '—', v ? `de ${relogio(v.duracao)} · ${relogio(v.media_tocado)} tocando (com repetições)` : ''],
         ['Com som', v ? PCT(div(v.com_som, v.pessoas) * 100) : '—', v ? `${INT(v.com_som)} ouviram; o resto ficou no mudo` : ''],
