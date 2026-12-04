@@ -16,6 +16,7 @@ import { quizRapido } from '../../core/teeds/entradaInicial'
 import { eventoDoPixel, eventoComServidor } from '../../core/teeds/pixelDoParceiro'
 import { visitante } from '../../core/teeds/visitas'
 import { rastroDoCadastro } from '../../core/teeds/rastroDoCadastro'
+import { abrirVista, clicouNaVsl } from '../../core/teeds/vslRetencao'
 import { ETAPAS_DO_QUIZ, TOTAL_DO_QUIZ, progressoDaEtapa, linkDoWhatsapp, codigoDoLead, type PaginaDeTrafego, type QuizDoParceiro, type VideoDoQuiz } from '../../core/teeds/quizDoTrafego'
 import { calma, useCeu } from './CadastroComPlanos'
 import '../../casca/globalfly/styles/cadastro-planos.css'
@@ -38,9 +39,10 @@ type EstadoDoPlayer = 'carregando' | 'tocando' | 'mudo' | 'pausado' | 'fim' | 'f
  *    "Seu vídeo já começou · Clique para ouvir" e o clique volta ao começo com som;
  *  - sem barra de avançar: tocar no vídeo pausa e continua; a barra de baixo anda mais rápido no começo;
  *  - o botão da etapa aparece quando o vídeo passa de `botaoAos` (ou no fim), nunca pelo relógio;
- *  - 0 (começou)/25/50/75/100% vão para a central de rastreio e para o pixel (AssistiuVSL), o mudo à parte.
+ *  - 0 (começou)/25/50/75/100% vão para a central de rastreio e para o pixel (AssistiuVSL), o mudo à parte;
+ *  - 04/12/2026: com `registro`, o ponto mais longe assistido vai para a retenção da VSL (vslRetencao.ts).
  */
-function PlayerDoQuiz({ video, aoLiberar, aoMarco }: { video: VideoDoQuiz; aoLiberar: () => void; aoMarco: (pct: number, mudo: boolean) => void }) {
+function PlayerDoQuiz({ video, aoLiberar, aoMarco, registro }: { video: VideoDoQuiz; aoLiberar: () => void; aoMarco: (pct: number, mudo: boolean) => void; registro?: { etapa: number } | null }) {
   const ref = useRef<HTMLVideoElement>(null)
   const caixa = useRef<HTMLDivElement>(null)
   const [estado, setEstado] = useState<EstadoDoPlayer>('carregando')
@@ -50,6 +52,7 @@ function PlayerDoQuiz({ video, aoLiberar, aoMarco }: { video: VideoDoQuiz; aoLib
   liberar.current = aoLiberar
   const marco = useRef(aoMarco)
   marco.current = aoMarco
+  const etapaDoRegistro = registro ? registro.etapa : null
   // HLS (.m3u8, a VSL única do Victor): iPhone e Safari tocam sozinhos; os outros, pelo hls.js (só baixa aqui)
   const hls = useRef<{ startLoad: () => void; destroy: () => void } | null>(null)
 
@@ -60,11 +63,13 @@ function PlayerDoQuiz({ video, aoLiberar, aoMarco }: { video: VideoDoQuiz; aoLib
     let vivo = true
     const marcos = new Set<string>()
     const alvo = quizRapido ? 5 : video.botaoAos
-    const soltar = () => { if (!feito) { feito = true; liberar.current() } }
+    const vista = etapaDoRegistro == null || quizRapido ? null : abrirVista({ src: video.src, etapa: etapaDoRegistro, duracao: video.duracao })
+    const soltar = () => { if (!feito) { feito = true; vista?.botao(); liberar.current() } }
     const aoTempo = () => {
       const d = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : video.duracao
       const p = Math.min(1, v.currentTime / d)
       setBarra(1 - (1 - p) ** 2)
+      vista?.tempo(v.currentTime, v.muted, d)
       if (!v.muted && v.currentTime >= alvo) soltar()
       // 17/11/2026: o mudo também conta (separado: o clique para ouvir volta ao começo e conta de novo, com som)
       const mudo = v.muted
@@ -73,7 +78,7 @@ function PlayerDoQuiz({ video, aoLiberar, aoMarco }: { video: VideoDoQuiz; aoLib
         if ((m === 0 ? v.currentTime > 0.5 : p * 100 >= m) && !marcos.has(chave)) { marcos.add(chave); marco.current(m, mudo) }
       }
     }
-    const aoFim = () => { setEstado('fim'); setBarra(1); if (!marcos.has('s100')) { marcos.add('s100'); marco.current(100, false) } soltar() }
+    const aoFim = () => { vista?.tempo(Number.isFinite(v.duration) ? v.duration : v.currentTime, v.muted, v.duration); setEstado('fim'); setBarra(1); if (!marcos.has('s100')) { marcos.add('s100'); marco.current(100, false) } soltar() }
     const aoEsperar = () => setEsperando(true)
     const aoTocar = () => setEsperando(false)
     const aoErro = () => setEstado('falhou')
@@ -122,6 +127,7 @@ function PlayerDoQuiz({ video, aoLiberar, aoMarco }: { video: VideoDoQuiz; aoLib
     }
     return () => {
       vivo = false
+      vista?.fechar()
       hls.current?.destroy()
       hls.current = null
       v.removeEventListener('timeupdate', aoAndar)
@@ -136,7 +142,7 @@ function PlayerDoQuiz({ video, aoLiberar, aoMarco }: { video: VideoDoQuiz; aoLib
       v.removeEventListener('error', aoErro)
       v.pause()
     }
-  }, [video.src, video.botaoAos, video.duracao])
+  }, [video.src, video.botaoAos, video.duracao, etapaDoRegistro])
 
   const tocar = () => {
     const v = ref.current
@@ -236,6 +242,7 @@ function VslUnica({ pagina, video, aoConcluir, semRegistro }: { pagina: PaginaDe
     if (!mudo && pct > 0) pixel('ViewContent', { content_name: `vsl-1-${pct}` }, true)
   }
   const concluir = () => {
+    clicouNaVsl()
     rastro('quiz-concluiu', { vsl: true, destino: 'planos' })
     pixelComServidor('QuizConcluido')
     aoConcluir()
@@ -255,7 +262,7 @@ function VslUnica({ pagina, video, aoConcluir, semRegistro }: { pagina: PaginaDe
             <div><b>{pagina.nome}</b><span>Seu futuro sócio</span></div>
           </div>
           <h2>Assista com atenção até o final</h2>
-          <PlayerDoQuiz video={video} aoMarco={marco} aoLiberar={() => { setBotao(true); rastro('quiz-video-botao', { video: 1, vsl: true }) }} />
+          <PlayerDoQuiz video={video} registro={semRegistro ? null : { etapa: 0 }} aoMarco={marco} aoLiberar={() => { setBotao(true); rastro('quiz-video-botao', { video: 1, vsl: true }) }} />
           <div className={`qzt-depois ${botao ? 'qzt-visivel' : ''}`} aria-hidden={!botao}>
             <button type="button" className="qzt-btn qzt-btn-verde qzt-grande qzt-vaga" tabIndex={botao ? 0 : -1} onClick={concluir}>Quero entrar para o time <Seta /></button>
           </div>
@@ -382,6 +389,7 @@ function QuizComEtapas({ pagina, aoConcluir, semRegistro = false }: { pagina: Pa
   const [codigo] = useState(() => codigoDoLead(visitante()))
   const whatsapp = linkDoWhatsapp(pagina, codigo)
   const concluir = () => {
+    clicouNaVsl()
     rastro('quiz-concluiu', { respostas: respostas.current, ...(whatsapp ? { destino: 'whatsapp', codigo } : {}) })
     pixelComServidor('QuizConcluido')
     // o WhatsApp abre pelo próprio link (toque de verdade: celular e navegador do Instagram abrem o app)
@@ -476,10 +484,10 @@ function QuizComEtapas({ pagina, aoConcluir, semRegistro = false }: { pagina: Pa
           <section className="qzt-painel qzt-centro qzt-com-video" key={etapa}>
             <p className="qzt-olho">Vídeo {atual.video + 1} de 3</p>
             <h2 ref={titulo} tabIndex={-1}>{atual.titulo}</h2>
-            <PlayerDoQuiz key={etapa} video={videos[atual.video] ?? videoDoAprovado} aoMarco={(pct, mudo) => marcoDoVideo(atual.video + 1, pct, mudo)}
+            <PlayerDoQuiz key={etapa} video={videos[atual.video] ?? videoDoAprovado} registro={semRegistro ? null : { etapa }} aoMarco={(pct, mudo) => marcoDoVideo(atual.video + 1, pct, mudo)}
               aoLiberar={() => { setBotaoDoVideo(true); rastro('quiz-video-botao', { etapa, video: atual.video + 1 }) }} />
             <div className={`qzt-depois ${botaoDoVideo ? 'qzt-visivel' : ''}`} aria-hidden={!botaoDoVideo}>
-              <button type="button" className="qzt-btn qzt-btn-ouro qzt-grande" tabIndex={botaoDoVideo ? 0 : -1} onClick={() => irPara(etapa + 1)}>Continuar <Seta /></button>
+              <button type="button" className="qzt-btn qzt-btn-ouro qzt-grande" tabIndex={botaoDoVideo ? 0 : -1} onClick={() => { clicouNaVsl(); irPara(etapa + 1) }}>Continuar <Seta /></button>
             </div>
           </section>
         )}
@@ -502,7 +510,7 @@ function QuizComEtapas({ pagina, aoConcluir, semRegistro = false }: { pagina: Pa
             <h2 ref={titulo} tabIndex={-1}>Parabéns! Seu perfil é <b className="qzt-verde">89% compatível.</b></h2>
             <p className="qzt-forte">Você foi selecionado para se tornar um dos meus sócios.</p>
             <p className="qzt-desc">Assista ao vídeo abaixo para entender os últimos detalhes da nossa parceria.</p>
-            <PlayerDoQuiz key={etapa} video={videoDoAprovado} aoMarco={(pct, mudo) => marcoDoVideo(videoUnico ? 1 : 3, pct, mudo)}
+            <PlayerDoQuiz key={etapa} video={videoDoAprovado} registro={semRegistro ? null : { etapa }} aoMarco={(pct, mudo) => marcoDoVideo(videoUnico ? 1 : 3, pct, mudo)}
               aoLiberar={() => { setBotaoDoVideo(true); rastro('quiz-video-botao', { etapa, video: videoUnico ? 1 : 3 }) }} />
             <div className={`qzt-depois ${botaoDoVideo ? 'qzt-visivel' : ''}`} aria-hidden={!botaoDoVideo}>
               {whatsapp

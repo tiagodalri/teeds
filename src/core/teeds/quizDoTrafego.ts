@@ -33,6 +33,8 @@ export interface VideoDoQuiz {
   botaoAos: number
   /** Duração em segundos (a barra usa antes de o vídeo dizer a dele). */
   duracao: number
+  /** Um MP4 do mesmo vídeo para a retenção no Funil tocar o trecho (quando o `src` é HLS). */
+  previa?: string
 }
 
 export interface QuizDoParceiro {
@@ -110,7 +112,7 @@ export const PAGINAS_DE_TRAFEGO: Record<string, PaginaDeTrafego> = {
      * o número ligado ao NicoChat pela Z-API (instância "Atendimento Comercial VC - GF"), onde a I.A.
      * atende como ele. Antes (24/11) era só a VSL e o botão levava aos planos (VslUnica). */
     quiz: {
-      videos: [{ src: '/aulas-globalfly/vsl/victor-v2/index.m3u8', capa: '/aulas-globalfly/vsl/victor.webp', botaoAos: 488, duracao: 553 }],
+      videos: [{ src: '/aulas-globalfly/vsl/victor-v2/index.m3u8', capa: '/aulas-globalfly/vsl/victor.webp', botaoAos: 488, duracao: 553, previa: `${PASTA}/victor-v5-funil-540.mp4` }],
       whatsapp: '5511915181394',
       mensagem: 'Oi Victor, assisti o vídeo e quero fazer parte do projeto!',
     },

@@ -8,6 +8,7 @@
  *     entre dois blocos que têm número.
  * Tudo salva sozinho e chega ao vivo para os outros administradores.
  */
+import { RetencaoDaVsl } from './RetencaoDaVsl'
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type PointerEvent as PE, type ReactNode } from 'react'
 import { naPagina } from '../../core/escala'
 import { NOME_DA_FONTE, NOME_DA_SITUACAO, type Bloco, type FonteDaMetrica, type FunilApi, type Ligacao, type Mapa, type Metrica, type Numeros, type NovoBloco, type Situacao, type TipoBloco, type DetalhesDoFunil } from '../../core/teeds/funil'
@@ -73,7 +74,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   const [renomeando, setRenomeando] = useState(false)
   const [confirmarApagarMapa, setConfirmarApagarMapa] = useState(false)
   const [salvando, setSalvando] = useState(0)
-  const [visao, setVisao] = useState<'quadro' | 'funil' | 'paginas'>(() => (ler('funil-visao') as 'quadro' | 'funil' | 'paginas') || 'quadro')
+  const [visao, setVisao] = useState<'quadro' | 'funil' | 'paginas' | 'vsl'>(() => (ler('funil-visao') as 'quadro' | 'funil' | 'paginas' | 'vsl') || 'quadro')
   const [roda, setRoda] = useState<'zoom' | 'mover'>(() => (ler('funil-roda') === 'mover' ? 'mover' : 'zoom'))
   const [cheia, setCheia] = useState(false)
   const [movimento, setMovimento] = useState(() => ler('funil-movimento') !== 'parado' && !(typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches))
@@ -811,7 +812,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
           : <button className="fe-btn icone" title="Apagar este funil" onClick={() => setConfirmarApagarMapa(true)}>🗑</button>}
       </div>
       <div className="fe-visoes" role="tablist" aria-label="Visão">
-        {([['quadro', 'Quadro'], ['funil', 'Funil e números'], ['paginas', 'Páginas e mensagens']] as const).map(([v, nome]) => <button key={v} role="tab" aria-selected={visao === v} className={visao === v ? 'on' : ''} onClick={() => setVisao(v)}>{nome}</button>)}
+        {([['quadro', 'Quadro'], ['funil', 'Funil e números'], ['paginas', 'Páginas e mensagens'], ...(api.retencao ? [['vsl', 'Retenção da VSL']] as const : [])] as const).map(([v, nome]) => <button key={v} role="tab" aria-selected={visao === v} className={visao === v ? 'on' : ''} onClick={() => setVisao(v)}>{nome}</button>)}
       </div>
       <div className="fe-grupo">
         <div className="fe-paleta-ancora">
@@ -844,6 +845,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
 
     {visao === 'funil' && <VisaoFunil blocos={lista} numeros={numeros} aoAbrir={(b) => { setVisao('quadro'); setSel({ tipo: 'bloco', id: b.id }); window.setTimeout(() => irPara(b), 60) }} />}
     {visao === 'paginas' && <VisaoPaginas blocos={lista} aoAbrir={(b) => { setVisao('quadro'); setSel({ tipo: 'bloco', id: b.id }); setAba('editar'); window.setTimeout(() => irPara(b), 60) }} />}
+    {visao === 'vsl' && api.retencao && <RetencaoDaVsl api={api} parceiro={parceiro} periodo={periodo} />}
     {visao === 'quadro' && <div className="fe-totais-barra"><TotaisDoFunil numeros={numeros} blocos={lista} /></div>}
     <div className="fe-corpo" hidden={visao !== 'quadro'}>
       <div ref={area} className={`fe-area ${ligando ? 'ligando' : ''} ${zFixo.longe ? 'longe' : ''}`} style={{ ['--zf' as string]: zFixo.z.toFixed(3) }} onDoubleClick={(e) => { const t = e.target as HTMLElement, cab = t.closest('.fe-etapa-cab'); if (cab) { const id = (cab.closest('[data-bloco]') as HTMLElement | null)?.dataset.bloco; if (id) { setSel({ tipo: 'bloco', id }); setPaleta(false) } return } if (!t.closest('[data-bloco]:not(.fe-etapa)')) { suavizar(); zoomEm(1.7, ponto(e)) } }} onPointerDown={aoApertarFundo} onPointerMove={aoMover} onPointerUp={aoSoltar} onPointerCancel={aoSoltar}>

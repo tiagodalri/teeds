@@ -1,0 +1,105 @@
+/* Funil › Retenção da VSL (04/12/2026). Prefixo rv-. Mesmo escuro da GF das outras visões do funil. */
+.rv { gap: 16px; }
+.rv-rot { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #93A6BD; font-weight: 700; }
+.rv h3 { margin: 2px 0 0; font-size: 22px; color: #F3F0E9; }
+.rv h4 { margin: 2px 0 0; font-size: 16px; color: #F3F0E9; font-weight: 650; }
+.rv-vazio { margin: 0; padding: 18px; border-radius: 12px; border: 1px dashed #1A2D45; color: #93A6BD; font-size: 13.5px; line-height: 1.5; }
+.rv-erro { margin: 0; padding: 10px 14px; border-radius: 10px; background: rgba(255, 107, 107, .12); color: #FFB3B3; font-size: 13px; }
+.rv-nota { color: #93A6BD; font-size: 12px; max-width: 420px; text-align: right; }
+
+.rv-topo { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.rv-videos { display: flex; gap: 8px; flex-wrap: wrap; }
+.rv-videos button { display: flex; align-items: center; gap: 10px; padding: 6px 12px 6px 6px; border-radius: 12px; border: 1px solid #1A2D45; background: #0C1D33; color: #F3F0E9; cursor: pointer; text-align: left; }
+.rv-videos button.on { border-color: #F0C463; box-shadow: 0 0 0 1px #F0C463 inset; }
+.rv-videos img { width: 64px; height: 36px; object-fit: cover; border-radius: 7px; background: #051528; }
+.rv-videos span { display: grid; gap: 1px; }
+.rv-videos b { font-size: 13px; }
+.rv-videos small { font-size: 11.5px; color: #93A6BD; }
+
+.rv-kpis { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+.rv-kpis > div { display: grid; gap: 3px; align-content: start; padding: 12px; border-radius: 12px; border: 1px solid #1A2D45; background: #0C1D33; min-width: 0; }
+.rv-kpis small { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #93A6BD; font-weight: 700; }
+.rv-kpis b { font-size: 24px; font-variant-numeric: tabular-nums; color: #F3F0E9; }
+.rv-kpis span { font-size: 11.5px; color: #F0C463; line-height: 1.35; }
+@media (max-width: 1200px) { .rv-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+.rv-bloco { display: grid; gap: 12px; padding: 16px; border-radius: 16px; border: 1px solid #1A2D45; background: rgba(8, 23, 43, .7); min-width: 0; }
+.rv-bloco > header { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.rv-duas { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; }
+@media (max-width: 1100px) { .rv-duas { grid-template-columns: minmax(0, 1fr); } }
+
+.rv-series { display: flex; gap: 6px; flex-wrap: wrap; }
+.rv-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 99px; border: 1px solid #1A2D45; background: transparent; color: #93A6BD; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.rv-chip i { width: 10px; height: 3px; border-radius: 2px; background: currentColor; }
+.rv-chip { opacity: .55; }
+.rv-chip.on { opacity: 1; color: #F3F0E9; background: #0C1D33; }
+.rv-c-todos { --cor: #F0C463; }
+.rv-c-som { --cor: #3DDC97; }
+.rv-c-celular { --cor: #7CB7FF; }
+.rv-c-computador { --cor: #C79BFF; }
+.rv-chip.on { border-color: var(--cor); }
+.rv-chip.on i { background: var(--cor); }
+.rv-gancho { font-weight: 600; color: #93A6BD; font-size: 12px; }
+
+.rv-curva { position: relative; }
+.rv-curva svg { display: block; width: 100%; height: 300px; cursor: crosshair; overflow: visible; }
+.rv-grade { stroke: #1A2D45; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.rv-eixo { fill: #6F849D; font-size: 11px; }
+.rv-l { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.rv-l-todos { stroke: #F0C463; stroke-width: 2.5; }
+.rv-l-som { stroke: #3DDC97; stroke-dasharray: 2 3; }
+.rv-l-celular { stroke: #7CB7FF; stroke-dasharray: 5 4; }
+.rv-l-computador { stroke: #C79BFF; stroke-dasharray: 5 4; }
+.rv-botao { stroke: #3DDC97; stroke-width: 1.5; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
+.rv-botao-txt { fill: #3DDC97; font-size: 12px; font-weight: 700; }
+.rv-mira { stroke: #F3F0E9; stroke-opacity: .5; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.rv-ponto { fill: #F0C463; stroke: #051528; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.rv-dica { position: absolute; top: 8px; width: 240px; display: grid; gap: 4px; padding: 10px; border-radius: 12px; background: rgba(3, 10, 22, .94); border: 1px solid #23395A; box-shadow: 0 12px 30px rgba(0, 0, 0, .45); pointer-events: none; z-index: 2; }
+.rv-dica b { font-size: 13px; color: #F3F0E9; }
+.rv-dica span { font-size: 12px; color: #F0C463; }
+.rv-dica q { font-size: 12.5px; color: #D7DEE8; line-height: 1.4; quotes: '“' '”'; }
+.rv-dica small { font-size: 11px; color: #6F849D; }
+.rv-mini { display: block; border-radius: 8px; background-repeat: no-repeat; background-color: #051528; }
+
+.rv-marcos { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.rv-marcos > div { display: grid; gap: 2px; padding: 10px 12px; border-radius: 10px; background: #0C1D33; border: 1px solid #1A2D45; }
+.rv-marcos small { font-size: 11.5px; color: #93A6BD; }
+.rv-marcos em { font-style: normal; color: #6F849D; }
+.rv-marcos b { font-size: 18px; font-variant-numeric: tabular-nums; }
+
+.rv-saidas { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.rv-saidas li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; }
+.rv-saidas button { padding: 0; border: 0; background: none; cursor: pointer; border-radius: 8px; }
+.rv-saidas li > div { display: grid; gap: 3px; }
+.rv-saidas b { font-size: 14px; }
+.rv-perda { font-size: 12.5px; color: #FF8A8A; font-weight: 600; }
+.rv-saidas q { font-size: 12.5px; color: #C9D3DF; line-height: 1.4; quotes: '“' '”'; }
+.rv-tocador video { width: 100%; border-radius: 12px; background: #000; aspect-ratio: 16 / 9; }
+
+.rv-roteiro { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 460px; overflow: auto; }
+.rv-roteiro li { position: relative; display: grid; grid-template-columns: 52px 46px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 8px; font-size: 13px; color: #D7DEE8; }
+.rv-roteiro li > i { position: absolute; inset: 0 auto 0 0; background: rgba(240, 196, 99, .07); border-radius: 8px; pointer-events: none; }
+.rv-roteiro li.medio { background: rgba(255, 179, 71, .06); }
+.rv-roteiro li.forte { background: rgba(255, 107, 107, .1); }
+.rv-roteiro button { position: relative; border: 0; background: none; color: #7CB7FF; font-variant-numeric: tabular-nums; cursor: pointer; font-size: 12.5px; text-align: left; padding: 0; }
+.rv-roteiro b { position: relative; font-variant-numeric: tabular-nums; color: #F0C463; font-size: 12.5px; }
+.rv-roteiro span { position: relative; }
+.rv-roteiro em { position: relative; font-style: normal; font-size: 12px; color: #FF8A8A; font-weight: 600; }
+
+.rv-tab { width: 100%; border-collapse: collapse; font-size: 13px; }
+.rv-tab th { text-align: left; font-size: 11px; letter-spacing: .05em; text-transform: uppercase; color: #93A6BD; font-weight: 700; padding: 6px 8px; border-bottom: 1px solid #1A2D45; }
+.rv-tab td { padding: 8px; border-bottom: 1px solid rgba(26, 45, 69, .6); font-variant-numeric: tabular-nums; }
+.rv-tab td small { color: #93A6BD; }
+
+.rv-dias { display: flex; align-items: flex-end; gap: 6px; height: 140px; overflow-x: auto; }
+.rv-dias > div { flex: 0 0 34px; display: grid; grid-template-rows: 1fr auto auto; justify-items: center; height: 100%; gap: 3px; }
+.rv-dias i { align-self: end; width: 100%; border-radius: 6px 6px 2px 2px; background: linear-gradient(#F0C463, rgba(240, 196, 99, .35)); }
+.rv-dias b { font-size: 11px; }
+.rv-dias small { font-size: 10.5px; color: #93A6BD; }
+
+.rv-faixas { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; align-items: end; height: 190px; }
+.rv-faixas > div { display: grid; grid-template-rows: 1fr auto auto auto; justify-items: center; height: 100%; gap: 3px; }
+.rv-faixas i { align-self: end; width: 70%; border-radius: 8px 8px 3px 3px; background: linear-gradient(#F0C463, rgba(240, 196, 99, .3)); }
+.rv-faixas b { font-size: 15px; }
+.rv-faixas small { font-size: 12px; color: #D7DEE8; }
+.rv-faixas span { font-size: 11px; color: #93A6BD; }

@@ -42,6 +42,29 @@ export default function LabFunil() {
           em: agora(),
         })
       },
+      // 04/12/2026: retenção de exemplo (curvas que caem com degraus, como as de verdade)
+      retencao: (p) => {
+        const vid = (video: string, duracao: number, etapa: number, pessoas: number, botaoAos: number, quedas: Array<[number, number]>) => {
+          const n = Math.ceil(duracao)
+          const curva = Array.from({ length: n + 1 }, (_, s) => {
+            let f = s < 8 ? 1 - s * 0.012 : 0.904 * Math.exp(-(s - 8) / (duracao * 2.4))
+            for (const [em, q] of quedas) if (s >= em) f *= 1 - q
+            if (s > botaoAos) f *= Math.exp(-(s - botaoAos) / 25)
+            return Math.round(pessoas * f)
+          })
+          const k = (x: number) => curva.map((c) => Math.round(c * x))
+          return { video, duracao, etapa, pessoas, plays: Math.round(pessoas * 1.12), com_som: Math.round(pessoas * 0.86), botao: curva[Math.floor(botaoAos)],
+            clicou: Math.round(curva[Math.floor(botaoAos)] * 0.81), media_seg: Math.round(curva.reduce((a, b) => a + b, 0) / pessoas), media_tocado: Math.round(curva.reduce((a, b) => a + b, 0) / pessoas * 1.08),
+            primeira: agora(), ultima: agora(), curva, curva_som: k(0.86), curva_celular: k(0.78), curva_computador: k(0.22),
+            por_aparelho: [{ nome: 'celular', pessoas: Math.round(pessoas * 0.78), media_seg: 140, botao: 60, clicou: 48 }, { nome: 'computador', pessoas: Math.round(pessoas * 0.22), media_seg: 190, botao: 25, clicou: 21 }],
+            por_origem: [{ canal: 'anuncio-meta', conteudo: 'NB1 · Mil, dois mil', pessoas: Math.round(pessoas * 0.6), media_seg: 150, botao: 50, clicou: 41 }, { canal: 'instagram', conteudo: '', pessoas: Math.round(pessoas * 0.25), media_seg: 170, botao: 22, clicou: 18 }, { canal: 'direto', conteudo: '', pessoas: Math.round(pessoas * 0.15), media_seg: 120, botao: 9, clicou: 7 }],
+            por_dia: Array.from({ length: 7 }, (_, i) => ({ dia: new Date(Date.now() - (6 - i) * 864e5).toISOString().slice(0, 10), pessoas: Math.round(pessoas / 7 * (0.7 + (i % 3) * 0.2)), media_seg: 130 + i * 6 })) }
+        }
+        const videos = p === 'v' ? [vid('victor-v2', 553.1, 15, 180, 488, [[42, 0.06], [137, 0.08], [376, 0.1]])]
+          : [vid('naor-1-v1', 258.6, 9, 377, 250, [[22, 0.05], [96, 0.07]]), vid('naor-2-v1', 166, 12, 264, 157, [[30, 0.04]]), vid('naor-3-v1', 314.8, 15, 204, 301, [[60, 0.05], [200, 0.06]])]
+        return espera({ videos, desde: agora(), contexto: { chegaram: 905, comecaram: 410, aprovados: 205, concluiram: 135 },
+          faixas: { 9: { p0: 377, p25: 312, p50: 298, p75: 288, p100: 179, som: 377, botao: 279 }, 12: { p0: 264, p25: 242, p50: 229, p75: 211, p100: 40, som: 264, botao: 209 }, 15: { p0: 204, p25: 199, p50: 189, p75: 182, p100: 66, som: 204, botao: 158 } } })
+      },
       ouvir: (_m, f) => { ouvintes.add(f); return () => ouvintes.delete(f) },
     }
   }, [])

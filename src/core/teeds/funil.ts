@@ -74,6 +74,24 @@ export interface DetalhesDoFunil {
   em: string
 }
 
+/** 04/12/2026: a retenção de uma VSL. curva[s] = pessoas únicas que chegaram ao segundo s. */
+export interface VideoRetencao {
+  video: string; duracao: number; etapa: number | null; pessoas: number; plays: number; com_som: number; botao: number; clicou: number
+  media_seg: number; media_tocado: number; primeira: string; ultima: string
+  curva: number[]; curva_som: number[]; curva_celular: number[]; curva_computador: number[]
+  por_aparelho: Array<{ nome: string; pessoas: number; media_seg: number; botao: number; clicou: number }> | null
+  por_origem: Array<{ canal: string; conteudo: string; pessoas: number; media_seg: number; botao: number; clicou: number }> | null
+  por_dia: Array<{ dia: string; pessoas: number; media_seg: number }> | null
+}
+/** Os marcos antigos (desde 17/11) por etapa do quiz: pessoas que chegaram a 0/25/50/75/100% e ao botão. */
+export interface FaixasDaVsl { p0: number; p25: number; p50: number; p75: number; p100: number; som: number; botao: number }
+export interface RetencaoDaVsl {
+  videos: VideoRetencao[]
+  faixas: Record<string, FaixasDaVsl>
+  contexto: { chegaram: number; comecaram: number; aprovados: number; concluiram: number }
+  desde: string | null
+}
+
 export interface FunilApi {
   listarMapas: () => Promise<Mapa[]>
   criarMapa: (nome: string, parceiro: string | null) => Promise<Mapa>
@@ -92,6 +110,8 @@ export interface FunilApi {
   numeros: (parceiro: string, de: string, ate: string) => Promise<Numeros>
   /** Os números detalhados de cada cartão (a cada 5 min; a Meta guarda 5 min no servidor). */
   detalhes?: (parceiro: string, de: string, ate: string) => Promise<DetalhesDoFunil>
+  /** 04/12/2026: a retenção das VSLs da /<parceiro>/trafego, segundo a segundo (teeds_vsl_retencao). */
+  retencao?: (parceiro: string, de: string, ate: string) => Promise<RetencaoDaVsl>
   /** Ao vivo: o que outra pessoa muda chega aqui. Devolve a função que fecha. */
   ouvir: (mapaId: string, aoMudar: (m: MudancaDoFunil) => void) => () => void
 }
@@ -191,6 +211,10 @@ export function funilDoBanco(sessao: SessaoTeeds, marca: string = MARCA.id): Fun
         n.meta_cadastros = Number(t.cadastros) || 0
       }
       return n
+    },
+    async retencao(parceiro, de, ate) {
+      const r = await rpc<RetencaoDaVsl>('teeds_vsl_retencao', { p_marca: marca, p_parceiro: parceiro, p_de: de, p_ate: ate })
+      return { videos: r?.videos ?? [], faixas: r?.faixas ?? {}, contexto: r?.contexto ?? { chegaram: 0, comecaram: 0, aprovados: 0, concluiram: 0 }, desde: r?.desde ?? null }
     },
     async detalhes(parceiro, de, ate) {
       const [pg, meta] = await Promise.all([
