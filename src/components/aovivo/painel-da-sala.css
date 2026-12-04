@@ -93,7 +93,8 @@
 .ps-lado { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
 .ps-esquerda { overflow-y: auto; padding-right: 4px; margin-right: -4px; scrollbar-width: thin; }
 .ps-centro { min-width: 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
-.ps-centro > .ps { height: 100%; }
+/* 04/12/2026: a coluna do meio rola; a prévia não encolhe mais para caber a lista de telas */
+.ps-centro > .ps { min-height: 100%; }
 
 /* ---------------------------------------------------------------- cartões */
 .ps-card { display: grid; gap: 8px; padding: 14px; border: 1px solid var(--ps-linha); border-radius: 14px; background: linear-gradient(180deg, rgba(255, 255, 255, .025), transparent 60px), var(--ps-card); }
@@ -177,8 +178,10 @@ button.ps-ia-estado:hover { background: var(--ps-card3); }
 .ps-faixa-aviso { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; border-radius: 10px; background: var(--down-soft); color: #ffd0d2; font-size: 12.5px; }
 .ps-faixa-aviso button { border: 0; background: transparent; color: inherit; }
 
-/* o monitor: exatamente o que os alunos veem */
-.ps > .ps-monitor { flex: 1 1 auto; }
+/* o monitor: exatamente o que os alunos veem.
+   04/12/2026 (Tiago: "a prévia ta ficando muito pequena"): sempre 16:9 na largura toda da coluna,
+   limitada só pela altura da janela (o topo, o comando e a primeira fileira de telas continuam à vista) */
+.ps > .ps-monitor { flex: none; width: min(100%, calc((100vh - 390px) * 16 / 9)); aspect-ratio: 16 / 9; align-self: center; }
 .ps-monitor { position: relative; min-height: 240px; margin: 0; border: 1px solid var(--ps-linha2); border-radius: 16px; overflow: hidden; background: #000; box-shadow: 0 18px 50px rgba(0, 0, 0, .45); transition: border-color .3s, box-shadow .3s; }
 .ps-monitor.no-ar { border-color: color-mix(in srgb, var(--ps-vermelho) 60%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ps-vermelho) 14%, transparent), 0 18px 50px rgba(0, 0, 0, .45); }
 .ps-monitor-area { position: absolute; inset: 0; }

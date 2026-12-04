@@ -763,6 +763,20 @@ function sincronizar() {
 
 let iniciando: Promise<void> | null = null
 
+/**
+ * 04/12/2026: as telas foram montadas agora, de fábrica (este computador não tinha nenhuma guardada)?
+ * Enquanto ninguém mexer nelas, a nuvem vale inteira: juntar as duas somava mais 6 telas repetidas
+ * a cada computador novo (a GlobalFly chegou a 46 telas e o painel ficou lento).
+ */
+let telasDeFabrica = false
+let assinaturaDeFabrica = ''
+export function telasSaoDeFabrica(): boolean {
+  if (!telasDeFabrica || !estado.config) return false
+  return JSON.stringify(telasDaMarca().cenas.map((c) => [c.nome, c.modelo])) === assinaturaDeFabrica
+}
+/** Recebeu as telas da nuvem: daqui em diante as telas daqui são de verdade. */
+export function telasDeixaramDeSerDeFabrica(): void { telasDeFabrica = false }
+
 /** Abre o estúdio (uma vez): lê as cenas guardadas ou monta as prontas. */
 export function iniciarEstudio(): Promise<void> {
   iniciando ??= (async () => {
@@ -772,6 +786,7 @@ export function iniciarEstudio(): Promise<void> {
       // as cenas do estúdio antigo ficam guardadas (e os arquivos delas não são apagados)
       if (config?.versao === 1 && config.cenas?.length) await guardarConfigAntiga(config).catch(() => undefined)
       config = cenasProntas(); void salvarConfig(config).catch(() => undefined)
+      telasDeFabrica = true
     }
     // 18/11/2026: o depoimento nascia com "Nome do cliente" de exemplo como texto de verdade (iria ao ar)
     config = { ...config, cenas: config.cenas.map((c) => {
@@ -791,6 +806,7 @@ export function iniciarEstudio(): Promise<void> {
     faixaDeVideo = fluxo.getVideoTracks()[0]
     audio()
     mudar({ config, pronto: true })
+    if (telasDeFabrica) assinaturaDeFabrica = JSON.stringify(telasDaMarca(config).cenas.map((c) => [c.nome, c.modelo]))
     if (config.saidaDoFone) void escolherSaidaDoFone(config.saidaDoFone)
     // textos com a fonte da marca já carregada (senão saem na fonte do sistema)
     void document.fonts?.ready.then(() => {

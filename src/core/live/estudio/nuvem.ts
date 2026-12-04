@@ -16,7 +16,7 @@ import { MARCA } from '../../../marca'
 import { SUPABASE } from '../../teeds/config'
 import type { SessaoTeeds } from '../../teeds/conta'
 import { guardarConfigAntiga, lerArquivo } from './arquivos'
-import { aplicarModelo, aplicarTelasDaNuvem, cenaPorId, estudioAgora, ouvirEstudio, telasDaMarca } from './motor'
+import { aplicarModelo, aplicarTelasDaNuvem, cenaPorId, estudioAgora, ouvirEstudio, telasDaMarca, telasDeixaramDeSerDeFabrica, telasSaoDeFabrica } from './motor'
 import type { Cena, ConfigDoEstudio } from './tipos'
 
 export interface TelasDaMarca {
@@ -91,8 +91,20 @@ const json = (x: unknown) => (x === undefined ? '' : JSON.stringify(x))
  */
 export function juntarTelas(base: TelasDaMarca | null, local: TelasDaMarca, remoto: TelasDaMarca, manter?: string | null): TelasDaMarca {
   const B = new Map((base?.cenas ?? []).map((c) => [c.id, c]))
-  const L = new Map(local.cenas.map((c) => [c.id, c]))
   const R = new Map(remoto.cenas.map((c) => [c.id, c]))
+  // 04/12/2026: tela que só existe aqui e é cópia idêntica (nome e campos) de uma da nuvem que este
+  // computador não tem é a MESMA tela: ganha o código da de lá (antes entrava como mais uma, e as
+  // telas de fábrica se repetiam a cada computador novo; a GlobalFly chegou a 46)
+  const igual = (c: Cena) => json([c.nome, c.modelo])
+  const idsDaqui = new Set(local.cenas.map((c) => c.id))
+  const livres = new Map<string, string[]>()
+  for (const r of remoto.cenas) if (!idsDaqui.has(r.id)) livres.set(igual(r), [...(livres.get(igual(r)) ?? []), r.id])
+  local = { ...local, cenas: local.cenas.map((c) => {
+    if (R.has(c.id) || B.has(c.id) || !c.modelo) return c
+    const par = livres.get(igual(c))?.shift()
+    return par ? { ...c, id: par } : c
+  }) }
+  const L = new Map(local.cenas.map((c) => [c.id, c]))
   const escolher = (id: string): Cena | undefined => {
     const b = B.get(id), l = L.get(id), r = R.get(id)
     if (manter && id === manter && l) return l
@@ -153,8 +165,10 @@ export function ligarSincroniaDasTelas(op: Opcoes): () => void {
   const mudouAqui = () => !base || assinar() !== json(base)
   const receber = (t: TelasDaMarca) => {
     aplicando = true
-    try { aplicarTelasDaNuvem(t) } finally { aplicando = false }
+    try { aplicarTelasDaNuvem(t); telasDeixaramDeSerDeFabrica() } finally { aplicando = false }
   }
+  // telas montadas de fábrica agora, sem ninguém mexer: não são "mudanças daqui" para juntar
+  const mudouDeVerdade = () => mudouAqui() && !telasSaoDeFabrica()
   const token = () => op.sessao()?.token ?? ''
   const nome = () => op.sessao()?.usuario.nome ?? null
   const marcar = (linha: LinhaDaNuvem) => {
@@ -195,6 +209,8 @@ export function ligarSincroniaDasTelas(op: Opcoes): () => void {
         // outra pessoa gravou antes: junta as duas versões e tenta de novo
         const la = await lerLinha(token())
         if (!la) { desde = null; continue }
+        // as daqui são só as de fábrica: vale a da nuvem, sem somar cópias
+        if (telasSaoDeFabrica()) { if (vivo) receber(la.config); marcar(la); return }
         const juntas = juntarTelas(base, minhas, la.config, op.telaNoAr())
         base = la.config; desde = la.atualizado_em
         if (vivo) receber(juntas)
@@ -206,7 +222,7 @@ export function ligarSincroniaDasTelas(op: Opcoes): () => void {
   }
 
   const aoMudar = () => {
-    if (aplicando || !vivo || !mudouAqui()) return
+    if (aplicando || !vivo || !mudouDeVerdade()) return
     window.clearTimeout(pendente)
     pendente = window.setTimeout(() => void gravar(), 1200)
   }
@@ -217,7 +233,7 @@ export function ligarSincroniaDasTelas(op: Opcoes): () => void {
       if (!vivo) return
       tentativas = 0
       if (!linha) { desde = null; await gravar() }
-      else if (base && mudouAqui()) {
+      else if (base && mudouDeVerdade()) {
         // mudanças daqui que não chegaram a subir: juntam com as da nuvem
         const juntas = juntarTelas(base, aqui(), linha.config, op.telaNoAr())
         base = linha.config; desde = linha.atualizado_em
@@ -242,7 +258,7 @@ export function ligarSincroniaDasTelas(op: Opcoes): () => void {
     if (!vivo || !desligarOuvinte || gravando || op.pausar() || document.hidden) return
     void lerLinha(token()).then((linha) => {
       if (!vivo || !linha || linha.atualizado_em === desde || gravando || op.pausar()) return
-      if (mudouAqui()) { void gravar(); return } // tem mudança daqui: a gravação já junta as duas
+      if (mudouDeVerdade()) { void gravar(); return } // tem mudança daqui: a gravação já junta as duas
       const noAr = op.telaNoAr()
       receber(noAr ? juntarTelas(base, aqui(), linha.config, noAr) : linha.config)
       marcar(linha)

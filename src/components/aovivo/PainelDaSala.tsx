@@ -67,20 +67,56 @@ function Monitor({ pronto }: { pronto: boolean }) {
 /* ------------------------------------------------------ miniaturas das telas */
 
 const LARGURA_MINI = 320
+/** A tela muda sozinha (câmera, tela compartilhada ou vídeo)? As outras são paradas: desenhar de vez em quando basta. */
+const telaViva = (c: Cena | undefined) => !!c?.fontes.some((f) => f.visivel && (f.tipo === 'camera' || f.tipo === 'tela' || f.tipo === 'video'))
+
+/**
+ * 04/12/2026 (Tiago: "muito lento na hora de abrir... travando"): antes, todas as miniaturas eram
+ * redesenhadas 2 vezes por segundo, até as fora da vista. Agora só as que aparecem na tela, e as
+ * paradas (texto, foto) a cada 3 s, que é o que basta para a foto que acabou de carregar aparecer.
+ */
 function useMiniaturas(ids: string[]) {
   const telas = useRef(new Map<string, HTMLCanvasElement>())
+  const aVista = useRef(new Set<string>())
+  const desenhadaEm = useRef(new Map<string, number>())
+  const olho = useRef<IntersectionObserver | null>(null)
+  if (!olho.current && typeof IntersectionObserver !== 'undefined') {
+    olho.current = new IntersectionObserver((itens) => {
+      for (const it of itens) {
+        const id = (it.target as HTMLElement).dataset.tela
+        if (!id) continue
+        if (it.isIntersecting) aVista.current.add(id); else aVista.current.delete(id)
+      }
+    })
+  }
+  useEffect(() => () => olho.current?.disconnect(), [])
   useEffect(() => {
-    const t = window.setInterval(() => {
+    const desenhar = (forcar: boolean) => {
       if (document.hidden) return
+      const agora = performance.now()
       for (const id of ids) {
         const c = telas.current.get(id)
-        const x = c?.getContext('2d')
-        if (x) desenharMiniatura(id, x, LARGURA_MINI)
+        if (!c || (olho.current && !aVista.current.has(id))) continue
+        const ultima = desenhadaEm.current.get(id) ?? 0
+        if (!forcar && !telaViva(cenaPorId(id)) && agora - ultima < 3000) continue
+        const x = c.getContext('2d')
+        if (!x) continue
+        desenharMiniatura(id, x, LARGURA_MINI)
+        desenhadaEm.current.set(id, agora)
       }
-    }, 600)
-    return () => window.clearInterval(t)
+    }
+    desenhar(true)
+    const t = window.setInterval(() => desenhar(false), 600)
+    // mexeu numa tela (texto, foto, ordem): redesenha na hora
+    const parar = ouvirEstudio(() => desenhadaEm.current.clear())
+    return () => { window.clearInterval(t); parar() }
   }, [ids.join('|')]) // eslint-disable-line react-hooks/exhaustive-deps
-  return (id: string) => (el: HTMLCanvasElement | null) => { if (el) telas.current.set(id, el); else telas.current.delete(id) }
+  return (id: string) => (el: HTMLCanvasElement | null) => {
+    const antes = telas.current.get(id)
+    if (antes && antes !== el) olho.current?.unobserve(antes)
+    if (el) { el.dataset.tela = id; telas.current.set(id, el); olho.current?.observe(el) }
+    else { telas.current.delete(id); aVista.current.delete(id) }
+  }
 }
 
 /* ------------------------------------------------------------ os aparelhos */
