@@ -939,8 +939,9 @@ span.fe-conta.fe-conta { display: inline; font: inherit; color: inherit; letter-
   .fe-totais-barra .fe-totais b { font-size: 18px; }
   .fe-totais-barra .fe-totais span { display: block; font-size: 10.5px; white-space: nowrap; }
   /* o quadro ocupa a tela quando a pessoa rola até ele (dvh: a barra do navegador não corta o fim) */
-  /* 200 px: no app ficam o topo fixo e a faixa do menu do admin em cima (123 px) e a barra de abas embaixo (65 px) */
-  .fe-corpo { height: calc(100vh - 200px); height: calc(100dvh - 200px - var(--sat, 0px) - var(--sab, 0px)); min-height: 400px; border-radius: 16px; scroll-margin-top: 128px; }
+  /* 240 px: no app ficam o topo fixo e a faixa do menu do admin em cima (122 px) e, embaixo, a barra de abas com
+     o respiro da página (114 px). Assim, rolando até o fim, o quadro cabe inteiro entre as duas */
+  .fe-corpo { height: calc(100vh - 240px); height: calc(100dvh - 240px - var(--sat, 0px) - var(--sab, 0px)); min-height: 380px; border-radius: 16px; scroll-margin-top: 128px; }
   /* zoom com botões de dedo, longe da barra do iPhone */
   .fe-zoom { left: 10px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); gap: 2px; }
   .fe-zoom button { min-width: 40px; height: 40px; }
