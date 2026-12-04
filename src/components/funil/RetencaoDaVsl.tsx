@@ -79,7 +79,16 @@ const SERIES: Array<[Serie, string]> = [['todos', 'Todos'], ['som', 'Com som'], 
 function Curva({ v, botaoAos, dados, chave, series, aoClicar }: {
   v: VideoRetencao; botaoAos: number; dados: DadosDoVideo | null; chave: string; series: Set<Serie>; aoClicar: (s: number) => void
 }) {
-  const W = 1000, H = 300, PE = 44, PB = 26, PT = 12, PD = 12
+  // a largura de verdade do quadro: com viewBox fixo e preserveAspectRatio="none" os números dos eixos esticavam
+  const caixa = useRef<HTMLDivElement>(null)
+  const [W, setW] = useState(1000)
+  useEffect(() => {
+    const el = caixa.current; if (!el) return
+    const ro = new ResizeObserver(([e]) => setW(Math.max(320, Math.round(e.contentRect.width))))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const H = 300, PE = 44, PB = 26, PT = 12, PD = 12
   const dur = Math.max(1, v.curva.length - 1)
   const base = v.curva[0] || v.pessoas || 1
   const x = (s: number) => PE + (s / dur) * (W - PE - PD)
@@ -98,8 +107,9 @@ function Curva({ v, botaoAos, dados, chave, series, aoClicar }: {
   const passo = dur > 420 ? 60 : dur > 180 ? 30 : 15
   const m = mira ?? 0
   const aqui = v.curva[m] ?? 0, antes = v.curva[Math.max(0, m - 10)] ?? aqui
-  return <div className="rv-curva">
-    <svg ref={svg} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" onPointerMove={mover} onPointerLeave={() => setMira(null)}
+  const somAqui = v.curva_som[m] ?? 0, baseSom = v.curva_som[0] || 0
+  return <div className="rv-curva" ref={caixa}>
+    <svg ref={svg} viewBox={`0 0 ${W} ${H}`} width={W} height={H} onPointerMove={mover} onPointerDown={mover} onPointerLeave={(e) => { if (e.pointerType === 'mouse') setMira(null) }}
       onClick={() => mira != null && aoClicar(mira)} role="img" aria-label="Retenção do vídeo segundo a segundo">
       <defs><linearGradient id="rv-grad" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#F0C463" stopOpacity=".38" /><stop offset="1" stopColor="#F0C463" stopOpacity="0" /></linearGradient></defs>
       {[0, 25, 50, 75, 100].map((p) => <g key={p}><line x1={PE} x2={W - PD} y1={y(p)} y2={y(p)} className="rv-grade" /><text x={PE - 8} y={y(p) + 4} className="rv-eixo" textAnchor="end">{p}%</text></g>)}
@@ -114,6 +124,7 @@ function Curva({ v, botaoAos, dados, chave, series, aoClicar }: {
       <Miniatura dados={dados} chave={chave} s={m} />
       <b>{relogio(m)} · {PCT(div(aqui, base) * 100)} ainda assistindo</b>
       <span>{INT(aqui)} de {INT(base)} pessoas{m >= 10 && antes > aqui ? ` · ${INT(antes - aqui)} saíram nos últimos 10 s` : ''}</span>
+      {baseSom > 0 && <span className="rv-dica-som">Com som: {PCT(div(somAqui, baseSom) * 100)} ({INT(somAqui)} de {INT(baseSom)})</span>}
       {fraseEm(dados, m) && <q>{fraseEm(dados, m)}</q>}
       <small>Clique para assistir deste ponto</small>
     </div>}
@@ -137,16 +148,24 @@ export function RetencaoDaVsl({ api, parceiro, periodo }: { api: FunilApi; parce
   const [dados, setDados] = useState<Record<string, DadosDoVideo | null>>({})
   const player = useRef<HTMLVideoElement>(null)
   const [tocando, setTocando] = useState<number | null>(null)
+  const [semAcesso, setSemAcesso] = useState(false)
 
   useEffect(() => { setSel(0) }, [parceiro])
   useEffect(() => {
     if (!api.retencao) return
-    let vivo = true
+    let vivo = true, t = 0
+    // trocou de parceiro ou de período: some o número velho e aparece o "lendo"
+    setR(null); setErro('')
     const buscar = () => api.retencao!(parceiro, hojeMenos(periodo - 1), hojeMenos(0))
       .then((x) => { if (vivo) { setR(x); setErro('') } })
-      .catch((e) => { if (vivo) setErro(String(e?.message ?? e)) })
+      .catch((e) => {
+        if (!vivo) return
+        const msg = String(e?.message ?? e)
+        // o admin do parceiro sem acesso total: a função recusa sempre; não adianta tentar de novo
+        if (/administrador geral/i.test(msg)) { setSemAcesso(true); window.clearInterval(t) } else setErro(msg)
+      })
     void buscar()
-    const t = window.setInterval(buscar, 60_000)
+    t = window.setInterval(buscar, 60_000)
     return () => { vivo = false; window.clearInterval(t) }
   }, [api, parceiro, periodo])
   useEffect(() => {
@@ -157,24 +176,23 @@ export function RetencaoDaVsl({ api, parceiro, periodo }: { api: FunilApi; parce
     }
   }, [lista]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  if (semAcesso) return <div className="fe-visao rv"><p className="rv-vazio">A retenção da VSL é só do administrador geral.</p></div>
   if (!lista.length) return <div className="fe-visao rv"><p className="rv-vazio">Este parceiro ainda não tem VSL na /trafego.</p></div>
   const atual = lista[Math.min(sel, lista.length - 1)]
   const v = r?.videos.find((x) => x.video === atual.chave) ?? null
   const fx = r?.faixas[String(atual.etapa)]
   const d = dados[atual.chave] ?? null
-  const ctx = r?.contexto
   const botaoAos = atual.video.botaoAos
-  // quem podia dar play: a 1ª parte, quem começou o quiz; a última (aprovado), os aprovados; as do meio, quem clicou na anterior
-  const anterior = lista[lista.indexOf(atual) - 1]
-  const vAnterior = anterior ? r?.videos.find((x) => x.video === anterior.chave) : null
-  const podiam = atual.etapa === 15 ? ctx?.aprovados ?? 0 : anterior ? vAnterior?.clicou ?? r?.faixas[String(anterior.etapa)]?.botao ?? 0 : ctx?.comecaram ?? 0
-  const rotuloPodiam = atual.etapa === 15 ? 'aprovados no quiz' : anterior ? 'que clicaram no vídeo anterior' : 'que começaram o quiz'
+  // quem podia dar play: quem chegou à etapa do vídeo (9 e 12: o quiz-video; 15: os aprovados), contado só desde o
+  // 1º play gravado, para comparar o mesmo período dos plays
+  const podiam = atual.etapa > 0 ? r?.chegaram[String(atual.etapa)] ?? 0 : 0
+  const rotuloPodiam = atual.etapa === 15 ? 'aprovados no quiz' : `que chegaram a este vídeo`
   const base = v ? v.curva[0] || v.pessoas : 0
   const em = (s: number) => (v ? v.curva[Math.min(v.curva.length - 1, s)] ?? 0 : 0)
   const saidas = v ? ondeSaem(v.curva, botaoAos, base) : []
   const tocarDe = (s: number) => {
     setTocando(s)
-    window.setTimeout(() => { const p = player.current; if (p) { p.currentTime = s; void p.play().catch(() => undefined) } }, 30)
+    window.setTimeout(() => { const p = player.current; if (p) { p.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); p.currentTime = s; void p.play().catch(() => undefined) } }, 30)
   }
   const previa = atual.video.previa ?? (/\.m3u8/.test(atual.video.src) ? '' : atual.video.src)
   const alternar = (k: Serie) => setSeries((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n })
@@ -191,16 +209,17 @@ export function RetencaoDaVsl({ api, parceiro, periodo }: { api: FunilApi; parce
         </button>)}
       </div>
     </header>
+    {!r && !erro && <p className="rv-vazio">Lendo os números da VSL…</p>}
     {erro && <p className="rv-erro">Não consegui ler a retenção agora ({erro}). Tento de novo em 1 minuto.</p>}
 
     <section className="rv-kpis">
       {([
         ['Plays', v ? INT(v.plays) : '—', v && v.plays > v.pessoas ? `${INT(v.plays - v.pessoas)} assistiram de novo` : 'cada vez que o vídeo começou'],
-        ['Pessoas únicas', v ? INT(v.pessoas) : '—', v && podiam ? `taxa de play ${PCT(div(v.pessoas, podiam) * 100)} dos ${INT(podiam)} ${rotuloPodiam}` : podiam ? `${INT(podiam)} ${rotuloPodiam} no período` : 'quem deu play'],
+        ['Pessoas únicas', v ? INT(v.pessoas) : '—', v && podiam ? `taxa de play ${PCT(Math.min(100, div(v.pessoas, podiam) * 100))} dos ${INT(podiam)} ${rotuloPodiam}` : podiam ? `${INT(podiam)} ${rotuloPodiam}` : 'quem deu play'],
         ['Engajamento', v ? PCT(div(v.media_seg, v.duracao) * 100) : '—', 'quanto do vídeo, em média, cada pessoa viu'],
         ['Tempo médio', v ? relogio(v.media_seg) : '—', v ? `de ${relogio(v.duracao)} · ${relogio(v.media_tocado)} tocando (com repetições)` : ''],
         ['Com som', v ? PCT(div(v.com_som, v.pessoas) * 100) : '—', v ? `${INT(v.com_som)} ouviram; o resto ficou no mudo` : ''],
-        ['Viram o botão', v ? PCT(div(v.botao, v.pessoas) * 100) : '—', v ? `${INT(v.botao)} chegaram a ${relogio(botaoAos)}` : `aparece aos ${relogio(botaoAos)}`],
+        ['Viram o botão', v ? PCT(div(v.botao, v.pessoas) * 100) : '—', v ? `${INT(v.botao)} chegaram a ${relogio(botaoAos)} com som (no mudo o botão não aparece)` : `aparece aos ${relogio(botaoAos)}, com som`],
         ['Clicaram', v ? INT(v.clicou) : '—', v ? `${PCT(div(v.clicou, v.pessoas) * 100)} de quem deu play · ${PCT(div(v.clicou, v.botao) * 100)} de quem viu o botão` : ''],
       ] as Array<[string, string, string]>).map(([n, val, sub]) => <div key={n}><small>{n}</small><b>{val}</b><span>{sub}</span></div>)}
     </section>
@@ -211,10 +230,12 @@ export function RetencaoDaVsl({ api, parceiro, periodo }: { api: FunilApi; parce
         <div className="rv-series">{SERIES.map(([k, n]) => <button key={k} className={`rv-chip rv-c-${k} ${series.has(k) ? 'on' : ''}`} onClick={() => alternar(k)}><i />{n}</button>)}</div>
       </header>
       {v ? <Curva v={v} botaoAos={botaoAos} dados={d} chave={atual.chave} series={series} aoClicar={tocarDe} />
-        : <p className="rv-vazio">A curva segundo a segundo começa a contar com o primeiro play {r?.desde ? `no período escolhido (grava desde ${new Date(r.desde).toLocaleDateString('pt-BR')})` : 'a partir de hoje, 04/12'}. Enquanto isso, os marcos abaixo mostram o histórico.</p>}
+        : r && <p className="rv-vazio">{r.desde ? `Nenhum play deste vídeo no período escolhido. A curva segundo a segundo grava desde ${new Date(r.desde).toLocaleDateString('pt-BR')}.` : 'A curva segundo a segundo aparece com o primeiro play gravado.'} Os marcos abaixo mostram o histórico.</p>}
       {v && <div className="rv-marcos">
-        {[[3, 'Ficaram 3 s'], [30, '30 s'], [60, '1 min'], [Math.round(v.duracao * 0.5), 'Metade'], [botaoAos, 'No botão'], [Math.floor(v.duracao) - 1, 'Até o fim']].map(([s, n]) =>
-          <div key={String(n)}><small>{n} <em>{relogio(Number(s))}</em></small><b>{PCT(div(em(Number(s)), base) * 100)}</b></div>)}
+        {([[3, 'Ficaram 3 s'], [30, '30 s'], [60, '1 min'], [Math.round(v.duracao * 0.5), 'Metade']] as Array<[number, string]>).map(([s, n]) =>
+          <div key={n}><small>{n} <em>{relogio(s)}</em></small><b>{PCT(div(em(s), base) * 100)}</b></div>)}
+        <div><small>Viram o botão <em>{relogio(botaoAos)}</em></small><b>{PCT(div(v.botao, base) * 100)}</b></div>
+        <div><small>Até o fim <em>{relogio(Math.floor(v.duracao))}</em></small><b>{PCT(div(em(Math.floor(v.duracao)), base) * 100)}</b></div>
       </div>}
     </section>
 
@@ -236,7 +257,8 @@ export function RetencaoDaVsl({ api, parceiro, periodo }: { api: FunilApi; parce
     </div>}
 
     {d && v && <section className="rv-bloco">
-      <header><div><span className="rv-rot">Roteiro com retenção</span><h4>A % que ouviu cada frase</h4></div></header>
+      <header><div><span className="rv-rot">Roteiro com retenção</span><h4>A % que ainda estava assistindo em cada frase</h4></div>
+        <small className="rv-nota">Vermelho: frase em que saíram 3% ou mais até a próxima. Clique no tempo para assistir.</small></header>
       <ol className="rv-roteiro">
         {d.trechos.map(([a, , t], i) => {
           const p = div(em(Math.floor(a)), base) * 100

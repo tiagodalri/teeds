@@ -88,7 +88,8 @@ export interface FaixasDaVsl { p0: number; p25: number; p50: number; p75: number
 export interface RetencaoDaVsl {
   videos: VideoRetencao[]
   faixas: Record<string, FaixasDaVsl>
-  contexto: { chegaram: number; comecaram: number; aprovados: number; concluiram: number }
+  /** Quantos chegaram a cada vídeo (pela etapa: 9, 12, 15), contado só desde o 1º play gravado: a base da taxa de play. */
+  chegaram: Record<string, number>
   desde: string | null
 }
 
@@ -214,7 +215,7 @@ export function funilDoBanco(sessao: SessaoTeeds, marca: string = MARCA.id): Fun
     },
     async retencao(parceiro, de, ate) {
       const r = await rpc<RetencaoDaVsl>('teeds_vsl_retencao', { p_marca: marca, p_parceiro: parceiro, p_de: de, p_ate: ate })
-      return { videos: r?.videos ?? [], faixas: r?.faixas ?? {}, contexto: r?.contexto ?? { chegaram: 0, comecaram: 0, aprovados: 0, concluiram: 0 }, desde: r?.desde ?? null }
+      return { videos: r?.videos ?? [], faixas: r?.faixas ?? {}, chegaram: r?.chegaram ?? {}, desde: r?.desde ?? null }
     },
     async detalhes(parceiro, de, ate) {
       const [pg, meta] = await Promise.all([

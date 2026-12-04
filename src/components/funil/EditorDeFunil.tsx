@@ -33,14 +33,17 @@ const gravar = (k: string, v: string) => { try { localStorage.setItem(k, v) } ca
 const COM_VITRINE = new Set<TipoBloco>(['pagina', 'formulario', 'agenda', 'whatsapp', 'email', 'aula', 'oferta', 'anuncio'])
 const largDe = (b: Bloco) => b.largura ?? (COM_VITRINE.has(b.tipo) ? 290 : TIPO[b.tipo]?.largura ?? LARG)
 const altDaEtapa = (e: Bloco) => e.altura ?? 600
-/** Duas etapas se cobrem (com 8 px de folga, para encostar não contar). */
-const sobrepoe = (a: Bloco, b: Bloco) => a.x < b.x + largDe(b) - 8 && b.x < a.x + largDe(a) - 8 && a.y < b.y + altDaEtapa(b) - 8 && b.y < a.y + altDaEtapa(a) - 8
-/** A etapa de um cartão: a que contém o centro dele; se mais de uma, a que começa mais perto dele. */
+/** A área em que duas etapas se cobrem (com 8 px de folga, para encostar não contar). */
+const areaComum = (a: Bloco, b: Bloco) => Math.max(0, Math.min(a.x + largDe(a), b.x + largDe(b)) - Math.max(a.x, b.x) - 8) * Math.max(0, Math.min(a.y + altDaEtapa(a), b.y + altDaEtapa(b)) - Math.max(a.y, b.y) - 8)
+/** A etapa que passou a cobrir MAIS de outra do que cobria antes do gesto (afastar ou encolher uma que já se cobria pode). */
+const cobriuMais = (antes: Bloco, depois: Bloco, todos: Record<string, Bloco>) =>
+  Object.values(todos).find((o) => o.tipo === 'etapa' && o.id !== depois.id && areaComum(o, depois) > areaComum(o, antes) + 1) ?? null
+/** A etapa de um cartão: a que contém o canto de cima do cartão (como sempre foi); se mais de uma
+ *  (duas etapas uma sobre a outra), a que começa mais perto dele. */
 function donoDoBloco(o: Bloco, todos: Record<string, Bloco>): string | null {
-  const cx = o.x + largDe(o) / 2, cy = o.y + 40
   let dono: Bloco | null = null
   for (const e of Object.values(todos)) {
-    if (e.tipo !== 'etapa' || cx < e.x || cy < e.y || cx >= e.x + largDe(e) || cy >= e.y + altDaEtapa(e)) continue
+    if (e.tipo !== 'etapa' || o.x < e.x || o.y < e.y || o.x >= e.x + largDe(e) || o.y >= e.y + altDaEtapa(e)) continue
     if (!dono || Math.abs(o.x - e.x) + Math.abs(o.y - e.y) < Math.abs(o.x - dono.x) + Math.abs(o.y - dono.y)) dono = e
   }
   return dono?.id ?? null
@@ -588,12 +591,23 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
       }
       return
     }
+    // 04/12/2026: a etapa esticada por cima de outra volta ao tamanho de antes
+    if (a.id && a.modo === 'tamanho' && blocosRef.current[a.id]?.tipo === 'etapa') {
+      const z = vistaRef.current.z, b0 = blocosRef.current[a.id]
+      const b = ultimo ? { ...b0, largura: Math.max(320, a.ox + ultimo.dx / z), altura: Math.max(220, a.oy + ultimo.dy / z) } : b0
+      const outra = cobriuMais({ ...b0, largura: a.ox, altura: a.oy }, b, blocosRef.current)
+      if (outra) {
+        setBlocos((s) => (s[a.id!] ? { ...s, [a.id!]: { ...s[a.id!], largura: a.ox, altura: a.oy } } : s))
+        avisar(`A etapa ficaria em cima de "${outra.titulo}". Voltei ao tamanho de antes.`)
+        return
+      }
+    }
     // 04/12/2026: a etapa solta por cima de outra volta para onde estava (com os cartões dela)
     if (a.id && a.modo === 'bloco' && a.filhos) {
       const z = vistaRef.current.z, b0 = blocosRef.current[a.id]
       // a posição final (o último setBlocos ainda não desenhou)
       const b = b0 && (ultimo ? { ...b0, x: a.ox + ultimo.dx / z, y: a.oy + ultimo.dy / z } : b0)
-      const outra = b && Object.values(blocosRef.current).find((o) => o.tipo === 'etapa' && o.id !== b.id && sobrepoe(o, b))
+      const outra = b && cobriuMais({ ...b0, x: a.ox, y: a.oy }, b, blocosRef.current)
       if (b && outra) {
         setBlocos((s) => {
           const n = { ...s }

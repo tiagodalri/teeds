@@ -62,7 +62,7 @@ export default function LabFunil() {
         }
         const videos = p === 'v' ? [vid('victor-v2', 553.1, 15, 180, 488, [[42, 0.06], [137, 0.08], [376, 0.1]])]
           : [vid('naor-1-v1', 258.6, 9, 377, 250, [[22, 0.05], [96, 0.07]]), vid('naor-2-v1', 166, 12, 264, 157, [[30, 0.04]]), vid('naor-3-v1', 314.8, 15, 204, 301, [[60, 0.05], [200, 0.06]])]
-        return espera({ videos, desde: agora(), contexto: { chegaram: 905, comecaram: 410, aprovados: 205, concluiram: 135 },
+        return espera({ videos, desde: agora(), chegaram: (p === 'v' ? { 15: 205 } : { 9: 390, 12: 280, 15: 205 }) as Record<string, number>,
           faixas: { 9: { p0: 377, p25: 312, p50: 298, p75: 288, p100: 179, som: 377, botao: 279 }, 12: { p0: 264, p25: 242, p50: 229, p75: 211, p100: 40, som: 264, botao: 209 }, 15: { p0: 204, p25: 199, p50: 189, p75: 182, p100: 66, som: 204, botao: 158 } } })
       },
       ouvir: (_m, f) => { ouvintes.add(f); return () => ouvintes.delete(f) },

@@ -45,8 +45,10 @@ const novaSessao = () => {
 export function abrirVista(o: { src: string; etapa: number; duracao: number }): VistaDaVsl | null {
   if (LOCAL || !FAMILIA_GF) return null
   const par = vitrine() || null
+  // o visitante é lido uma vez: se mudasse no meio, a linha do play ficaria presa no do começo
+  const quem = visitante()
   const sessao = novaSessao(), video = chaveDoVideo(o.src)
-  let maxSom = 0, maxMudo = 0, assistido = 0, ultimoT = -1, duracao = o.duracao, mudoAgora = false
+  let maxSom = 0, maxMudo = 0, assistido = 0, ultimoT = -1, duracao = o.duracao
   let botao = false, clicou = false, comecou = false, enviadoEm = 0, sujo = false, fechada = false
   const enviar = () => {
     if (!comecou) return
@@ -57,9 +59,10 @@ export function abrirVista(o: { src: string; etapa: number; duracao: number }): 
         method: 'POST', keepalive: true,
         headers: { apikey: SUPABASE.anonKey, Authorization: `Bearer ${SUPABASE.anonKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          p_marca: 'globalfly', p_parceiro: par, p_visitante: visitante(), p_sessao: sessao, p_video: video,
+          p_marca: 'globalfly', p_parceiro: par, p_visitante: quem, p_sessao: sessao, p_video: video,
           p_pagina: `/${par ? `${par}/` : ''}trafego`, p_etapa: o.etapa, p_duracao: Math.round(duracao * 100) / 100,
-          p_seg: Math.round((mudoAgora ? maxMudo : maxSom) * 100) / 100, p_mudo: mudoAgora,
+          // 04/12 (revisão): os dois máximos em todo envio; um envio perdido não perde o mudo nem o com som
+          p_som: Math.round(maxSom * 100) / 100, p_mudo_seg: Math.round(maxMudo * 100) / 100,
           p_assistido: Math.round(assistido), p_botao: botao, p_clicou: clicou,
         }),
       }).catch(() => { /* a curva perde um ponto, o vídeo não */ })
@@ -74,13 +77,14 @@ export function abrirVista(o: { src: string; etapa: number; duracao: number }): 
     tempo(seg, mudo, dur) {
       if (fechada || !Number.isFinite(seg)) return
       if (Number.isFinite(dur) && dur > 0) duracao = dur
-      if (ultimoT >= 0) { const d = seg - ultimoT; if (d > 0 && d < 2) assistido += d }
+      // só conta o que tocou em sequência: um pulo (tela cheia do iPhone, voltar e avançar até onde já tinha
+      // visto no mudo) não vira "assistido com som". O mudo e o com som andam separados (o "ouvir" volta ao começo).
+      const d = seg - ultimoT
+      const seguido = ultimoT >= 0 ? d > 0 && d < 2 : seg < 3
+      if (ultimoT >= 0 && seguido) assistido += d
       ultimoT = seg
-      // o mudo e o com som andam separados: o clique para ouvir volta ao começo
-      if (mudo !== mudoAgora && comecou) enviar()
-      mudoAgora = mudo
-      if (mudo) { if (seg > maxMudo) { maxMudo = seg; sujo = true } } else if (seg > maxSom) { maxSom = seg; sujo = true }
-      if (!comecou && seg > 0.5) { comecou = true; enviar(); return }
+      if (seguido) { if (mudo) { if (seg > maxMudo) { maxMudo = seg; sujo = true } } else if (seg > maxSom) { maxSom = seg; sujo = true } }
+      if (!comecou && Math.max(maxSom, maxMudo) > 0.5) { comecou = true; enviar(); return }
       if (sujo && Date.now() - enviadoEm >= INTERVALO) enviar()
     },
     botao() { if (!botao) { botao = true; sujo = true; enviar() } },
