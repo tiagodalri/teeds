@@ -25,7 +25,8 @@ cd "$(dirname "$0")/.."
 # Antes de tudo, a trava dos textos (29/10/2026): palavras proibidas, promessa
 # da I.A., textos em minúscula e erro cru na tela não chegam ao site.
 node scripts/conferir-textos.mjs
-# e a do CSS (03/12/2026): propriedade repetida na mesma regra, que apaga a primeira sem aviso.
+# e a do CSS (03/12/2026): propriedade repetida na mesma regra, que apaga a primeira sem aviso;
+# desde 04/12/2026, também a mesma classe com regra própria em duas telas (o seletor de parceiros virou bola).
 node scripts/conferir-css.mjs
 
 REF_OMNI="scripts/digital-omni.txt"

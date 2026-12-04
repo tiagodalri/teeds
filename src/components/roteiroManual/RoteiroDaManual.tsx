@@ -47,8 +47,8 @@ export function RoteiroDaManual({ aoFechar }: { aoFechar: () => void }) {
   useEffect(() => {
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') aoFechar() }
     window.addEventListener('keydown', esc)
-    document.body.classList.add('est-aberto', 'rmn-aberto')
-    return () => { window.removeEventListener('keydown', esc); document.body.classList.remove('est-aberto', 'rmn-aberto') }
+    document.body.classList.add('sse-aberto', 'rmn-aberto')
+    return () => { window.removeEventListener('keydown', esc); document.body.classList.remove('sse-aberto', 'rmn-aberto') }
   }, [aoFechar])
 
   const montar = (novaSemente = semente) => {

@@ -6280,10 +6280,10 @@ a.entrada-corretora .corretora-topo { grid-area: topo; margin: 0; }
    1. toda janela que cobre a página fica acima de todos os flutuantes (≥ 300);
    2. com uma janela dessas aberta (ou o menu lateral, ou a gaveta de dígitos
       no celular), os flutuantes do pé somem até ela fechar. */
-.aula-modal-fundo, .market-modal-fundo, .cw-fundo, .adm-modal-fundo, .ec-fundo,
+.aula-modal-fundo, .market-modal-fundo, .cw-fundo, .adm-modal-fundo, .exc-fundo,
 .ac-modal-fundo, .ac-confirm-fundo, .app-passos-fundo { z-index: 300; }
-.ec-fundo, .ac-confirm-fundo { z-index: 310; }
-body:has(:is(.aula-modal-fundo, .market-modal-fundo, .cw-fundo, .adm-modal-fundo, .ec-fundo,
+.exc-fundo, .ac-confirm-fundo { z-index: 310; }
+body:has(:is(.aula-modal-fundo, .market-modal-fundo, .cw-fundo, .adm-modal-fundo, .exc-fundo,
   .ac-modal-fundo, .ac-confirm-fundo, .tm-modal, .gp-modal-fundo, .av-folha-fundo, .beta-fundo,
   .ap-modal-fundo, .app-passos-fundo, .vr-modal-fundo, .workspace-sidebar.mobile-open, .pd.pd-movel, .cv-app))
   :is(.barra-inferior, .mcb, .sp-lancador-area, .eq-lancador-area, .app-convite, .av-pilula) { display: none !important; }

@@ -1,0 +1,18 @@
+# Classes com regra própria em mais de uma tela DE PROPÓSITO (revisadas em 04/12/2026).
+# Uma por linha, só o nome (sem o ponto). Nada entra aqui sem conferir que é o mesmo componente.
+
+# O Funil 3D do editor de funis é uma cópia idêntica das regras da aba Anúncios (funil3d.css),
+# para o editor não carregar a aba inteira. Mudou um, muda o outro igual.
+fu
+fu-caixa
+fu-cone
+fu-etapas
+fu-legenda
+fu-n
+fu-nome
+fu-palco
+fu-passa
+fu-texto
+
+# O selo "Ao vivo" do menu (workspace.css) sem animação quando o aparelho pede menos movimento (aovivo.css).
+workspace-aovivo

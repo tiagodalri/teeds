@@ -168,8 +168,8 @@ export function AssistenteDaSessao({ ia: iaInicial, saldo: saldoInicial, conta: 
   useEffect(() => {
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') aoFechar() }
     window.addEventListener('keydown', esc)
-    document.body.classList.add('rel-painel-aberto', 'est-aberto')
-    return () => { window.removeEventListener('keydown', esc); document.body.classList.remove('rel-painel-aberto', 'est-aberto') }
+    document.body.classList.add('rel-painel-aberto', 'sse-aberto')
+    return () => { window.removeEventListener('keydown', esc); document.body.classList.remove('rel-painel-aberto', 'sse-aberto') }
   }, [aoFechar])
 
   const params = parametrosDa(ia)
@@ -287,11 +287,11 @@ export function AssistenteDaSessao({ ia: iaInicial, saldo: saldoInicial, conta: 
   const totalDeTermos = comLV ? 5 : 4
 
   return (
-    <div className="est asi mes ssim-raiz" role="dialog" aria-modal="true" aria-label="Nova simulação" style={{ ['--cor' as string]: cor } as CSSProperties}>
-      <header className="est-topo">
-        <div className="est-marca"><i aria-hidden="true" /><div><b>Nova simulação</b><small>Regule os termômetros, confira a prévia e dê o play</small></div></div>
-        <div className="est-topo-acoes">
-          <button type="button" className="est-fechar" onClick={aoFechar} aria-label="Fechar">×</button>
+    <div className="sse asi mes ssim-raiz" role="dialog" aria-modal="true" aria-label="Nova simulação" style={{ ['--cor' as string]: cor } as CSSProperties}>
+      <header className="sse-topo">
+        <div className="sse-marca"><i aria-hidden="true" /><div><b>Nova simulação</b><small>Regule os termômetros, confira a prévia e dê o play</small></div></div>
+        <div className="sse-topo-acoes">
+          <button type="button" className="sse-fechar" onClick={aoFechar} aria-label="Fechar">×</button>
         </div>
       </header>
 
@@ -310,7 +310,7 @@ export function AssistenteDaSessao({ ia: iaInicial, saldo: saldoInicial, conta: 
           {comModos && (
             <div className="mes-campo">
               <span>Modo</span>
-              <div className="est-seg" role="radiogroup" aria-label="Modo">
+              <div className="sse-seg" role="radiogroup" aria-label="Modo">
                 {(['conservador', 'agressivo'] as const).map((m) => <button key={m} type="button" role="radio" aria-checked={modo === m} className={modo === m ? 'on' : ''} onClick={() => setModo(m)}><b>{NOME_DO_MODO[m]}</b></button>)}
               </div>
             </div>
@@ -324,13 +324,13 @@ export function AssistenteDaSessao({ ia: iaInicial, saldo: saldoInicial, conta: 
           </div>
           <div className="mes-campo">
             <span>A conta aparece como</span>
-            <div className="est-seg" role="radiogroup" aria-label="Conta">
+            <div className="sse-seg" role="radiogroup" aria-label="Conta">
               {(['real', 'demo'] as const).map((k) => <button key={k} type="button" role="radio" aria-checked={conta === k} className={conta === k ? 'on' : ''} onClick={() => setConta(k)}><b>{k === 'real' ? 'Real' : 'Demo'}</b></button>)}
             </div>
           </div>
           <div className="mes-campo">
             <span>A sessão termina em</span>
-            <div className="est-seg asi-sinal" role="radiogroup" aria-label="Lucro ou prejuízo">
+            <div className="sse-seg asi-sinal" role="radiogroup" aria-label="Lucro ou prejuízo">
               {(['lucro', 'prejuizo'] as const).map((s) => <button key={s} type="button" role="radio" aria-checked={sinal === s} className={`${sinal === s ? 'on' : ''} ${s}`} onClick={() => setSinal(s)}><b>{s === 'lucro' ? 'Lucro' : 'Prejuízo'}</b></button>)}
             </div>
           </div>
@@ -377,7 +377,7 @@ export function AssistenteDaSessao({ ia: iaInicial, saldo: saldoInicial, conta: 
             {lucro && (
               <div className="mes-momento">
                 <span>Essa sequência vem</span>
-                <div className="est-seg" role="radiogroup" aria-label="Quando vem a maior sequência">
+                <div className="sse-seg" role="radiogroup" aria-label="Quando vem a maior sequência">
                   {([['comeco', 'No começo'], ['meio', 'No meio'], ['fim', 'Perto do fim']] as const).map(([m, nome]) => (
                     <button key={m} type="button" role="radio" aria-checked={momento === m} className={momento === m ? 'on' : ''} onClick={() => setMomento(m)}><b>{nome}</b></button>
                   ))}
@@ -468,7 +468,7 @@ export function AssistenteDaSessao({ ia: iaInicial, saldo: saldoInicial, conta: 
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h10l3 3v13H5V4z" /><path d="M8 4v5h7V4M8 20v-6h8v6" /></svg>
           {salvoDaIa ? 'Salvar no lugar' : 'Salvar para a próxima'}
         </button>
-        <button type="button" className="est-play" onClick={usar} disabled={!c || calibrando}>
+        <button type="button" className="sse-play" onClick={usar} disabled={!c || calibrando}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg>Dar o play
         </button>
       </footer>

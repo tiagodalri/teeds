@@ -47,14 +47,16 @@ export function FiltroDeParceiros({ opcoes, valor, onTrocar, rotulo = 'Parceiro'
   opcoes: OpcaoDeParceiro[]; valor: string; onTrocar: (id: string) => void; rotulo?: string; className?: string
 }) {
   const caixa = useRef<HTMLDivElement>(null)
-  const [pilula, setPilula] = useState<{ x: number; w: number } | null>(null)
+  const [pilula, setPilula] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
   // a pílula vai até o botão escolhido (e acompanha quando o tamanho muda)
   useLayoutEffect(() => {
     const el = caixa.current
     if (!el) return
     const medir = () => {
       const b = el.querySelector<HTMLElement>('button[aria-pressed="true"]')
-      setPilula(b ? { x: b.offsetLeft, w: b.offsetWidth } : null)
+      // mede também a altura e o topo: a pílula cobre só o botão escolhido, mesmo que a fileira
+      // quebre linha (04/12/2026: com os botões empilhados ela virou uma bola cobrindo todos)
+      setPilula(b ? { x: b.offsetLeft, y: b.offsetTop, w: b.offsetWidth, h: b.offsetHeight } : null)
     }
     medir()
     // no celular a fileira rola de lado: o escolhido vem para a vista
@@ -72,7 +74,7 @@ export function FiltroDeParceiros({ opcoes, valor, onTrocar, rotulo = 'Parceiro'
 
   return (
     <div ref={caixa} className={`fp ${className}`} role="group" aria-label={rotulo}>
-      {pilula && <i className="fp-pilula" style={{ transform: `translateX(${pilula.x}px)`, width: pilula.w }} aria-hidden="true" />}
+      {pilula && <i className="fp-pilula" style={{ transform: `translate(${pilula.x}px, ${pilula.y}px)`, width: pilula.w, height: pilula.h }} aria-hidden="true" />}
       {opcoes.map((o) => {
         const ativo = valor === o.id
         return (

@@ -58,7 +58,7 @@ export function PreviaDaSessao({ roteiro, previa, partida, inicio, segundosAte, 
       {comFoco && (
         <div className="asi-foco">
           <span>A cabine mostra</span>
-          <div className="est-seg" role="radiogroup" aria-label="Momento da prévia">
+          <div className="sse-seg" role="radiogroup" aria-label="Momento da prévia">
             <button type="button" role="radio" aria-checked={opVista === null && foco === 'fim'} className={opVista === null && foco === 'fim' ? 'on' : ''} onClick={() => { setFoco('fim'); setOpVista(null) }}><b>O fim da sessão</b></button>
             <button type="button" role="radio" aria-checked={opVista === null && foco === 'sequencia'} className={opVista === null && foco === 'sequencia' ? 'on' : ''} onClick={() => { setFoco('sequencia'); setOpVista(null) }}><b>O pior momento</b></button>
           </div>
@@ -76,25 +76,25 @@ export function PreviaDaSessao({ roteiro, previa, partida, inicio, segundosAte, 
           </div>
         )
       )}
-      <div className="est-linha">
-        <div className="est-linha-topo">
+      <div className="sse-linha">
+        <div className="sse-linha-topo">
           <span>{n === 0 ? 'Antes da 1ª operação' : n === total ? `Fim · ${total} operações${quando}` : `Depois da operação ${n} de ${total}${quando}`}</span>
           {opSel && (
-            <span className={`est-op ${opSel.ganhou ? 'g' : 'p'}`}>
+            <span className={`sse-op ${opSel.ganhou ? 'g' : 'p'}`}>
               Op. {n}: entrada {usd(opSel.valor)}{opSel.degrau > 0 ? ` (R${opSel.degrau})` : ''} · {opSel.ganhou ? 'ganhou' : 'perdeu'} {dinheiroComSinal(opSel.lucro, 'USD')} · sessão {dinheiroComSinal(opSel.resultado, 'USD')}
             </span>
           )}
         </div>
         <input type="range" min={0} max={total} value={n} onChange={(e) => setOpVista(Number(e.target.value))} aria-label="Momento da sessão" />
-        <div className="est-fita" aria-label="As operações (toque para ver)">
+        <div className="sse-fita" aria-label="As operações (toque para ver)">
           {ops.map((o, i) => (
             <button key={i} type="button" className={`${o.ganhou ? 'g' : 'p'} ${o.degrau > 0 ? 'rec' : ''} ${i + 1 === n ? 'sel' : ''}`}
               onClick={() => setOpVista(i + 1)} aria-label={`Operação ${i + 1}, ${o.ganhou ? 'ganhou' : 'perdeu'}`} />
           ))}
         </div>
-        <div className="est-legenda">
+        <div className="sse-legenda">
           <span><i className="g" />Ganhou</span><span><i className="p" />Perdeu</span><span><i className="rec" />Na recuperação</span>
-          <div className="est-seg asi-abas" role="radiogroup" aria-label="Ver">
+          <div className="sse-seg asi-abas" role="radiogroup" aria-label="Ver">
             {(['cabine', 'operacoes'] as const).map((a) => (
               <button key={a} type="button" role="radio" aria-checked={aba === a} className={aba === a ? 'on' : ''} onClick={() => setAba(a)}>
                 <b>{a === 'cabine' ? 'Cabine' : 'Operações'}</b>
@@ -105,14 +105,14 @@ export function PreviaDaSessao({ roteiro, previa, partida, inicio, segundosAte, 
       </div>
 
       <div className={`asi-previa-corpo aba-${aba}`}>
-        <div className="asi-bloco-cabine est-palco robot-workspace">
+        <div className="asi-bloco-cabine sse-palco robot-workspace">
           <div className="rob-workspace-board modo-lista ssim-quadro">
             <div className="rob-board-slot aberta">
               <CabineDaSessao roteiro={roteiro} estado={foto.estado} trecho={foto.trecho} inicio={inicio} />
             </div>
           </div>
         </div>
-        <div className="asi-bloco-tabela est-tabela ssim-tabela">
+        <div className="asi-bloco-tabela sse-tabela ssim-tabela">
           <div className="ssim-tabela-rolo" ref={rolo}>
             <table>
               <thead><tr><th>#</th><th>Entrada</th><th>Resultado</th><th>Sessão</th><th>Saldo</th></tr></thead>

@@ -59,9 +59,9 @@ const reais = (v: number) => `R$ ${v.toLocaleString('pt-BR', { minimumFractionDi
 function Retencao({ base, marcos, rotulo }: { base: number; marcos: Array<[string, number]>; rotulo: string }) {
   // a barra mais alta é a do primeiro marco: dá para ler o formato da queda; o número em cima é o % real
   const topo = Math.max(1, ...marcos.map(([, v]) => v))
-  return <div className="fp-ret" aria-label={rotulo}>
-    {marcos.map(([nome, v]) => { const p = pc(v, base); return <div key={nome} className="fp-ret-col" title={`${num(v)} pessoas viram ${nome} (${p}% de ${num(base)})`}>
-      <span className="fp-ret-pc">{p}%</span>
+  return <div className="fnp-ret" aria-label={rotulo}>
+    {marcos.map(([nome, v]) => { const p = pc(v, base); return <div key={nome} className="fnp-ret-col" title={`${num(v)} pessoas viram ${nome} (${p}% de ${num(base)})`}>
+      <span className="fnp-ret-pc">{p}%</span>
       <i style={{ ['--h' as string]: `${Math.max(4, Math.round((v / topo) * 100))}%` }} />
       <small>{nome}</small>
     </div> })}
@@ -70,28 +70,28 @@ function Retencao({ base, marcos, rotulo }: { base: number; marcos: Array<[strin
 
 /** A linha de números no pé do cartão. */
 export const PixelDoCartao = memo(function PixelDoCartao({ d }: { d: PixelDoBloco }) {
-  if (d.tipo === 'mensagem') return <div className="fp fp-msg"><span className="fp-dot" /><b>{num(d.pessoas)}</b><span>{d.pessoas === 1 ? 'pessoa abriu o link' : 'pessoas abriram o link'}</span></div>
+  if (d.tipo === 'mensagem') return <div className="fnp fnp-msg"><span className="fnp-dot" /><b>{num(d.pessoas)}</b><span>{d.pessoas === 1 ? 'pessoa abriu o link' : 'pessoas abriram o link'}</span></div>
   if (d.tipo === 'anuncio') {
     const m = d.m, v3 = m.video3s || 0
-    return <div className="fp">
-      <div className="fp-linha">
+    return <div className="fnp">
+      <div className="fnp-linha">
         <span><b><Conta v={m.impressoes || 0} fmt={num} /></b><small>impressões</small></span>
         <span><b>{(m.ctrLink || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%</b><small>CTR</small></span>
         <span><b><Conta v={m.cadastros || 0} fmt={num} /></b><small>{m.cadastros ? `${reais((m.gasto || 0) / m.cadastros)} cada` : 'cadastros'}</small></span>
       </div>
-      {v3 > 0 && <><div className="fp-video"><span>▶ <b>{num(v3)}</b> views</span><span><b>{pc(m.thruplay || 0, v3)}%</b> ThruPlay</span></div>
+      {v3 > 0 && <><div className="fnp-video"><span>▶ <b>{num(v3)}</b> views</span><span><b>{pc(m.thruplay || 0, v3)}%</b> ThruPlay</span></div>
         <Retencao base={v3} rotulo="Quanto do vídeo do anúncio foi visto" marcos={[['25%', m.p25 || 0], ['50%', m.p50 || 0], ['75%', m.p75 || 0], ['95%', m.p95 || 0], ['100%', m.p100 || 0]]} /></>}
     </div>
   }
   const p = d.p
-  if (!p.pessoas) return <div className="fp fp-vazio"><span className="fp-dot apagado" />Sem visitas no período</div>
-  return <div className="fp">
-    <div className="fp-linha">
+  if (!p.pessoas) return <div className="fnp fnp-vazio"><span className="fnp-dot apagado" />Sem visitas no período</div>
+  return <div className="fnp">
+    <div className="fnp-linha">
       <span><b><Conta v={p.pessoas} fmt={num} /></b><small>{p.pessoas === 1 ? 'pessoa' : 'pessoas'}</small></span>
       <span><b>{pc(p.r50, p.pessoas)}%</b><small>rolaram metade</small></span>
       {p.form_comecou > 0 ? <span><b>{pc(p.form_enviou, p.form_comecou)}%</b><small>enviaram</small></span> : <span><b>{pc(p.cliques, p.pessoas)}%</b><small>clicaram</small></span>}
     </div>
-    {p.video_play > 0 && <><div className="fp-video"><span>▶ <b>{num(p.video_play)}</b> deram play</span><span><b>{pc(p.video_play, p.pessoas)}%</b> das pessoas</span></div>
+    {p.video_play > 0 && <><div className="fnp-video"><span>▶ <b>{num(p.video_play)}</b> deram play</span><span><b>{pc(p.video_play, p.pessoas)}%</b> das pessoas</span></div>
       <Retencao base={p.video_play} rotulo="Quanto do vídeo da página foi visto" marcos={[['25%', p.v25], ['50%', p.v50], ['75%', p.v75], ['95%', p.v95], ['100%', p.v100]]} /></>}
   </div>
 })
@@ -99,25 +99,25 @@ export const PixelDoCartao = memo(function PixelDoCartao({ d }: { d: PixelDoBloc
 /** Uma barra de funil: o valor, o rótulo e quanto ele é da base. */
 function Degrau({ rotulo, v, base, dica }: { rotulo: string; v: number; base: number; dica?: string }) {
   const p = pc(v, base)
-  return <div className="fp-degrau" title={dica}>
-    <div className="fp-degrau-txt"><span>{rotulo}</span><b>{num(v)}</b><em>{base ? `${p}%` : ''}</em></div>
-    <div className="fp-degrau-barra"><i style={{ ['--w' as string]: `${Math.min(100, Math.max(base ? p : 0, v ? 2 : 0))}%` }} /></div>
+  return <div className="fnp-degrau" title={dica}>
+    <div className="fnp-degrau-txt"><span>{rotulo}</span><b>{num(v)}</b><em>{base ? `${p}%` : ''}</em></div>
+    <div className="fnp-degrau-barra"><i style={{ ['--w' as string]: `${Math.min(100, Math.max(base ? p : 0, v ? 2 : 0))}%` }} /></div>
   </div>
 }
 
 /** O detalhe completo no painel do cartão. */
 export function PixelDetalhado({ d, pixelMeta }: { d: PixelDoBloco; pixelMeta: Array<{ nome: string; total: number }> }) {
-  if (d.tipo === 'mensagem') return <section className="fp-det">
+  if (d.tipo === 'mensagem') return <section className="fnp-det">
     <h4>Link da mensagem</h4>
-    <p className="fp-det-nota">Pessoas que abriram o link curto desta mensagem (código <code>{d.codigo}</code>) no período.</p>
-    <div className="fp-grande"><b>{num(d.pessoas)}</b><span>{d.pessoas === 1 ? 'pessoa' : 'pessoas'}</span></div>
+    <p className="fnp-det-nota">Pessoas que abriram o link curto desta mensagem (código <code>{d.codigo}</code>) no período.</p>
+    <div className="fnp-grande"><b>{num(d.pessoas)}</b><span>{d.pessoas === 1 ? 'pessoa' : 'pessoas'}</span></div>
   </section>
   if (d.tipo === 'anuncio') {
     const m = d.m, v3 = m.video3s || 0
-    return <section className="fp-det">
+    return <section className="fnp-det">
       <h4>Na Meta</h4>
-      <p className="fp-det-nota">{d.nomes.length === 1 ? d.nomes[0] : `${d.nomes.length} anúncios com este código, somados`}</p>
-      <div className="fp-grade">
+      <p className="fnp-det-nota">{d.nomes.length === 1 ? d.nomes[0] : `${d.nomes.length} anúncios com este código, somados`}</p>
+      <div className="fnp-grade">
         <span><small>Investido</small><b>{reais(m.gasto || 0)}</b></span>
         <span><small>Impressões</small><b>{num(m.impressoes || 0)}</b></span>
         <span><small>Alcance</small><b>{num(m.alcance || 0)}</b></span>
@@ -141,11 +141,11 @@ export function PixelDetalhado({ d, pixelMeta }: { d: PixelDoBloco; pixelMeta: A
     </section>
   }
   const p = d.p
-  return <section className="fp-det">
+  return <section className="fnp-det">
     <h4>Pixel da página</h4>
-    <p className="fp-det-nota"><code>{d.caminho}</code> · pessoas únicas no período, pelo nosso rastreio</p>
-    {!p.pessoas ? <p className="fp-det-nota">Ninguém visitou esta página no período.</p> : <>
-      <div className="fp-grande"><b><Conta v={p.pessoas} fmt={num} /></b><span>{p.pessoas === 1 ? 'pessoa' : 'pessoas'} · {num(p.visitas)} {p.visitas === 1 ? 'visita' : 'visitas'}</span></div>
+    <p className="fnp-det-nota"><code>{d.caminho}</code> · pessoas únicas no período, pelo nosso rastreio</p>
+    {!p.pessoas ? <p className="fnp-det-nota">Ninguém visitou esta página no período.</p> : <>
+      <div className="fnp-grande"><b><Conta v={p.pessoas} fmt={num} /></b><span>{p.pessoas === 1 ? 'pessoa' : 'pessoas'} · {num(p.visitas)} {p.visitas === 1 ? 'visita' : 'visitas'}</span></div>
       <Degrau rotulo="Rolou 25%" v={p.r25} base={p.pessoas} />
       <Degrau rotulo="Rolou 50%" v={p.r50} base={p.pessoas} />
       <Degrau rotulo="Rolou 75%" v={p.r75} base={p.pessoas} />

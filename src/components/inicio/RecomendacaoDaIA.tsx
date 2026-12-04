@@ -114,63 +114,63 @@ export function RecomendacaoDaIA({ aoLigar, aoMudar, ciclo, membros }: Props) {
   const mover = (e: React.PointerEvent) => {
     if (e.pointerType !== 'mouse' || !cartao.current) return
     const r = cartao.current.getBoundingClientRect()
-    cartao.current.style.setProperty('--rc-mx', ((e.clientX - r.left) / r.width - 0.5).toFixed(3))
-    cartao.current.style.setProperty('--rc-my', ((e.clientY - r.top) / r.height - 0.5).toFixed(3))
+    cartao.current.style.setProperty('--ria-mx', ((e.clientX - r.left) / r.width - 0.5).toFixed(3))
+    cartao.current.style.setProperty('--ria-my', ((e.clientY - r.top) / r.height - 0.5).toFixed(3))
   }
-  const soltar = () => { cartao.current?.style.setProperty('--rc-mx', '0'); cartao.current?.style.setProperty('--rc-my', '0') }
+  const soltar = () => { cartao.current?.style.setProperty('--ria-mx', '0'); cartao.current?.style.setProperty('--ria-my', '0') }
 
   return (
-    <section ref={cartao} className={`rc ${analisando ? 'analisando' : 'pronta'}`} aria-labelledby="rc-titulo" aria-busy={analisando}
+    <section ref={cartao} className={`ria ${analisando ? 'analisando' : 'pronta'}`} aria-labelledby="ria-titulo" aria-busy={analisando}
       onPointerMove={mover} onPointerLeave={soltar}>
-      <span className="rc-fotos" aria-hidden="true">
+      <span className="ria-fotos" aria-hidden="true">
         {fotos.map((f) => <img key={f.id} src={f.src} srcSet={f.srcSet} sizes="(max-width: 700px) 100vw, 60vw" alt="" loading="lazy" decoding="async" className={vista?.id === f.id ? 'vista' : ''} />)}
       </span>
-      <i className="rc-veu" aria-hidden="true" />
-      <i className="rc-luz" aria-hidden="true" />
+      <i className="ria-veu" aria-hidden="true" />
+      <i className="ria-luz" aria-hidden="true" />
       {/* o reflexo de vidro: uma luz diagonal atravessa o cartão inteiro de vez em quando */}
-      {!analisando && <><i className="rc-reflexo metal" aria-hidden="true" key={`metal-${rec?.de ?? 0}`}><b /></i><i className="rc-reflexo vidro" aria-hidden="true" key={`vidro-${rec?.de ?? 0}`}><b /></i></>}
-      <i className="rc-scan" aria-hidden="true" />
-      <i className="rc-grao" aria-hidden="true" />
+      {!analisando && <><i className="ria-reflexo metal" aria-hidden="true" key={`metal-${rec?.de ?? 0}`}><b /></i><i className="ria-reflexo vidro" aria-hidden="true" key={`vidro-${rec?.de ?? 0}`}><b /></i></>}
+      <i className="ria-scan" aria-hidden="true" />
+      <i className="ria-grao" aria-hidden="true" />
 
-      <div className="rc-corpo">
-        <header className="rc-topo">
-          <span id="rc-titulo" className="rc-rotulo"><i aria-hidden="true" /><span><span className="rc-rotulo-ia">I.A. </span>Recomendada agora</span></span>
+      <div className="ria-corpo">
+        <header className="ria-topo">
+          <span id="ria-titulo" className="ria-rotulo"><i aria-hidden="true" /><span><span className="ria-rotulo-ia">I.A. </span>Recomendada agora</span></span>
           {rec && !analisando && (
-            <span className="rc-validade" title={`Nova análise em ${faltaTexto}`}>
+            <span className="ria-validade" title={`Nova análise em ${faltaTexto}`}>
               <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" className="trilho" /><circle cx="10" cy="10" r="8" className="arco" style={{ strokeDashoffset: `${(50.27 * (1 - resta)).toFixed(2)}` }} /></svg>
               Válida até <b>{hora(rec.ate)}</b>
             </span>
           )}
         </header>
 
-        <div className="rc-meio" aria-live="polite">
+        <div className="ria-meio" aria-live="polite">
           {analisando ? (
             <>
-              <span className="rc-sobre rc-analisando">Analisando o mercado para a próxima meia hora</span>
-              <h3 className="rc-nome roleta" key={roleta}>{vista && <LogotipoDaIA nome={vista.nome} id={vista.id} fio sobreFoto />}</h3>
-              <span className="rc-pontos" aria-hidden="true">{IAS.map((x, i) => <i key={x.id} className={i === roleta ? 'aceso' : ''} />)}</span>
+              <span className="ria-sobre ria-analisando">Analisando o mercado para a próxima meia hora</span>
+              <h3 className="ria-nome roleta" key={roleta}>{vista && <LogotipoDaIA nome={vista.nome} id={vista.id} fio sobreFoto />}</h3>
+              <span className="ria-pontos" aria-hidden="true">{IAS.map((x, i) => <i key={x.id} className={i === roleta ? 'aceso' : ''} />)}</span>
             </>
           ) : ia && rec ? (
-            <div className="rc-revela" key={rec.de}>
-              <span className="rc-sobre">Na análise das {hora(rec.de)}, o mercado ficou alinhado com a estratégia da</span>
-              <h3 className="rc-nome"><LogotipoDaIA nome={ia.nome} id={ia.id} fio sobreFoto /></h3>
-              <div className="rc-acoes">
-                <button type="button" className="in-pilula ouro rc-ligar" onClick={() => aoLigar(ia.id)}>
+            <div className="ria-revela" key={rec.de}>
+              <span className="ria-sobre">Na análise das {hora(rec.de)}, o mercado ficou alinhado com a estratégia da</span>
+              <h3 className="ria-nome"><LogotipoDaIA nome={ia.nome} id={ia.id} fio sobreFoto /></h3>
+              <div className="ria-acoes">
+                <button type="button" className="in-pilula ouro ria-ligar" onClick={() => aoLigar(ia.id)}>
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" /></svg>Ligar a {ia.curto}
                 </button>
-                {segunda && <button type="button" className="in-pilula rc-segunda" onClick={() => aoLigar(segunda.id)}>Também alinhada: <b>{segunda.curto}</b></button>}
+                {segunda && <button type="button" className="in-pilula ria-segunda" onClick={() => aoLigar(segunda.id)}>Também alinhada: <b>{segunda.curto}</b></button>}
               </div>
             </div>
           ) : null}
         </div>
 
-        <footer className="rc-base">
-          {membros && !analisando ? <span className="rc-prova"><span className="rc-rostos" aria-hidden="true"><i /><i /><i /></span><b>{membros}</b> membros ligaram a {ia?.curto} nesta meia hora</span> : <span />}
-          {rec && !analisando && <span className="rc-falta">Nova análise em <b>{faltaTexto}</b></span>}
+        <footer className="ria-base">
+          {membros && !analisando ? <span className="ria-prova"><span className="ria-rostos" aria-hidden="true"><i /><i /><i /></span><b>{membros}</b> membros ligaram a {ia?.curto} nesta meia hora</span> : <span />}
+          {rec && !analisando && <span className="ria-falta">Nova análise em <b>{faltaTexto}</b></span>}
         </footer>
       </div>
       {/* a validade escorrendo na base do cartão */}
-      <span className="rc-tempo" aria-hidden="true"><i style={{ transform: `scaleX(${analisando ? 1 : resta})` }} /></span>
+      <span className="ria-tempo" aria-hidden="true"><i style={{ transform: `scaleX(${analisando ? 1 : resta})` }} /></span>
     </section>
   )
 }

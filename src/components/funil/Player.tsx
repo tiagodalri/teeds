@@ -48,21 +48,21 @@ export function PlayerDoFunil({ src, capa, auto = false, topo = false, rotulo }:
   }
   const p = total ? (agora / total) * 100 : 0
 
-  return <div ref={caixa} className={`fp ${tocando ? 'tocando' : ''} ${topo ? 'topo' : ''}`} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+  return <div ref={caixa} className={`fnv ${tocando ? 'tocando' : ''} ${topo ? 'topo' : ''}`} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
     <video ref={v} src={src} poster={capa || undefined} playsInline preload="metadata"
       onClick={alternar}
       onPlay={() => setTocando(true)} onPause={() => setTocando(false)} onEnded={() => setTocando(false)}
       onWaiting={() => setEsperando(true)} onPlaying={() => setEsperando(false)} onCanPlay={() => setEsperando(false)}
       onLoadedMetadata={(e) => setTotal(e.currentTarget.duration)} onDurationChange={(e) => setTotal(e.currentTarget.duration)}
       onTimeUpdate={(e) => setAgora(e.currentTarget.currentTime)} onVolumeChange={(e) => setMudo(e.currentTarget.muted)} onError={() => setErro(true)} />
-    {!tocando && !erro && <button className="fp-play" onClick={() => void tocar()} aria-label="Assistir"><span>▶</span>{rotulo && <small>{rotulo}</small>}</button>}
-    {tocando && esperando && <span className="fp-girando" aria-hidden="true" />}
-    {erro && <button className="fp-erro" onClick={() => void tocar()}>Não carregou. Toque para tentar de novo</button>}
-    {tocando && mudo && !eleMutou.current && <button className="fp-som-aviso" onClick={() => { const el = v.current; if (el) el.muted = false }}>🔇 Toque para ouvir</button>}
-    <div className="fp-barra">
+    {!tocando && !erro && <button className="fnv-play" onClick={() => void tocar()} aria-label="Assistir"><span>▶</span>{rotulo && <small>{rotulo}</small>}</button>}
+    {tocando && esperando && <span className="fnv-girando" aria-hidden="true" />}
+    {erro && <button className="fnv-erro" onClick={() => void tocar()}>Não carregou. Toque para tentar de novo</button>}
+    {tocando && mudo && !eleMutou.current && <button className="fnv-som-aviso" onClick={() => { const el = v.current; if (el) el.muted = false }}>🔇 Toque para ouvir</button>}
+    <div className="fnv-barra">
       <button onClick={alternar} aria-label={tocando ? 'Pausar' : 'Tocar'}>{tocando ? '❚❚' : '▶'}</button>
-      <div className="fp-trilho" onPointerDown={pular} role="slider" aria-label="Posição do vídeo" aria-valuemin={0} aria-valuemax={Math.round(total)} aria-valuenow={Math.round(agora)}><i style={{ width: `${p}%` }} /></div>
-      <span className="fp-tempo">{tempo(agora)} / {tempo(total)}</span>
+      <div className="fnv-trilho" onPointerDown={pular} role="slider" aria-label="Posição do vídeo" aria-valuemin={0} aria-valuemax={Math.round(total)} aria-valuenow={Math.round(agora)}><i style={{ width: `${p}%` }} /></div>
+      <span className="fnv-tempo">{tempo(agora)} / {tempo(total)}</span>
       <button onClick={() => { const el = v.current; if (el) { el.muted = !el.muted; eleMutou.current = el.muted } }} aria-label={mudo ? 'Ligar o som' : 'Tirar o som'}>{mudo ? '🔇' : '🔊'}</button>
       <button onClick={telaCheia} aria-label="Tela cheia">⤢</button>
     </div>

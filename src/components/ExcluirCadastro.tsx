@@ -50,38 +50,38 @@ export function ExcluirCadastro({ sessao, marca, cliente, fechar, excluido }: {
   }
 
   return (
-    <div className="adm-modal-fundo ec-fundo" onMouseDown={() => { if (!ocupado) fechar() }}>
-      <section className="adm-modal ec-modal" role="alertdialog" aria-modal="true" aria-labelledby="ec-titulo" onMouseDown={(e) => e.stopPropagation()}>
+    <div className="adm-modal-fundo exc-fundo" onMouseDown={() => { if (!ocupado) fechar() }}>
+      <section className="adm-modal exc-modal" role="alertdialog" aria-modal="true" aria-labelledby="exc-titulo" onMouseDown={(e) => e.stopPropagation()}>
         <header>
-          <h3 id="ec-titulo">Excluir cadastro</h3>
+          <h3 id="exc-titulo">Excluir cadastro</h3>
           <button type="button" aria-label="Fechar" disabled={ocupado} onClick={fechar}><IconeFechar /></button>
         </header>
-        <div className="ec-corpo">
-          <div className="ec-pessoa">
+        <div className="exc-corpo">
+          <div className="exc-pessoa">
             <i>{(cliente.nome || email || '?')[0].toUpperCase()}</i>
             <span><b>{cliente.nome || 'Sem nome'}</b><small>{email}</small></span>
           </div>
-          <p className="ec-aviso">
+          <p className="exc-aviso">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9.5 17h-19L12 3zM12 10v4.5M12 17.5v.01" /></svg>
             <span>
               Apaga de vez {todas ? 'em todas as plataformas' : `na ${nomeDaMarca}`}: o login, a ficha, as operações, as contas da corretora ligadas,
               as conversas e os arquivos do suporte, o pedido de cadastro e o lead. <b>Não dá para desfazer.</b>
             </span>
           </p>
-          <label className="ec-campo" htmlFor="ec-email">
+          <label className="exc-campo" htmlFor="exc-email">
             <span>Para confirmar, digite o e-mail do cliente</span>
             <input
-              id="ec-email" type="email" inputMode="email" autoComplete="off" autoCapitalize="none" spellCheck={false}
+              id="exc-email" type="email" inputMode="email" autoComplete="off" autoCapitalize="none" spellCheck={false}
               placeholder={email} value={digitado} disabled={ocupado} autoFocus
               onChange={(e) => { setDigitado(e.target.value); setErro(null) }}
               onKeyDown={(e) => { if (e.key === 'Enter') void excluir() }}
             />
           </label>
-          {erro && <p className="ec-erro" role="alert">{erro}</p>}
+          {erro && <p className="exc-erro" role="alert">{erro}</p>}
         </div>
         <footer>
-          <button type="button" className="ec-voltar" disabled={ocupado} onClick={fechar}>Cancelar</button>
-          <button type="button" className="ec-excluir" disabled={!confere || ocupado} onClick={() => void excluir()}>
+          <button type="button" className="exc-voltar" disabled={ocupado} onClick={fechar}>Cancelar</button>
+          <button type="button" className="exc-excluir" disabled={!confere || ocupado} onClick={() => void excluir()}>
             {ocupado ? 'Excluindo…' : 'Excluir de vez'}
           </button>
         </footer>
