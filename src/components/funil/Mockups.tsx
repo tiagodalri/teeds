@@ -112,18 +112,52 @@ function MockEmail({ b }: { b: Bloco }) {
   </div>
 }
 
+/* 04/12/2026 (Tiago: "quando for criativo, quero o preview do criativo certinho"): o anúncio como ele aparece
+   no Stories/Reels: o criativo em 9:16 ocupando a tela inteira, o perfil em cima, o texto e o botão embaixo.
+   Antes a faixa do perfil caía no alto de um celular quase todo preto. Sem criativo ainda, o cartão diz isso. */
 function MockAnuncio({ b, mini, tocar }: { b: Bloco; mini?: boolean; tocar?: boolean }) {
-  const v = mini ? '' : txt(b.conteudo, 'video'), capa = txt(b.conteudo, 'capa')
+  const video = txt(b.conteudo, 'video'), capa = txt(b.conteudo, 'capa')
+  const v = mini ? '' : video
   const perfil = PERFIL[useContext(ParceiroDoFunil) ?? ''] ?? PERFIL.n
   const rede = redeDoBloco('anuncio', b.conteudo) ?? 'meta'
+  const aGravar = !video
   return <Celular>
-    <div className="fm-ad">
-      {v ? <PlayerDoFunil src={v} capa={capa || undefined} auto={tocar} topo /> : capa ? <img decoding="async" src={capa} alt="" draggable={false} /> : <div className="fm-ad-vazio">Sem vídeo ainda</div>}
-      <div className="fm-ad-pe"><div className="fm-ad-perfil"><span className="fm-av foto"><img decoding="async" src={perfil.foto} alt="" /></span><b>{perfil.nome}</b><small>{rede === 'google' ? 'Anúncio' : 'Patrocinado'}</small><LogoDaRede rede={rede} className="fm-ad-rede" /></div>
+    <div className={`fm-ad ${aGravar ? 'a-gravar' : ''}`}>
+      {v ? <PlayerDoFunil src={v} capa={capa || undefined} auto={tocar} topo /> : capa ? <img className="fm-ad-midia" decoding="async" src={capa} alt="" draggable={false} /> : null}
+      <div className="fm-ad-topo"><span className="fm-av foto"><img decoding="async" src={perfil.foto} alt="" /></span><span className="fm-ad-nome"><b>{perfil.nome}</b><small>{rede === 'google' ? 'Anúncio' : 'Patrocinado'}</small></span><LogoDaRede rede={rede} className="fm-ad-rede" /></div>
+      {aGravar && <div className="fm-ad-vazio"><b>Criativo a gravar</b>{txt(b.conteudo, 'notas') && <small>{txt(b.conteudo, 'notas')}</small>}</div>}
+      <div className="fm-ad-pe">
         {txt(b.conteudo, 'texto') && <p>{txt(b.conteudo, 'texto')}</p>}
-        <span className="fm-botao cheio">{txt(b.conteudo, 'botao') || 'Cadastre-se'}</span></div>
+        <span className="fm-botao cheio">{txt(b.conteudo, 'botao') || 'Saiba mais'}</span></div>
     </div>
   </Celular>
+}
+
+/* 04/12/2026 (Tiago: "quero ver exatamente o layout da página em questão em cada etapa"): quando o bloco tem o
+   retrato da página (a foto da página real, tirada por fotografar-paginas.mjs), o cartão mostra a página de
+   verdade no lugar do desenho. No cartão: a primeira tela; com o mouse em cima, a página rola sozinha. No painel:
+   a página inteira, que rola dentro do celular; ou os passos reais lado a lado (`passos`, no quiz). */
+const TELA_L = 276, TELA_A = 546
+function MockRetrato({ b, mini, rolar, tocar }: { b: Bloco; mini?: boolean; rolar?: boolean; tocar?: boolean }) {
+  const retrato = txt(b.conteudo, 'retrato'), inteira = txt(b.conteudo, 'retratoInteiro')
+  const alt = Number(b.conteudo.retratoAltura) || 0
+  const passos = lista(b.conteudo, 'passos')
+  const url = txt(b.conteudo, 'url')
+  const barra = url ? <div className="fm-url">🔒 {url.replace(/^https?:\/\//, '')}</div> : undefined
+  const video = b.tipo === 'pagina' ? lista(b.conteudo, 'secoes').find((x) => txt(x, 'video')) : undefined
+  if (!mini && passos.length > 0) return <div className="fm-passos">
+    {passos.map((x, i) => <figure key={i}><Celular barra={barra}><img className="fm-retrato" decoding="async" loading="lazy" src={txt(x, 'img')} alt="" draggable={false} /></Celular><figcaption><b>{i + 1}</b>{txt(x, 'nome')}</figcaption></figure>)}
+  </div>
+  const desce = alt > 0 ? Math.max(0, Math.round((alt * TELA_L) / 390 - TELA_A)) : 0
+  return <>
+    <Celular barra={barra}>
+      <div className={`fm-retrato-caixa ${mini ? 'mini' : ''}`}>
+        <img className="fm-retrato" decoding="async" loading={mini ? 'lazy' : undefined} src={mini || !inteira ? retrato : inteira} alt="" draggable={false} />
+        {mini && rolar && inteira && desce > 0 && <img className="fm-retrato rola" decoding="async" src={inteira} alt="" draggable={false} style={{ ['--d' as string]: `-${desce}px`, animationDuration: `${Math.max(6, Math.round(desce / 110))}s` }} />}
+      </div>
+    </Celular>
+    {!mini && video && <div className="fm-retrato-video"><small>O vídeo desta página</small><PlayerDoFunil src={txt(video, 'video')} capa={txt(video, 'capa') || undefined} auto={tocar} rotulo={txt(video, 'rotuloVideo') || undefined} /></div>}
+  </>
 }
 
 function MockAula({ b }: { b: Bloco }) {
@@ -151,7 +185,8 @@ function MockSimples({ b }: { b: Bloco }) {
   return <div className={`fm-simples t-${b.tipo}`}>{corpo}</div>
 }
 
-export function Mockup({ bloco, mini, tocar }: { bloco: Bloco; mini?: boolean; tocar?: boolean }) {
+export function Mockup({ bloco, mini, tocar, rolar }: { bloco: Bloco; mini?: boolean; tocar?: boolean; rolar?: boolean }) {
+  if (bloco.tipo !== 'anuncio' && txt(bloco.conteudo, 'retrato')) return <MockRetrato b={bloco} mini={mini} rolar={rolar} tocar={tocar} />
   switch (bloco.tipo) {
     case 'pagina': return <MockPagina b={bloco} mini={mini} tocar={tocar} />
     case 'formulario': return <MockFormulario b={bloco} />

@@ -53,6 +53,8 @@ export const TIPOS: TipoDoCatalogo[] = [
   { id: 'pagina', nome: 'Página', cor: 'var(--fe-pagina)', sigla: 'PG', explica: 'Uma página do site, com as seções na ordem.',
     campos: [
       { chave: 'url', rotulo: 'Endereço', tipo: 'texto', dica: 'Ex.: globalflytrade.com/n/aula' },
+      { chave: 'retrato', rotulo: 'Foto da página real (a primeira tela)', tipo: 'link', dica: '/aulas-globalfly/funil/paginas/… .webp' },
+      { chave: 'retratoInteiro', rotulo: 'Foto da página inteira', tipo: 'link', dica: '/aulas-globalfly/funil/paginas/…-inteira.webp' },
       { chave: 'secoes', rotulo: 'Seções', tipo: 'lista', item: 'Seção', itens: [
         { chave: 'titulo', rotulo: 'Título', tipo: 'texto' },
         { chave: 'texto', rotulo: 'Texto', tipo: 'area' },

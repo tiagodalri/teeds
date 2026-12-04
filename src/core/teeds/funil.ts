@@ -14,6 +14,7 @@
  * A tela fala com `FunilApi`: o site usa o banco (`funilDoBanco`); o laboratório
  * usa dados em memória.
  */
+import type { Anuncio } from './anuncios'
 import { SUPABASE } from './config'
 import type { SessaoTeeds } from './conta'
 import { assinarMudancas } from './realtime'
@@ -69,7 +70,8 @@ export interface DetalhesDoFunil {
   paginas: Record<string, NumerosDaPagina>
   /** utm_content da mensagem -> pessoas que chegaram pelo link dela */
   mensagens: Record<string, number>
-  anuncios: Array<{ id: string; nome: string; m: Record<string, number> }>
+  /** `bruto` = o anúncio inteiro como a aba Anúncios usa (para a prévia da própria Meta no painel do cartão). */
+  anuncios: Array<{ id: string; nome: string; m: Record<string, number>; bruto?: Anuncio }>
   pixel: Array<{ nome: string; total: number }>
   em: string
 }
@@ -113,6 +115,8 @@ export interface FunilApi {
   detalhes?: (parceiro: string, de: string, ate: string) => Promise<DetalhesDoFunil>
   /** 04/12/2026: a retenção das VSLs da /<parceiro>/trafego, segundo a segundo (teeds_vsl_retencao). */
   retencao?: (parceiro: string, de: string, ate: string) => Promise<RetencaoDaVsl>
+  /** A sessão de quem está olhando: o painel do anúncio pede a prévia da própria Meta com ela. */
+  sessao?: SessaoTeeds
   /** Ao vivo: o que outra pessoa muda chega aqui. Devolve a função que fecha. */
   ouvir: (mapaId: string, aoMudar: (m: MudancaDoFunil) => void) => () => void
 }
@@ -159,6 +163,7 @@ export function funilDoBanco(sessao: SessaoTeeds, marca: string = MARCA.id): Fun
     return l[0]
   }
   return {
+    sessao,
     async listarMapas() { return ((await rest<any[]>(`/funil_mapas?marca=eq.${marca}&select=*&order=criado_em.asc`)) ?? []).map(doMapa) },
     async criarMapa(nome, parceiro) { return doMapa(um(await rest<any[]>('/funil_mapas', { method: 'POST', headers: devolver, body: JSON.stringify({ nome, parceiro, marca }) }))) },
     async renomearMapa(id, nome) { return doMapa(um(await rest<any[]>(`/funil_mapas?id=eq.${id}`, { method: 'PATCH', headers: devolver, body: JSON.stringify({ nome }) }))) },
@@ -227,7 +232,7 @@ export function funilDoBanco(sessao: SessaoTeeds, marca: string = MARCA.id): Fun
       ])
       return {
         paginas: pg?.paginas ?? {}, mensagens: pg?.mensagens ?? {},
-        anuncios: Array.isArray(meta?.anuncios) ? meta.anuncios.map((a: any) => ({ id: String(a.id), nome: String(a.nome ?? ''), m: a.m ?? {} })) : [],
+        anuncios: Array.isArray(meta?.anuncios) ? meta.anuncios.map((a: any) => ({ id: String(a.id), nome: String(a.nome ?? ''), m: a.m ?? {}, bruto: a?.criativo ? a as Anuncio : undefined })) : [],
         pixel: Array.isArray(meta?.pixel?.eventos) ? meta.pixel.eventos : [],
         em: new Date().toISOString(),
       }

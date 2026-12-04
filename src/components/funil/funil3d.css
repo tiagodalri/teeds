@@ -1,6 +1,6 @@
 /* As regras do Funil 3D (cópia de admin-anuncios.css), para o editor de funis usar sem carregar a aba Anúncios inteira. */
-.fe-funil3d { --aa-ouro: #C9A24A; --aa-borda: #1A2D45; --aa-suave: #93A6BD; }
-.fu { --fu-ouro: var(--aa-ouro); --fu-aco: #7C9CC4; --fu-h: 74px; --fu-boca: 56px; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); grid-template-rows: var(--fu-boca) auto; }
+.fe-funil3d { --aa-ouro: #C9A24A; --aa-borda: var(--fk-borda); --aa-suave: var(--fk-mut); }
+.fu { --fu-ouro: var(--aa-ouro); --fu-aco: var(--fk-mut2); --fu-h: 74px; --fu-boca: 56px; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); grid-template-rows: var(--fu-boca) auto; }
 /* o palco ocupa as duas linhas: a de cima (--fu-boca) é a folga da boca do funil */
 .fu-palco { position: relative; min-width: 0; grid-column: 1; grid-row: 1 / 3; }
 /* o canvas fica solto no palco: o tamanho dele nunca empurra a altura do funil */
@@ -14,7 +14,7 @@
 .fu-etapas li::before { content: ''; position: absolute; left: 14px; top: 0; bottom: 0; width: 2px; background: color-mix(in srgb, var(--fu-cor) 30%, transparent); }
 .fu-etapas li:first-child::before { top: 50%; }
 .fu-etapas li:last-child::before { bottom: 50%; }
-.fu-n { position: relative; z-index: 1; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--fu-cor); color: #051528; font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 4px var(--bg); transition: transform .25s; }
+.fu-n { position: relative; z-index: 1; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--fu-cor); color: var(--fk-fundo); font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 4px var(--bg); transition: transform .25s; }
 .fu-etapas li.fu-foco .fu-n, .fu-etapas li.acesa .fu-n { transform: scale(1.12); }
 .fu-texto { display: grid; gap: 2px; min-width: 0; }
 .fu-nome { font-size: 14.5px; font-weight: 700; line-height: 1.25; }
@@ -26,7 +26,7 @@
 .fu-passa i b { position: absolute; left: 1px; width: 5px; height: 5px; border-right: 2px solid var(--fu-cor); border-bottom: 2px solid var(--fu-cor); transform: rotate(45deg); opacity: 0; animation: aa-seta 1.5s infinite linear; }
 .fu-passa i b:nth-child(2) { animation-delay: .5s; }
 .fu-passa i b:nth-child(3) { animation-delay: 1s; }
-.fu-caixa { --fu-aco: #7C9CC4; display: grid; gap: 12px; }
+.fu-caixa { --fu-aco: var(--fk-mut2); display: grid; gap: 12px; }
 .fu-legenda { grid-column: 2; grid-row: 1; align-self: center; display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--muted); font-size: 12px; }
 .fu-legenda span { display: inline-flex; align-items: center; gap: 6px; }
 .fu-legenda i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }

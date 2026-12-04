@@ -1097,7 +1097,7 @@ type EstadoDaPrevia = PreviaDoFormato | null | 'carregando' | 'erro'
 const GUARDADAS = new Map<string, { em: number; valor: PreviaDoFormato | VideoDoAnuncio | null }>()
 const guardada = (chave: string) => { const g = GUARDADAS.get(chave); return g && Date.now() - g.em < 45 * 60e3 ? g : null }
 
-function VitrineDoCriativo({ a, api, sessao, parceiro }: { a: Anuncio; api: ApiAnuncios; sessao: SessaoTeeds; parceiro: string }) {
+export function VitrineDoCriativo({ a, api, sessao, parceiro }: { a: Anuncio; api: ApiAnuncios; sessao: SessaoTeeds; parceiro: string }) {
   const [plataforma, setPlataforma] = useState<Plataforma>('ig')
   const [posicao, setPosicao] = useState<Posicao>('stories')
   const [verVideo, setVerVideo] = useState(false)

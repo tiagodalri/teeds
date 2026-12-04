@@ -9,8 +9,10 @@
  * Tudo salva sozinho e chega ao vivo para os outros administradores.
  */
 import { RetencaoDaVsl } from './RetencaoDaVsl'
+import { API_DO_BANCO } from '../../core/teeds/anuncios'
+import type { SessaoTeeds } from '../../core/teeds/conta'
 import { SeloDoBloco, nomeDoTipo } from './SeloDoBloco'
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type PointerEvent as PE, type ReactNode } from 'react'
+import { Suspense, lazy, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type PointerEvent as PE, type ReactNode } from 'react'
 import { naPagina } from '../../core/escala'
 import { NOME_DA_FONTE, NOME_DA_SITUACAO, type Bloco, type FonteDaMetrica, type FunilApi, type Ligacao, type Mapa, type Metrica, type Numeros, type NovoBloco, type Situacao, type TipoBloco, type DetalhesDoFunil } from '../../core/teeds/funil'
 import { modeloDoFunilPerpetuo } from '../../core/teeds/funilModelos'
@@ -21,6 +23,9 @@ import { lerEtapa, pct, reais } from './leitura'
 import { TotaisDoFunil, VisaoFunil, VisaoPaginas } from './Visoes'
 import { TIPO, TIPOS, type Campo, enderecoParaAbrir, txt } from './tipos'
 import './editor-funil.css'
+
+// a prévia da própria Meta (a mesma da aba Anúncios), carregada só quando o painel de um anúncio no ar abre
+const VitrineDoCriativo = lazy(() => import('../anuncios/AdminAnuncios').then((m) => ({ default: m.VitrineDoCriativo })))
 
 interface Vista { x: number; y: number; z: number }
 type Selecao = { tipo: 'bloco' | 'ligacao'; id: string } | null
@@ -34,6 +39,50 @@ const gravar = (k: string, v: string) => { try { localStorage.setItem(k, v) } ca
 const COM_VITRINE = new Set<TipoBloco>(['pagina', 'formulario', 'agenda', 'whatsapp', 'email', 'aula', 'oferta', 'anuncio'])
 const largDe = (b: Bloco) => b.largura ?? (COM_VITRINE.has(b.tipo) ? 290 : TIPO[b.tipo]?.largura ?? LARG)
 const altDaEtapa = (e: Bloco) => e.altura ?? 600
+/* 04/12/2026 (Tiago: "muito bug de layout… a tag de quem saiu vai perdendo a posição… precisa ser fenomenal"):
+   o quadro passa a se arrumar sozinho na hora de desenhar, sem gravar nada:
+   - o cartão nunca fica por cima do cabeçalho da etapa (que muda de altura com os números e o texto);
+   - dois cartões da mesma etapa nunca se cobrem: o de baixo desce (os cartões mudam de altura com o conteúdo);
+   - a moldura da etapa cresce até caber tudo, com folga para a etiqueta "saíram aqui" presa na borda de baixo.
+   O banco guarda onde a pessoa pôs; a tela mostra o arranjo sem sobreposição. `livre` = o cartão sendo arrastado. */
+const VAO = 18, RODAPE = 46
+const guardados = new WeakMap<Bloco, { k: number; o: Bloco }>()
+const comY = (b: Bloco, y: number): Bloco => { if (y === b.y) return b; const g = guardados.get(b); if (g && g.k === y) return g.o; const o = { ...b, y }; guardados.set(b, { k: y, o }); return o }
+const comAltura = (b: Bloco, altura: number): Bloco => { if (b.altura === altura) return b; const g = guardados.get(b); if (g && g.k === altura) return g.o; const o = { ...b, altura }; guardados.set(b, { k: altura, o }); return o }
+function arrumar(blocos: Record<string, Bloco>, alturas: Record<string, number>, livre: string | null): Record<string, Bloco> {
+  const saida: Record<string, Bloco> = {}
+  const grupos = new Map<string, Bloco[]>()
+  for (const b of Object.values(blocos)) {
+    if (b.tipo === 'etapa') continue
+    const dono = donoDoBloco(b, blocos) ?? ''
+    const g = grupos.get(dono); if (g) g.push(b); else grupos.set(dono, [b])
+  }
+  for (const e of Object.values(blocos)) if (e.tipo === 'etapa' && !grupos.has(e.id)) grupos.set(e.id, [])
+  for (const [dono, cartoes] of grupos) {
+    const e = dono ? blocos[dono] : null
+    const cab = e ? alturas[`cab:${e.id}`] ?? 0 : 0
+    const piso = e && cab ? e.y + 18 + cab + 14 : -Infinity
+    cartoes.sort((a, b) => a.y - b.y || a.x - b.x)
+    const postos: Array<{ x1: number; x2: number; y1: number; y2: number }> = []
+    let fundo = e ? piso : 0
+    for (const c of cartoes) {
+      const w = largDe(c), h = alturas[c.id] ?? (COM_VITRINE.has(c.tipo) ? 420 : 120)
+      let y = c.y
+      if (c.id !== livre) {
+        if (y < piso) y = piso
+        for (let volta = 0, mexeu = true; mexeu && volta < 40; volta++) {
+          mexeu = false
+          for (const p of postos) if (c.x < p.x2 - 12 && p.x1 < c.x + w - 12 && y < p.y2 + VAO && y + h > p.y1) { y = p.y2 + VAO; mexeu = true }
+        }
+        postos.push({ x1: c.x, x2: c.x + w, y1: y, y2: y + h })
+      }
+      if (y + h > fundo) fundo = y + h
+      saida[c.id] = comY(c, Math.round(y))
+    }
+    if (e) saida[e.id] = comAltura(e, Math.round(Math.max(e.altura ?? 600, fundo - e.y + RODAPE)))
+  }
+  return saida
+}
 /** A área em que duas etapas se cobrem (com 8 px de folga, para encostar não contar). */
 const areaComum = (a: Bloco, b: Bloco) => Math.max(0, Math.min(a.x + largDe(a), b.x + largDe(b)) - Math.max(a.x, b.x) - 8) * Math.max(0, Math.min(a.y + altDaEtapa(a), b.y + altDaEtapa(b)) - Math.max(a.y, b.y) - 8)
 /** A etapa que passou a cobrir MAIS de outra do que cobria antes do gesto (afastar ou encolher uma que já se cobria pode). */
@@ -300,12 +349,16 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   }, [numeros])
 
   // ---------------------------------------------------------------- vista
-  const lista = useMemo(() => Object.values(blocos), [blocos])
+  // o que a tela desenha: os blocos arrumados (sem sobreposição, molduras do tamanho do conteúdo)
+  const [solto, setSolto] = useState(0)
+  const vistos = useMemo(() => arrumar(blocos, alturas, arrasto.current?.modo === 'bloco' && !arrasto.current.filhos ? arrasto.current.id ?? null : null), [blocos, alturas, solto]) // eslint-disable-line react-hooks/exhaustive-deps
+  const vistosRef = useRef(vistos); vistosRef.current = vistos
+  const lista = useMemo(() => Object.values(vistos), [vistos])
   const etapas = useMemo(() => lista.filter((b) => b.tipo === 'etapa').sort((a, b) => a.x - b.x), [lista])
   const caixa = useCallback((b: Bloco) => ({ x: b.x, y: b.y, w: largDe(b), h: b.tipo === 'etapa' ? (b.altura ?? 600) : (alturas[b.id] ?? 120) }), [alturas])
 
   const enquadrar = useCallback((alvo?: Bloco[]) => {
-    const l = alvo ?? Object.values(blocos)
+    const l = alvo ?? Object.values(vistosRef.current)
     const el = area.current
     if (!el || !l.length) return
     const r = el.getBoundingClientRect(), W = naPagina(r.width), H = naPagina(r.height)
@@ -474,7 +527,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     }
     const alvo = (e.target as HTMLElement).closest('[data-bloco]') as HTMLElement | null
     const pegaTamanho = (e.target as HTMLElement).closest('[data-tamanho]')
-    const b = alvo ? blocos[alvo.dataset.bloco!] : undefined
+    const b = alvo ? vistos[alvo.dataset.bloco!] : undefined
     // a moldura da etapa se arrasta pelo título (e leva os blocos de dentro); o meio dela move o quadro, como no Miro
     const noTitulo = !!(e.target as HTMLElement).closest('.fe-etapa-cab')
     const pelaMoldura = b?.tipo === 'etapa' && !pegaTamanho && !noTitulo
@@ -489,7 +542,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
          etapa arrastada por cima da vizinha levava, no arrasto seguinte, os cartões da vizinha junto (a 1 do
          mapa do Victor engoliu a "Página do quiz" e "As perguntas"). Agora cada cartão é de UMA etapa só:
          a que contém o centro dele e começa mais perto dele (donoDoBloco). */
-      const filhos = b.tipo === 'etapa' && !pegaTamanho ? Object.values(blocos).filter((o) => o.tipo !== 'etapa' && donoDoBloco(o, blocos) === b.id).map((o) => ({ id: o.id, x: o.x, y: o.y })) : undefined
+      const filhos = b.tipo === 'etapa' && !pegaTamanho ? Object.values(vistos).filter((o) => o.tipo !== 'etapa' && donoDoBloco(o, vistos) === b.id).map((o) => ({ id: o.id, x: o.x, y: o.y })) : undefined
       arrasto.current = { modo: pegaTamanho ? 'tamanho' : 'bloco', id, px: e.clientX, py: e.clientY, ox: pegaTamanho ? largDe(b) : b.x, oy: pegaTamanho ? (b.altura ?? 600) : b.y, mexeu: false, filhos }
     } else {
       arrasto.current = { modo: 'pan', px: e.clientX, py: e.clientY, ox: vistaRef.current.x, oy: vistaRef.current.y, mexeu: false, etapa: tituloDeLonge ? b!.id : undefined }
@@ -562,6 +615,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     ultimoArrasto.current = null
     arrasto.current = null
     if (!a) return
+    if (a.modo === 'bloco' && a.mexeu) setSolto((n) => n + 1)
     // soltou o fundo andando: o quadro continua e para devagar (como no iPhone)
     if (a.modo === 'pan' && a.mexeu) {
       const am = amostras.current, f = am[am.length - 1], i = am[0]
@@ -581,12 +635,12 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
       }
     }
     if (!a.mexeu) {
-      if (a.modo === 'pan' && a.etapa && blocos[a.etapa]) { setSel(null); irParaEtapa(blocos[a.etapa]) }
+      if (a.modo === 'pan' && a.etapa && vistos[a.etapa]) { setSel(null); irParaEtapa(vistos[a.etapa]) }
       else if (a.modo === 'pan') setSel(null)
       else if (a.id) {
         // um clique (sem arrastar) no título da etapa leva a câmera até ela (sem abrir o painel por cima);
         // o resto da moldura e os cartões continuam abrindo o painel
-        const b = blocos[a.id], noTitulo = (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest('.fe-etapa-cab')
+        const b = vistos[a.id], noTitulo = (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest('.fe-etapa-cab')
         if (b?.tipo === 'etapa' && noTitulo) { setSel(null); irParaEtapa(b) }
         else { setSel({ tipo: 'bloco', id: a.id }); setPaleta(false); setTocar(null) }
       }
@@ -596,7 +650,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     if (a.id && a.modo === 'tamanho' && blocosRef.current[a.id]?.tipo === 'etapa') {
       const z = vistaRef.current.z, b0 = blocosRef.current[a.id]
       const b = ultimo ? { ...b0, largura: Math.max(320, a.ox + ultimo.dx / z), altura: Math.max(220, a.oy + ultimo.dy / z) } : b0
-      const outra = cobriuMais({ ...b0, largura: a.ox, altura: a.oy }, b, blocosRef.current)
+      const outra = cobriuMais({ ...b0, largura: a.ox, altura: a.oy }, b, vistosRef.current)
       if (outra) {
         setBlocos((s) => (s[a.id!] ? { ...s, [a.id!]: { ...s[a.id!], largura: a.ox, altura: a.oy } } : s))
         avisar(`A etapa ficaria em cima de "${outra.titulo}". Voltei ao tamanho de antes.`)
@@ -608,7 +662,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
       const z = vistaRef.current.z, b0 = blocosRef.current[a.id]
       // a posição final (o último setBlocos ainda não desenhou)
       const b = b0 && (ultimo ? { ...b0, x: a.ox + ultimo.dx / z, y: a.oy + ultimo.dy / z } : b0)
-      const outra = b && cobriuMais({ ...b0, x: a.ox, y: a.oy }, b, blocosRef.current)
+      const outra = b && cobriuMais({ ...b0, x: a.ox, y: a.oy }, b, vistosRef.current)
       if (b && outra) {
         setBlocos((s) => {
           const n = { ...s }
@@ -775,17 +829,20 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   const acoes = useMemo(() => ({ ligar: (e: PE, id: string) => acoesRef.current.ligar(e, id), editar: (id: string) => acoesRef.current.editar(id), tocar: (id: string) => acoesRef.current.tocar(id), medir }), [medir])
 
   const setas = useMemo(() => Object.values(ligacoes).map((l) => {
-    const a = blocos[l.de], b = blocos[l.para]
+    const a = vistos[l.de], b = vistos[l.para]
     if (!a || !b) return null
     const ca = caixa(a), cb = caixa(b)
-    const x1 = ca.x + ca.w, y1 = ca.y + Math.min(ca.h / 2, 60), x2 = cb.x, y2 = cb.y + Math.min(cb.h / 2, 60)
-    const meio = Math.max(60, Math.abs(x2 - x1) / 2)
+    // 04/12/2026: a seta que volta (destino à esquerda da origem, como Campanha → anúncio) saía pela direita, dava
+    // a volta e atravessava o cartão de destino por cima do título. Agora sai pela esquerda e entra pela direita.
+    const voltando = cb.x + cb.w / 2 < ca.x
+    const x1 = voltando ? ca.x : ca.x + ca.w, y1 = ca.y + Math.min(ca.h / 2, 60), x2 = voltando ? cb.x + cb.w : cb.x, y2 = cb.y + Math.min(cb.h / 2, 60)
+    const meio = (voltando ? -1 : 1) * Math.max(voltando ? 24 : 60, Math.abs(x2 - x1) / 2)
     const d = `M${x1},${y1} C${x1 + meio},${y1} ${x2 - meio},${y2} ${x2},${y2}`
     const va = valorDe(a.metrica), vb = valorDe(b.metrica)
     const pct = va && vb != null && va > 0 && vb <= va && a.metrica?.fonte !== 'meta_gasto' ? `${((vb / va) * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%` : ''
     const rot = [l.rotulo, pct].filter(Boolean).join(' · ')
     return { l, d, x1, y1, x2, y2, meio, mx: (x1 + x2) / 2, my: (y1 + y2) / 2, rot, ativa: sel?.id === l.id || sel?.id === a.id || sel?.id === b.id }
-  }).filter(Boolean) as Array<{ l: Ligacao; d: string; x1: number; y1: number; x2: number; y2: number; meio: number; mx: number; my: number; rot: string; ativa: boolean }>, [ligacoes, blocos, caixa, valorDe, sel])
+  }).filter(Boolean) as Array<{ l: Ligacao; d: string; x1: number; y1: number; x2: number; y2: number; meio: number; mx: number; my: number; rot: string; ativa: boolean }>, [ligacoes, vistos, caixa, valorDe, sel])
 
   // o fluxo de cada seta: o número do bloco de destino ou, sem ele, quem entra na etapa do destino
   const etapaDe = (b: Bloco) => etapas.find((e) => b.x >= e.x && b.y >= e.y && b.x < e.x + largDe(e) && b.y < e.y + (e.altura ?? 600))
@@ -870,7 +927,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
           <button className="fe-btn ouro" onClick={() => setPaleta((p) => !p)}>+ Bloco</button>
           {paleta && <div className="fe-paleta" role="menu">{TIPOS.map((t) => <button key={t.id} role="menuitem" onClick={() => void criar(t.id)}><SeloDoBloco tipo={t.id} /><span><b>{t.nome}</b><small>{t.explica}</small></span></button>)}</div>}
         </div>
-        <select className="fe-sel" value="" onChange={(e) => { const b = blocos[e.target.value]; if (b) irParaEtapa(b) }} aria-label="Ir para a etapa">
+        <select className="fe-sel" value="" onChange={(e) => { const b = vistos[e.target.value]; if (b) irParaEtapa(b) }} aria-label="Ir para a etapa">
           <option value="">Ir para a etapa…</option>
           {etapas.map((b) => <option key={b.id} value={b.id}>{b.titulo}</option>)}
         </select>
@@ -904,7 +961,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
         <div ref={grade} className="fe-grade" style={{ backgroundSize: `${24 * v.z}px ${24 * v.z}px`, backgroundPosition: `${v.x}px ${v.y}px` }} />
         {carregando && <p className="fe-carregando">Abrindo o funil…</p>}
         <div ref={mundo} className="fe-mundo" style={{ transform: `translate(${v.x}px, ${v.y}px) scale(${v.z})` }}>
-          {etapas.map((b) => <MolduraDaEtapa key={b.id} b={b} sel={sel?.id === b.id} numeros={numeros} subiu={subiu} />)}
+          {etapas.map((b) => <MolduraDaEtapa key={b.id} b={b} sel={sel?.id === b.id} numeros={numeros} subiu={subiu} medir={medir} />)}
           <svg className="fe-setas" width="1" height="1">
             <defs><marker id="fe-ponta" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="16" markerHeight="16" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" /></marker></defs>
             {setas.map((s, i) => <g key={s.l.id} data-de={s.l.de} data-para={s.l.para} data-ligacao={s.l.id} className={`fe-seta ${s.ativa ? 'ativa' : ''} ${caminhos[i]?.f > 0 ? 'com-fluxo' : ''}`}>
@@ -942,7 +999,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
         {aviso && <div className="fe-aviso" role="status" onPointerDown={(e) => e.stopPropagation()}>{aviso.texto}{aviso.desfazer && <button onClick={aviso.desfazer}>Desfazer</button>}</div>}
       </div>
 
-      {selBloco && <Painel pixel={pixels[selBloco.id] ?? null} pixelMeta={detalhes?.pixel ?? []} bloco={selBloco} aba={aba} setAba={setAba} valor={valorDe(selBloco.metrica)} parceiros={parceiros} tocar={tocar === selBloco.id}
+      {selBloco && <Painel pixel={pixels[selBloco.id] ?? null} pixelMeta={detalhes?.pixel ?? []} sessao={api.sessao} parceiro={parceiro} bloco={selBloco} aba={aba} setAba={setAba} valor={valorDe(selBloco.metrica)} parceiros={parceiros} tocar={tocar === selBloco.id}
         aoMudar={(c) => mudarBloco(selBloco.id, c)} aoFechar={() => { setSel(null); setTocar(null) }} aoApagar={() => void apagarBloco(selBloco.id)} aoDuplicar={() => void duplicar(selBloco.id)} aoCentralizar={() => irPara(selBloco)}
         ligacoes={Object.values(ligacoes).filter((l) => l.de === selBloco.id || l.para === selBloco.id)} blocos={blocos} />}
       {selLig && <div className="fe-painel estreito">
@@ -967,8 +1024,8 @@ function Miniatura({ b }: { b: Bloco }) {
   return null
 }
 
-function Painel({ pixel, pixelMeta, bloco, aba, setAba, valor, parceiros, tocar, aoMudar, aoFechar, aoApagar, aoDuplicar, aoCentralizar, ligacoes, blocos }: {
-  pixel: PixelDoBloco | null; pixelMeta: Array<{ nome: string; total: number }>
+function Painel({ pixel, pixelMeta, sessao, parceiro, bloco, aba, setAba, valor, parceiros, tocar, aoMudar, aoFechar, aoApagar, aoDuplicar, aoCentralizar, ligacoes, blocos }: {
+  pixel: PixelDoBloco | null; pixelMeta: Array<{ nome: string; total: number }>; sessao?: SessaoTeeds; parceiro: string
   bloco: Bloco; aba: 'previa' | 'editar'; setAba: (a: 'previa' | 'editar') => void; valor: number | null; parceiros: ParceiroDoFunil[]; tocar?: boolean
   aoMudar: (c: Partial<Bloco>) => void; aoFechar: () => void; aoApagar: () => void; aoDuplicar: () => void; aoCentralizar: () => void
   ligacoes: Ligacao[]; blocos: Record<string, Bloco>
@@ -985,7 +1042,14 @@ function Painel({ pixel, pixelMeta, bloco, aba, setAba, valor, parceiros, tocar,
     </div>
     {!semMockup && <div className="fe-abas" role="tablist"><button role="tab" aria-selected={abaAtual === 'previa'} className={abaAtual === 'previa' ? 'on' : ''} onClick={() => setAba('previa')}>Como a pessoa vê</button><button role="tab" aria-selected={abaAtual === 'editar'} className={abaAtual === 'editar' ? 'on' : ''} onClick={() => setAba('editar')}>Editar</button></div>}
     <div className="fe-painel-corpo">
-      {abaAtual === 'previa' ? <div className="fe-previa"><Mockup key={bloco.id} bloco={bloco} tocar={tocar} /></div> : <>
+      {abaAtual === 'previa' ? <div className="fe-previa">
+        {/* 04/12/2026: o anúncio que está no ar na Meta aparece com a prévia da própria Meta, igual à aba Anúncios */}
+        {bloco.tipo === 'anuncio' && pixel?.tipo === 'anuncio' && pixel.anuncio && sessao && <div className="fe-previa-meta">
+          <small>No ar na Meta · {pixel.anuncio.nome}</small>
+          <Suspense fallback={<p className="fe-previa-espera">Abrindo a prévia da Meta…</p>}><VitrineDoCriativo key={pixel.anuncio.id} a={pixel.anuncio} api={API_DO_BANCO} sessao={sessao} parceiro={parceiro} /></Suspense>
+          <small>O arquivo do criativo</small>
+        </div>}
+        <Mockup key={bloco.id} bloco={bloco} tocar={tocar} /></div> : <>
         <label className="fe-campo"><span>Frase curta (aparece no bloco)</span><input value={bloco.subtitulo} onChange={(e) => aoMudar({ subtitulo: e.target.value })} /></label>
         <div className="fe-campo"><span>Situação</span><div className="fe-segmento">{(Object.keys(NOME_DA_SITUACAO) as Situacao[]).map((s) => <button key={s} className={`fe-sit-btn ${s} ${bloco.situacao === s ? 'on' : ''}`} onClick={() => aoMudar({ situacao: s })}>{NOME_DA_SITUACAO[s]}</button>)}</div></div>
         {t.campos.map((c) => <CampoDoBloco key={c.chave} campo={c} valor={bloco.conteudo[c.chave]} aoMudar={(v) => mudarConteudo(c.chave, v)} />)}
@@ -1082,18 +1146,27 @@ function Abandono({ b, numeros }: { b: Bloco; numeros: Numeros }) {
   if (!l || l.mesmaFonte || l.entrada == null || l.saida == null || l.saida >= l.entrada) return null
   const sairam = l.entrada - l.saida, perc = (sairam / l.entrada) * 100
   // as bolinhas que caem são desenhadas pelo FluxoAoVivo (numa tela só, leve); aqui fica o espaço e o total
-  return <div className="fe-abandono" style={{ left: '50%', top: '100%' }}>
-    <div className="fe-ralo" aria-hidden="true" />
+  return <div className="fe-abandono">
     <span className="fe-abandono-txt">−{sairam.toLocaleString('pt-BR')} saíram aqui <em>{pct(perc)}</em></span>
   </div>
 }
 
 /** A moldura de uma etapa. memo: só redesenha quando a própria etapa, a seleção ou os números mudam. */
-const MolduraDaEtapa = memo(function MolduraDaEtapa({ b, sel, numeros, subiu }: { b: Bloco; sel: boolean; numeros: Numeros; subiu: Record<string, number> }) {
+const MolduraDaEtapa = memo(function MolduraDaEtapa({ b, sel, numeros, subiu, medir }: { b: Bloco; sel: boolean; numeros: Numeros; subiu: Record<string, number>; medir: (id: string, h: number) => void }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const cab = ref.current?.querySelector('.fe-etapa-cab') as HTMLElement | null
+    if (!cab) return
+    const chave = `cab:${b.id}`
+    medir(chave, cab.offsetHeight)
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => medir(chave, cab.offsetHeight)); ro.observe(cab)
+    return () => ro.disconnect()
+  }, [b.id, medir])
   // quando o número que entra na etapa sobe, a moldura acende uma vez (só a opacidade de uma camada anima)
   const fonte = typeof b.conteudo.entrada === 'string' ? b.conteudo.entrada : ''
   const pulso = fonte && subiu[fonte] && Date.now() - subiu[fonte] < 6000 ? subiu[fonte] : 0
-  return <div data-bloco={b.id} className={`fe-etapa ${sel ? 'sel' : ''}`} style={{ left: b.x, top: b.y, width: largDe(b), height: b.altura ?? 600 }}>
+  return <div ref={ref} data-bloco={b.id} className={`fe-etapa ${sel ? 'sel' : ''}`} style={{ left: b.x, top: b.y, width: largDe(b), height: b.altura ?? 600 }}>
     {pulso ? <span key={pulso} className="fe-etapa-pulso" aria-hidden="true" /> : null}
     <EtapaCab b={b} numeros={numeros} subiu={subiu} />
     <Abandono b={b} numeros={numeros} />
@@ -1106,9 +1179,10 @@ const temVideo = (b: Bloco) => (b.tipo === 'anuncio' && !!txt(b.conteudo, 'video
 
 /** O celular/e-mail/página em miniatura do cartão. Só redesenha quando o conteúdo muda (arrastar não). */
 const Vitrine = memo(function Vitrine({ b }: { b: Bloco }) {
-  // de longe, a miniatura some (não dá para ler) e no lugar fica o nome do cartão em letra grande: o
-  // tamanho do cartão não muda, então trocar de nível não mexe em nada no quadro
-  return <div className="fe-vitrine" data-longe={b.titulo || TIPO[b.tipo].nome}><div className="fe-vitrine-escala"><Mockup bloco={b} mini /></div></div>
+  // com o retrato da página real, o mouse em cima faz a página rolar sozinha (só neste cartão)
+  const [perto, setPerto] = useState(false)
+  const rola = !!txt(b.conteudo, 'retratoInteiro')
+  return <div className="fe-vitrine" onPointerEnter={rola ? () => setPerto(true) : undefined} onPointerLeave={rola ? () => setPerto(false) : undefined}><div className="fe-vitrine-escala"><Mockup bloco={b} mini rolar={perto} /></div></div>
 }, (a, z) => a.b.conteudo === z.b.conteudo && a.b.tipo === z.b.tipo && a.b.titulo === z.b.titulo && a.b.subtitulo === z.b.subtitulo)
 
 /** Um cartão do quadro. memo: arrastar um cartão ou mexer na vista não redesenha os outros 30. */

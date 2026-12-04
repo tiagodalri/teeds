@@ -1,3 +1,4 @@
+import type { Anuncio } from '../../core/teeds/anuncios'
 import { memo } from 'react'
 import type { Bloco, DetalhesDoFunil, NumerosDaPagina } from '../../core/teeds/funil'
 import { txt } from './tipos'
@@ -13,7 +14,7 @@ import { Conta } from './Vivo'
 */
 
 export type PixelDoBloco =
-  | { tipo: 'anuncio'; nomes: string[]; m: Record<string, number> }
+  | { tipo: 'anuncio'; nomes: string[]; m: Record<string, number>; anuncio?: Anuncio }
   | { tipo: 'pagina'; caminho: string; p: NumerosDaPagina }
   | { tipo: 'mensagem'; codigo: string; pessoas: number }
 
@@ -35,7 +36,9 @@ export function pixelDoBloco(b: Bloco, d: DetalhesDoFunil | null, parceiro: stri
     const m: Record<string, number> = {}
     for (const a of achados) for (const [k, v] of Object.entries(a.m)) if (typeof v === 'number') m[k] = (m[k] ?? 0) + v
     m.ctrLink = m.impressoes ? (m.cliquesLink / m.impressoes) * 100 : 0
-    return { tipo: 'anuncio', nomes: achados.map((a) => a.nome), m }
+    // o anúncio que mais apareceu é o da prévia da Meta no painel
+    const principal = [...achados].sort((x, y) => (y.m.impressoes ?? 0) - (x.m.impressoes ?? 0)).find((a) => a.bruto)?.bruto
+    return { tipo: 'anuncio', nomes: achados.map((a) => a.nome), m, anuncio: principal }
   }
   const url = txt(b.conteudo, 'url')
   if (url) {
