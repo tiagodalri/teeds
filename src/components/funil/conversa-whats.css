@@ -1,0 +1,56 @@
+/* A conversa do WhatsApp no editor de funis (ConversaDoWhats.tsx, 04/12/2026). Prefixo fw-.
+   As medidas seguem o WhatsApp do iPhone no modo claro, dentro da tela de 276 px do celular do mockup. */
+.fw-bolha { position: relative; display: grid; gap: 4px; }
+.fw-bolha.t-audio { width: 86%; padding: 6px 8px 4px; }
+.fw-bolha.t-video, .fw-bolha.t-imagem { width: 78%; padding: 3px; }
+.fw-bolha.t-video .fw-texto, .fw-bolha.t-imagem .fw-texto { padding: 2px 6px 0; }
+.fw-bolha.t-video .fw-hora:not(.sobre), .fw-bolha.t-imagem .fw-hora:not(.sobre) { padding: 0 6px 2px; }
+.fw-encaminhada { display: flex; align-items: center; gap: 3px; font-size: 10.5px; font-style: italic; color: #667781; }
+.fw-encaminhada svg { width: 11px; height: 11px; fill: currentColor; }
+.fw-texto { display: grid; }
+.fw-texto p { margin: 0; overflow-wrap: anywhere; min-height: 1.4em; }
+.fw-link { color: #027EB5; text-decoration: underline; text-underline-offset: 2px; }
+.fw-bolha .fw-hora { display: flex; justify-content: flex-end; align-items: center; gap: 3px; font-size: 9.5px; color: #667781; }
+.fw-bolha .fw-hora.sobre { position: absolute; right: 9px; bottom: 7px; padding: 1px 6px; border-radius: 8px; color: #FFFFFF; background: rgba(11, 20, 26, .45); }
+.fw-tiques { color: #53BDEB; letter-spacing: -3px; padding-right: 3px; }
+
+/* prévia do link */
+.fw-previa { display: grid; gap: 3px; padding: 7px 9px; border-radius: 6px; background: #F0F2F5; border-left: 3px solid #25D366; }
+.fw-previa b { font-size: 12px; color: #111B21; }
+.fw-bolha .fw-previa small { display: flex; align-items: center; gap: 4px; font-size: 10.5px; color: #667781; text-align: left; margin: 0; }
+.fw-bolha .fw-previa small svg { width: 11px; height: 11px; flex: none; }
+
+/* áudio */
+.fw-audio { display: grid; grid-template-columns: 26px minmax(0, 1fr) 38px; align-items: center; gap: 8px; }
+.fw-audio-play { width: 26px; height: 26px; padding: 0; border: 0; background: none; color: #8696A0; cursor: pointer; display: grid; place-items: center; }
+.fw-audio-play svg { width: 24px; height: 24px; fill: currentColor; }
+.fw-audio-play:hover { color: #54656F; }
+.fw-audio-meio { display: grid; gap: 3px; min-width: 0; }
+.fw-onda { position: relative; display: flex; align-items: center; gap: 1.5px; height: 22px; }
+.fw-onda i { flex: 1; min-width: 1.5px; border-radius: 2px; background: #B0BAC0; }
+.fw-onda i.ouvida { background: #25A0DA; }
+.fw-onda-bola { position: absolute; top: 50%; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border-radius: 50%; background: #25A0DA; transition: left .25s linear; }
+.fw-bolha.gf .fw-onda-bola { background: #25D366; }
+.fw-audio-pe { display: flex; justify-content: space-between; font-size: 10px; color: #667781; padding-right: 2px; }
+.fw-audio-foto { position: relative; width: 38px; height: 38px; border-radius: 50%; background: #DFE5E7; }
+.fw-audio-foto img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.fw-audio-foto em { position: absolute; left: -4px; bottom: -1px; width: 16px; height: 16px; display: grid; place-items: center; color: #25D366; }
+.fw-audio-foto em svg, .fw-audio-mic svg { width: 15px; height: 15px; fill: currentColor; }
+.fw-audio-mic { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: #F15C6D; color: #FFFFFF; }
+.fw-audio-mic svg { width: 19px; height: 19px; }
+
+/* vídeo */
+.fw-video { position: relative; overflow: hidden; border-radius: 8px; background: #0B141A; aspect-ratio: 9 / 13; }
+.fw-video.deitado { aspect-ratio: 16 / 9; }
+.fw-video video { display: block; width: 100%; height: 100%; object-fit: contain; background: #000000; }
+.fw-video-capa { position: relative; display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
+.fw-video-capa img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fw-video-vazio { display: grid; place-items: center; height: 100%; color: #8696A0; font-size: 12px; }
+.fw-video-play { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; display: grid; place-items: center; background: rgba(11, 20, 26, .55); color: #FFFFFF; }
+.fw-video-play svg { width: 24px; height: 24px; fill: currentColor; margin-left: 2px; }
+.fw-video-dur { position: absolute; left: 7px; bottom: 6px; display: flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 600; color: #FFFFFF; text-shadow: 0 1px 2px rgba(0, 0, 0, .6); }
+.fw-video-dur svg { width: 13px; height: 13px; fill: currentColor; }
+
+/* imagem */
+.fw-imagem { display: block; width: 100%; border-radius: 8px; }
+.fw-bolha.t-video:has(.fw-video.deitado) { width: 90%; }

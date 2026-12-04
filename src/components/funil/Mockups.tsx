@@ -8,6 +8,7 @@ import { Fragment, createContext, useContext, type ReactNode } from 'react'
 import { LogoDaRede, redeDoBloco } from './SeloDoBloco'
 import type { Rede } from './logosDasRedes'
 import { PlayerDoFunil } from './Player'
+import { ConversaDoWhats } from './ConversaDoWhats'
 import type { Bloco } from '../../core/teeds/funil'
 import { lista, txt } from './tipos'
 
@@ -87,13 +88,17 @@ function MockAgenda({ b }: { b: Bloco }) {
   </div></div></Celular>
 }
 
-function MockWhats({ b }: { b: Bloco }) {
+/* 04/12/2026: a conversa usa ConversaDoWhats (áudio, vídeo, imagem, link). No funil de um parceiro, o contato
+   é o próprio parceiro (foto e nome), como no WhatsApp do atendimento dele; sem parceiro, a GlobalFly. */
+function MockWhats({ b, mini }: { b: Bloco; mini?: boolean }) {
   const m = lista(b.conteudo, 'mensagens')
-  return <Celular escuro={false} barra={<div className="fm-wa-topo"><span className="fm-av wa">GF</span><div><b>GlobalFly Trade</b><small>online</small></div></div>}>
+  const dono = PERFIL[useContext(ParceiroDoFunil) ?? '']
+  const contato = txt(b.conteudo, 'contato') === 'gf' ? undefined : dono
+  return <Celular escuro={false} barra={<div className="fm-wa-topo">{contato ? <span className="fm-av foto"><img decoding="async" src={contato.foto} alt="" /></span> : <span className="fm-av wa">GF</span>}<div><b>{contato?.nome ?? 'GlobalFly Trade'}</b><small>online</small></div></div>}>
     <div className="fm-wa">
       {txt(b.conteudo, 'quando') && <div className="fm-wa-dia">{txt(b.conteudo, 'quando')}</div>}
       {m.length === 0 && <p className="fm-vazio">Escreva as mensagens no painel.</p>}
-      {m.map((x, i) => <div key={i} className={`fm-bolha ${txt(x, 'de') === 'cliente' ? 'eu' : 'gf'}`}>{txt(x, 'texto').split('\n').map((l, j) => <p key={j}>{l ? formatar(l, txt(b.conteudo, 'link')) : ' '}</p>)}<small>19:0{i} {txt(x, 'de') === 'cliente' ? '✓✓' : ''}</small></div>)}
+      <ConversaDoWhats mensagens={m} mini={mini} foto={contato?.foto ?? dono?.foto} formatar={(l) => formatar(l, txt(b.conteudo, 'link'))} />
     </div>
   </Celular>
 }
@@ -221,7 +226,7 @@ export function Mockup({ bloco, mini, tocar, rolar }: { bloco: Bloco; mini?: boo
     case 'pagina': return <MockPagina b={bloco} mini={mini} tocar={tocar} />
     case 'formulario': return <MockFormulario b={bloco} />
     case 'agenda': return <MockAgenda b={bloco} />
-    case 'whatsapp': return <MockWhats b={bloco} />
+    case 'whatsapp': return <MockWhats b={bloco} mini={mini} />
     case 'email': return <MockEmail b={bloco} />
     case 'anuncio': return <MockAnuncio b={bloco} mini={mini} tocar={tocar} />
     case 'aula': return <MockAula b={bloco} />
