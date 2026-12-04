@@ -4,7 +4,8 @@
  * Tudo desenhado com o conteúdo do bloco: mudou o texto no painel, muda aqui.
  * Variáveis ({nome}, {horario}, {link}) aparecem preenchidas com um exemplo.
  */
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, createContext, useContext, type ReactNode } from 'react'
+import { LogoDaRede, redeDoBloco } from './SeloDoBloco'
 import { PlayerDoFunil } from './Player'
 import type { Bloco } from '../../core/teeds/funil'
 import { lista, txt } from './tipos'
@@ -12,6 +13,12 @@ import { lista, txt } from './tipos'
 /** As fotos que a casa já usa (Super Live) e a assinatura da GF: o mockup fica com a cara da página de verdade. */
 const FOTO = { naor: 'https://globalflytrade.com/superlive/img/naor-estudio.webp', victor: 'https://globalflytrade.com/superlive/img/victor-estudio.webp', naorRosto: 'https://globalflytrade.com/superlive/img/naor-retrato.webp', victorRosto: 'https://globalflytrade.com/superlive/img/victor-retrato.webp' }
 const LOGO = '/globalfly-assinatura-clara.png'
+/** 04/12/2026: o parceiro dono do funil (o mapa), para o anúncio mostrar o perfil certo (antes era sempre o do Naor). */
+export const ParceiroDoFunil = createContext<string | null>(null)
+const PERFIL: Record<string, { nome: string; foto: string }> = {
+  n: { nome: 'Naor Bezerra', foto: FOTO.naorRosto },
+  v: { nome: 'Victor Cordeiro', foto: FOTO.victorRosto },
+}
 const EXEMPLO: Record<string, string> = { nome: 'Marcos', horario: '19h', link: 'globalflytrade.com/n/aula/sala', dia: 'hoje', parceiro: 'Naor' }
 /** {link} vira o link rastreado do cartão, quando ele tem um (01/12/2026). */
 const preencher = (t: string, link?: string) => t.replace(/\{(\w+)\}/g, (m, k: string) => (k === 'link' && link ? link.replace(/^https?:\/\//, '') : EXEMPLO[k]) ?? m)
@@ -107,10 +114,12 @@ function MockEmail({ b }: { b: Bloco }) {
 
 function MockAnuncio({ b, mini, tocar }: { b: Bloco; mini?: boolean; tocar?: boolean }) {
   const v = mini ? '' : txt(b.conteudo, 'video'), capa = txt(b.conteudo, 'capa')
+  const perfil = PERFIL[useContext(ParceiroDoFunil) ?? ''] ?? PERFIL.n
+  const rede = redeDoBloco('anuncio', b.conteudo) ?? 'meta'
   return <Celular>
     <div className="fm-ad">
       {v ? <PlayerDoFunil src={v} capa={capa || undefined} auto={tocar} topo /> : capa ? <img decoding="async" src={capa} alt="" draggable={false} /> : <div className="fm-ad-vazio">Sem vídeo ainda</div>}
-      <div className="fm-ad-pe"><div className="fm-ad-perfil"><span className="fm-av foto"><img decoding="async" src={FOTO.naorRosto} alt="" /></span><b>naorbezerra_</b><small>Patrocinado</small></div>
+      <div className="fm-ad-pe"><div className="fm-ad-perfil"><span className="fm-av foto"><img decoding="async" src={perfil.foto} alt="" /></span><b>{perfil.nome}</b><small>{rede === 'google' ? 'Anúncio' : 'Patrocinado'}</small><LogoDaRede rede={rede} className="fm-ad-rede" /></div>
         {txt(b.conteudo, 'texto') && <p>{txt(b.conteudo, 'texto')}</p>}
         <span className="fm-botao cheio">{txt(b.conteudo, 'botao') || 'Cadastre-se'}</span></div>
     </div>

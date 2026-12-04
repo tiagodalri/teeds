@@ -5,8 +5,9 @@ import { LINKS_DA_REGUA } from '../../core/teeds/linkCurto'
  * falarem a mesma língua (o mockup lê exatamente estas chaves de `conteudo`).
  */
 import type { TipoBloco } from '../../core/teeds/funil'
+import { NOME_DA_REDE, REDES_DE_ANUNCIO } from './logosDasRedes'
 
-export type TipoDeCampo = 'texto' | 'area' | 'numero' | 'link' | 'lista'
+export type TipoDeCampo = 'texto' | 'area' | 'numero' | 'link' | 'lista' | 'opcoes'
 export interface Campo {
   chave: string
   rotulo: string
@@ -16,6 +17,8 @@ export interface Campo {
   itens?: Campo[]
   /** Para `lista`: o nome de um item ("Seção", "Mensagem"). */
   item?: string
+  /** Para `opcoes`: os valores e os nomes da escolha. */
+  opcoes?: Array<[string, string]>
 }
 export interface TipoDoCatalogo {
   id: TipoBloco
@@ -39,6 +42,7 @@ export const TIPOS: TipoDoCatalogo[] = [
     campos: [{ chave: 'descricao', rotulo: 'O que acontece nesta etapa', tipo: 'area' }] },
   { id: 'anuncio', nome: 'Anúncio', cor: 'var(--fe-anuncio)', sigla: 'AD', explica: 'O criativo que traz a pessoa: vídeo, texto e botão.',
     campos: [
+      { chave: 'rede', rotulo: 'Rede', tipo: 'opcoes', opcoes: REDES_DE_ANUNCIO.map((r) => [r, NOME_DA_REDE[r]] as [string, string]) },
       { chave: 'video', rotulo: 'Link do vídeo', tipo: 'link', dica: 'MP4 público ou caminho no site (/funil/...)' },
       { chave: 'capa', rotulo: 'Capa', tipo: 'link' },
       { chave: 'texto', rotulo: 'Texto do anúncio', tipo: 'area' },

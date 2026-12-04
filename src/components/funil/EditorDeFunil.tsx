@@ -9,11 +9,12 @@
  * Tudo salva sozinho e chega ao vivo para os outros administradores.
  */
 import { RetencaoDaVsl } from './RetencaoDaVsl'
+import { SeloDoBloco, nomeDoTipo } from './SeloDoBloco'
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type PointerEvent as PE, type ReactNode } from 'react'
 import { naPagina } from '../../core/escala'
 import { NOME_DA_FONTE, NOME_DA_SITUACAO, type Bloco, type FonteDaMetrica, type FunilApi, type Ligacao, type Mapa, type Metrica, type Numeros, type NovoBloco, type Situacao, type TipoBloco, type DetalhesDoFunil } from '../../core/teeds/funil'
 import { modeloDoFunilPerpetuo } from '../../core/teeds/funilModelos'
-import { Mockup } from './Mockups'
+import { Mockup, ParceiroDoFunil } from './Mockups'
 import { BarraDaMeta, Conta } from './Vivo'
 import { PixelDetalhado, PixelDoCartao, pixelDoBloco, type PixelDoBloco } from './Pixel'
 import { lerEtapa, pct, reais } from './leitura'
@@ -846,7 +847,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     <div className="fe-vazio-acoes"><button className="fe-btn ouro" onClick={() => void novoFunil(true)}>Criar o funil do Naor (modelo pronto)</button><button className="fe-btn" onClick={() => void novoFunil(false)}>Quadro em branco</button></div>
   </div>
 
-  return <div ref={raiz} className={`fe ${sel && visao === 'quadro' ? 'com-painel' : ''} ${cheia ? 'cheia' : ''}`}>
+  return <ParceiroDoFunil.Provider value={mapa?.parceiro ?? null}><div ref={raiz} className={`fe ${sel && visao === 'quadro' ? 'com-painel' : ''} ${cheia ? 'cheia' : ''}`}>
     <div className="fe-barra">
       <div className="fe-grupo">
         {renomeando && mapa
@@ -867,7 +868,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
       <div className="fe-grupo">
         <div className="fe-paleta-ancora">
           <button className="fe-btn ouro" onClick={() => setPaleta((p) => !p)}>+ Bloco</button>
-          {paleta && <div className="fe-paleta" role="menu">{TIPOS.map((t) => <button key={t.id} role="menuitem" onClick={() => void criar(t.id)}><span className="fe-sigla" style={{ background: t.cor }}>{t.sigla}</span><span><b>{t.nome}</b><small>{t.explica}</small></span></button>)}</div>}
+          {paleta && <div className="fe-paleta" role="menu">{TIPOS.map((t) => <button key={t.id} role="menuitem" onClick={() => void criar(t.id)}><SeloDoBloco tipo={t.id} /><span><b>{t.nome}</b><small>{t.explica}</small></span></button>)}</div>}
         </div>
         <select className="fe-sel" value="" onChange={(e) => { const b = blocos[e.target.value]; if (b) irParaEtapa(b) }} aria-label="Ir para a etapa">
           <option value="">Ir para a etapa…</option>
@@ -950,7 +951,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
         <button className="fe-btn perigo" onClick={() => void apagarLigacao(selLig.id)}>Apagar a ligação</button>
       </div>}
     </div>
-  </div>
+  </div></ParceiroDoFunil.Provider>
 }
 
 /** O pedacinho do mockup que aparece no próprio bloco. */
@@ -978,7 +979,7 @@ function Painel({ pixel, pixelMeta, bloco, aba, setAba, valor, parceiros, tocar,
   const abaAtual = semMockup ? 'editar' : aba
   return <aside className="fe-painel" onPointerDown={(e) => e.stopPropagation()}>
     <div className="fe-painel-cab">
-      <div><small><span className="fe-sigla" style={{ background: t.cor }}>{t.sigla}</span> {t.nome}</small>
+      <div><small><SeloDoBloco tipo={bloco.tipo} conteudo={bloco.conteudo} /> {nomeDoTipo(bloco.tipo, bloco.conteudo)}</small>
         <input className="fe-titulo" value={bloco.titulo} onChange={(e) => aoMudar({ titulo: e.target.value })} placeholder={t.nome} aria-label="Título do bloco" /></div>
       <button className="fe-btn icone" onClick={aoFechar} aria-label="Fechar">✕</button>
     </div>
@@ -1022,6 +1023,10 @@ function CampoDoBloco({ campo, valor, aoMudar }: { campo: Campo; valor: unknown;
     </fieldset>
   }
   const v = typeof valor === 'string' ? valor : valor == null ? '' : String(valor)
+  if (campo.tipo === 'opcoes') return <label className="fe-campo"><span>{campo.rotulo}</span>
+    <select className="fe-sel" value={v || campo.opcoes?.[0]?.[0] || ''} onChange={(e) => aoMudar(e.target.value)}>
+      {(campo.opcoes ?? []).map(([val, nome]) => <option key={val} value={val}>{nome}</option>)}
+    </select></label>
   return <label className="fe-campo"><span>{campo.rotulo}</span>{campo.tipo === 'area'
     ? <textarea rows={5} value={v} onChange={(e) => aoMudar(e.target.value)} placeholder={campo.dica} />
     : <input value={v} inputMode={campo.tipo === 'numero' ? 'numeric' : undefined} onChange={(e) => aoMudar(e.target.value)} placeholder={campo.dica} />}</label>
@@ -1120,7 +1125,7 @@ const CartaoDoBloco = memo(function CartaoDoBloco({ i = 0, b, sel, saindo, valor
   const video = temVideo(b)
   return <div ref={ref} data-bloco={b.id} className={`fe-bloco t-${b.tipo} ${sel ? 'sel' : ''} ${saindo ? 'saindo' : ''}`} style={{ left: b.x, top: b.y, width: largDe(b), ['--cor' as string]: t.cor, ['--i' as string]: `${(i % 24) * 28}ms` }}
     onDoubleClick={() => acoes.editar(b.id)}>
-    <div className="fe-bloco-cab"><span className="fe-sigla" style={{ background: t.cor }}>{t.sigla}</span><span className="fe-bloco-tipo">{t.nome}</span><span className={`fe-sit ${b.situacao}`} title={NOME_DA_SITUACAO[b.situacao]} /><button className="fe-lapis" title="Editar este bloco (URL, textos, número)" aria-label="Editar" onPointerDown={(e) => e.stopPropagation()} onClick={() => acoes.editar(b.id)}>✎</button></div>
+    <div className="fe-bloco-cab"><SeloDoBloco tipo={b.tipo} conteudo={b.conteudo} /><span className="fe-bloco-tipo">{nomeDoTipo(b.tipo, b.conteudo)}</span><span className={`fe-sit ${b.situacao}`} title={NOME_DA_SITUACAO[b.situacao]} /><button className="fe-lapis" title="Editar este bloco (URL, textos, número)" aria-label="Editar" onPointerDown={(e) => e.stopPropagation()} onClick={() => acoes.editar(b.id)}>✎</button></div>
     <b className="fe-bloco-tit">{b.titulo || t.nome}</b>
     {b.subtitulo && <p className="fe-bloco-sub">{b.subtitulo}</p>}
     <div className="fe-bloco-midia">

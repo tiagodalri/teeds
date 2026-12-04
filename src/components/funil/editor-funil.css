@@ -727,3 +727,14 @@ span.fe-conta.fe-conta { display: inline; font: inherit; color: inherit; letter-
 .fe-metrica b { letter-spacing: -.015em; }
 .fnp-linha b { font-size: 16px; letter-spacing: -.015em; }
 @media (prefers-reduced-motion: reduce) { .fe-etapa-pulso { animation: none; } }
+
+/* 04/12/2026: os logotipos das redes (SeloDoBloco), do mesmo tamanho da sigla e alinhados com ela */
+.fe-logo { display: inline-block; flex: none; width: 26px; height: 26px; border-radius: 7px; overflow: hidden; vertical-align: middle;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 0 0 1px rgba(255, 255, 255, .06); }
+.fe-logo svg { display: block; width: 100%; height: 100%; }
+.fe-degrau-pecas .fe-logo { width: 22px; height: 22px; border-radius: 6px; }
+.fe-paleta .fe-logo { width: 30px; height: 30px; border-radius: 8px; }
+.fe-painel-cab small .fe-logo, .fe-peca-tipo .fe-logo { width: 22px; height: 22px; border-radius: 6px; margin-right: 2px; }
+
+.fm-ad-perfil .fm-ad-rede { width: 16px; height: 16px; border-radius: 4px; margin-left: auto; box-shadow: none; }
+.fe-paleta .fe-sigla { min-width: 30px; height: 30px; border-radius: 8px; }

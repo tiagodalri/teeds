@@ -7,6 +7,7 @@
 import type { Bloco, Numeros } from '../../core/teeds/funil'
 import { FONTES_DO_QUIZ, NOME_DA_SITUACAO } from '../../core/teeds/funil'
 import { Mockup } from './Mockups'
+import { SeloDoBloco, nomeDoTipo } from './SeloDoBloco'
 import { Conta } from './Vivo'
 import { lerEtapa, pct, reais } from './leitura'
 import { TIPO, enderecoParaAbrir, txt } from './tipos'
@@ -91,7 +92,7 @@ export function VisaoFunil({ blocos, numeros, aoAbrir }: { blocos: Bloco[]; nume
               {l?.custo != null && <span>{reais(l.custo)} cada</span>}
             </div>
             <p className="fe-degrau-leitura">{l?.frase ?? (typeof e.conteudo.descricao === 'string' ? e.conteudo.descricao : 'Sem indicador definido para esta etapa.')}</p>
-            <div className="fe-degrau-pecas">{dentro.filter((b) => b.tipo !== 'nota').map((b) => <button key={b.id} onClick={() => aoAbrir(b)} title={b.subtitulo}><span className="fe-sigla" style={{ background: TIPO[b.tipo].cor }}>{TIPO[b.tipo].sigla}</span>{b.titulo}<em className={`fe-sit ${b.situacao}`} title={NOME_DA_SITUACAO[b.situacao]} /></button>)}</div>
+            <div className="fe-degrau-pecas">{dentro.filter((b) => b.tipo !== 'nota').map((b) => <button key={b.id} onClick={() => aoAbrir(b)} title={b.subtitulo}><SeloDoBloco tipo={b.tipo} conteudo={b.conteudo} />{b.titulo}<em className={`fe-sit ${b.situacao}`} title={NOME_DA_SITUACAO[b.situacao]} /></button>)}</div>
           </div>
         </li>
       })}
@@ -114,7 +115,7 @@ export function VisaoPaginas({ blocos, aoAbrir }: { blocos: Bloco[]; aoAbrir: (b
           return <article key={b.id} className="fe-peca">
             <div className="fe-peca-tela"><Mockup bloco={b} /></div>
             <div className="fe-peca-info">
-              <span className="fe-peca-tipo"><span className="fe-sigla" style={{ background: TIPO[b.tipo].cor }}>{TIPO[b.tipo].sigla}</span>{TIPO[b.tipo].nome}<em className={`fe-sit ${b.situacao}`}>{NOME_DA_SITUACAO[b.situacao]}</em></span>
+              <span className="fe-peca-tipo"><SeloDoBloco tipo={b.tipo} conteudo={b.conteudo} />{nomeDoTipo(b.tipo, b.conteudo)}<em className={`fe-sit ${b.situacao}`}>{NOME_DA_SITUACAO[b.situacao]}</em></span>
               <b>{b.titulo}</b>
               {url && <span className="fe-url" title={b.situacao === 'existe' ? 'Abrir' : 'Página ainda não está no ar'}>🔗 {url}</span>}
               {quando && <span className="fe-quando">⏱ {quando}</span>}
