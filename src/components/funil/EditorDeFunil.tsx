@@ -209,7 +209,9 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     // afastando muito a partir de uma imagem feita de perto, o navegador teria de pintar o quadro
     // inteiro na resolução de perto (quadros de 100 a 350 ms): redesenha já na escala menor
     if (v.z < zNitido.current * 0.45 && performance.now() - ultimoAfiar.current > 260) { ultimoAfiar.current = performance.now(); afiar(v.z) }
-    if (!quadro.current) quadro.current = requestAnimationFrame(() => { quadro.current = 0; pintar() })
+    // 04/12/2026: o agendamento nunca fica preso (antes, um quadro de tela que não chegou a rodar deixava a
+    // marca ligada e o desenho parava de acompanhar a câmera: a tela em 60% e o editor achando que estava em 8%)
+    cancelAnimationFrame(quadro.current); quadro.current = requestAnimationFrame(() => { quadro.current = 0; pintar() })
     const ar = area.current
     if (ar && !ar.classList.contains('mexendo')) { ar.classList.add('mexendo'); if (escudo.current) escudo.current.style.display = 'block' }
     window.clearTimeout(tFim.current)

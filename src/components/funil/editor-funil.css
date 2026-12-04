@@ -939,7 +939,8 @@ span.fe-conta.fe-conta { display: inline; font: inherit; color: inherit; letter-
   .fe-totais-barra .fe-totais b { font-size: 18px; }
   .fe-totais-barra .fe-totais span { display: block; font-size: 10.5px; white-space: nowrap; }
   /* o quadro ocupa a tela quando a pessoa rola até ele (dvh: a barra do navegador não corta o fim) */
-  .fe-corpo { height: calc(100vh - 150px); height: calc(100dvh - 150px); min-height: 420px; border-radius: 16px; }
+  /* 200 px: no app ficam o topo fixo e a faixa do menu do admin em cima (123 px) e a barra de abas embaixo (65 px) */
+  .fe-corpo { height: calc(100vh - 200px); height: calc(100dvh - 200px - var(--sat, 0px) - var(--sab, 0px)); min-height: 400px; border-radius: 16px; scroll-margin-top: 128px; }
   /* zoom com botões de dedo, longe da barra do iPhone */
   .fe-zoom { left: 10px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); gap: 2px; }
   .fe-zoom button { min-width: 40px; height: 40px; }
@@ -972,7 +973,7 @@ span.fe-conta.fe-conta { display: inline; font: inherit; color: inherit; letter-
   .fe.cheia > :not(.fe-corpo):not(.fe-barra) { display: none; }
   .fe.cheia .fe-barra > :not(.fe-g-blocos) { display: none; }
   /* o app põe um "X" fixo no canto de cima (fecha a tela cheia): a faixa deixa o lugar dele livre */
-  .fe.cheia .fe-barra { padding-right: 52px; }
+  body:has(#x-da-janela:not([hidden])) .fe.cheia .fe-barra { padding-right: 52px; }
   .fe.cheia .fe-corpo { height: auto; min-height: 0; }
 }
 @keyframes fe-folha { from { transform: translateY(40px); opacity: .4; } to { transform: none; opacity: 1; } }
