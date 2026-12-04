@@ -32,6 +32,19 @@ const gravar = (k: string, v: string) => { try { localStorage.setItem(k, v) } ca
 /** Blocos que mostram o mockup dentro do próprio cartão (quando o zoom deixa ver). */
 const COM_VITRINE = new Set<TipoBloco>(['pagina', 'formulario', 'agenda', 'whatsapp', 'email', 'aula', 'oferta', 'anuncio'])
 const largDe = (b: Bloco) => b.largura ?? (COM_VITRINE.has(b.tipo) ? 290 : TIPO[b.tipo]?.largura ?? LARG)
+const altDaEtapa = (e: Bloco) => e.altura ?? 600
+/** Duas etapas se cobrem (com 8 px de folga, para encostar não contar). */
+const sobrepoe = (a: Bloco, b: Bloco) => a.x < b.x + largDe(b) - 8 && b.x < a.x + largDe(a) - 8 && a.y < b.y + altDaEtapa(b) - 8 && b.y < a.y + altDaEtapa(a) - 8
+/** A etapa de um cartão: a que contém o centro dele; se mais de uma, a que começa mais perto dele. */
+function donoDoBloco(o: Bloco, todos: Record<string, Bloco>): string | null {
+  const cx = o.x + largDe(o) / 2, cy = o.y + 40
+  let dono: Bloco | null = null
+  for (const e of Object.values(todos)) {
+    if (e.tipo !== 'etapa' || cx < e.x || cy < e.y || cx >= e.x + largDe(e) || cy >= e.y + altDaEtapa(e)) continue
+    if (!dono || Math.abs(o.x - e.x) + Math.abs(o.y - e.y) < Math.abs(o.x - dono.x) + Math.abs(o.y - dono.y)) dono = e
+  }
+  return dono?.id ?? null
+}
 const hojeMenos = (d: number) => { const t = new Date(Date.now() - d * 864e5); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}` }
 const INTEIRO = (n: number) => Math.round(n).toLocaleString('pt-BR')
 const FMT_REAIS = (n: number) => `R$ ${Math.round(n).toLocaleString('pt-BR')}`
@@ -53,10 +66,11 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   /* 01/12/2026 (Tiago: "dar ou tirar o zoom rápido dá uns bugs, trava um pouquinho"): o zoom parado muda
      o tamanho das letras de longe (--zf) e isso refaz o layout de todos os cartões. Agora --zf anda em
      degraus de 25% (só refaz quando passa de um degrau) e o nível (perto/longe) é decidido à parte. */
-  const setZFixo = useCallback((z: number) => {
-    const longe = z < 0.5
-    const zf = longe ? Math.min(0.5, 0.5 * Math.pow(1.25, Math.ceil(Math.log(z / 0.5) / Math.log(1.25)))) : 0.6
-    setZFixoBruto((a) => (a.z === zf && a.longe === longe ? a : { z: +zf.toFixed(4), longe }))
+  /* 04/12/2026 (Tiago: "layout mudando completamente quando dá zoom… a tela fica se recalculando toda… tem
+     que ser LISO"): acabou a "visão de longe". O desenho é o mesmo em qualquer zoom (só a escala muda, como
+     no Miro): nada de classe .longe nem de --zf mudando, que refaziam o layout de todos os cartões. */
+  const setZFixo = useCallback((_z: number) => {
+    setZFixoBruto((a) => (a.z === 0.6 && !a.longe ? a : { z: 0.6, longe: false }))
   }, [])
   const [tocar, setTocar] = useState<string | null>(null)
   const [sel, setSel] = useState<Selecao>(null)
@@ -297,7 +311,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     let z = dentro(Math.min((W - 80) / (maxX - minX || 1), (H - 80) / (maxY - minY || 1)), ZMIN, 1)
     // de longe as placas das etapas ficam acima das molduras: sobra espaço em cima para elas
     // e embaixo, para o "saíram aqui" de quem abandona
-    const topo = z < 0.5 ? 120 : 0, base = z < 0.5 ? 50 : 0
+    const topo = 0, base = 0
     if (topo) z = dentro(Math.min((W - 80) / (maxX - minX || 1), (H - 80 - topo - base) / (maxY - minY || 1)), ZMIN, 1)
     suavizar(); definirVista({ z, x: (W - (maxX - minX) * z) / 2 - minX * z, y: (H - (maxY - minY) * z + topo - base) / 2 - minY * z })
   }, [blocos, alturas])
@@ -317,7 +331,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     const w = largDe(b), h = b.altura ?? 600
     void h
     const z = dentro(Math.min((W - 160) / w, 0.85), ZMIN, 1)
-    definirVista({ z, x: W / 2 - (b.x + w / 2) * z, y: 70 - b.y * z + (z < 0.5 ? 90 : 0) }, { tau: 170 })
+    definirVista({ z, x: W / 2 - (b.x + w / 2) * z, y: 70 - b.y * z }, { tau: 170 })
   }
 
   const ponto = (e: { clientX: number; clientY: number }) => {
@@ -464,10 +478,14 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
        título é grande e fica onde a gente pega para arrastar o quadro; quem arrastava levava a etapa inteira
        junto sem querer (a 1 e a 5 do mapa do Naor saíram da linha). De longe o título só move o quadro e o
        clique continua voando até a etapa; mover a etapa fica para o zoom de perto. */
-    const tituloDeLonge = b?.tipo === 'etapa' && noTitulo && vistaRef.current.z < 0.5
+    const tituloDeLonge = false
     if (b && !pelaMoldura && !tituloDeLonge) {
       const id = b.id
-      const filhos = b.tipo === 'etapa' && !pegaTamanho ? Object.values(blocos).filter((o) => o.tipo !== 'etapa' && o.x >= b.x && o.y >= b.y && o.x < b.x + largDe(b) && o.y < b.y + (b.altura ?? 600)).map((o) => ({ id: o.id, x: o.x, y: o.y })) : undefined
+      /* 04/12/2026 (Tiago: "quando mexo nos cards maiores os menores de dentro se perdem e se bagunçam"): a
+         etapa arrastada por cima da vizinha levava, no arrasto seguinte, os cartões da vizinha junto (a 1 do
+         mapa do Victor engoliu a "Página do quiz" e "As perguntas"). Agora cada cartão é de UMA etapa só:
+         a que contém o centro dele e começa mais perto dele (donoDoBloco). */
+      const filhos = b.tipo === 'etapa' && !pegaTamanho ? Object.values(blocos).filter((o) => o.tipo !== 'etapa' && donoDoBloco(o, blocos) === b.id).map((o) => ({ id: o.id, x: o.x, y: o.y })) : undefined
       arrasto.current = { modo: pegaTamanho ? 'tamanho' : 'bloco', id, px: e.clientX, py: e.clientY, ox: pegaTamanho ? largDe(b) : b.x, oy: pegaTamanho ? (b.altura ?? 600) : b.y, mexeu: false, filhos }
     } else {
       arrasto.current = { modo: 'pan', px: e.clientX, py: e.clientY, ox: vistaRef.current.x, oy: vistaRef.current.y, mexeu: false, etapa: tituloDeLonge ? b!.id : undefined }
@@ -536,6 +554,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
       })
       else setBlocos((s) => (s[a.id!] ? { ...s, [a.id!]: { ...s[a.id!], largura: Math.max(320, a.ox + m.dx / z), altura: Math.max(220, a.oy + m.dy / z) } } : s))
     }
+    const ultimo = ultimoArrasto.current
     ultimoArrasto.current = null
     arrasto.current = null
     if (!a) return
@@ -568,6 +587,23 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
         else { setSel({ tipo: 'bloco', id: a.id }); setPaleta(false); setTocar(null) }
       }
       return
+    }
+    // 04/12/2026: a etapa solta por cima de outra volta para onde estava (com os cartões dela)
+    if (a.id && a.modo === 'bloco' && a.filhos) {
+      const z = vistaRef.current.z, b0 = blocosRef.current[a.id]
+      // a posição final (o último setBlocos ainda não desenhou)
+      const b = b0 && (ultimo ? { ...b0, x: a.ox + ultimo.dx / z, y: a.oy + ultimo.dy / z } : b0)
+      const outra = b && Object.values(blocosRef.current).find((o) => o.tipo === 'etapa' && o.id !== b.id && sobrepoe(o, b))
+      if (b && outra) {
+        setBlocos((s) => {
+          const n = { ...s }
+          if (n[a.id!]) n[a.id!] = { ...n[a.id!], x: a.ox, y: a.oy }
+          for (const f of a.filhos ?? []) if (n[f.id]) n[f.id] = { ...n[f.id], x: f.x, y: f.y }
+          return n
+        })
+        avisar(`A etapa ficaria em cima de "${outra.titulo}". Voltei para o lugar: solte num espaço livre.`)
+        return
+      }
     }
     // a etapa solta perto da linha das outras encaixa nela (os títulos ficam todos na mesma altura)
     if (a.id && a.modo === 'bloco' && a.filhos) setBlocos((s) => {
