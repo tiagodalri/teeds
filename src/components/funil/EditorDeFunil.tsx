@@ -11,7 +11,10 @@
 import { RetencaoDaVsl } from './RetencaoDaVsl'
 import { API_DO_BANCO } from '../../core/teeds/anuncios'
 import type { SessaoTeeds } from '../../core/teeds/conta'
-import { SeloDoBloco, nomeDoTipo } from './SeloDoBloco'
+import { LogoDaRede, SeloDoBloco, nomeDoTipo } from './SeloDoBloco'
+import { SeletorDeFontes } from './SeletorDeFontes'
+import { fonteDoMapa, nomeParaFonte, type FonteDoFunil } from './fontes'
+import { REDES_DE_ANUNCIO } from './logosDasRedes'
 import { Suspense, lazy, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type PointerEvent as PE, type ReactNode } from 'react'
 import { naPagina } from '../../core/escala'
 import { NOME_DA_FONTE, NOME_DA_SITUACAO, type Bloco, type FonteDaMetrica, type FunilApi, type Ligacao, type Mapa, type Metrica, type Numeros, type NovoBloco, type Situacao, type TipoBloco, type DetalhesDoFunil } from '../../core/teeds/funil'
@@ -135,6 +138,11 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   const [parceiro, setParceiro] = useState<string>(() => ler('funil-parceiro') || parceiros[0]?.codigo || '')
   const [numeros, setNumeros] = useState<Numeros>({})
   const [detalhes, setDetalhes] = useState<DetalhesDoFunil | null>(null)
+  // 04/12/2026: a fonte de tráfego do funil aberto. Fonte ainda sem números (TikTok, Google…) não busca
+  // números nem pixels: o quadro é do parceiro, então mostraria os da Meta como se fossem dela.
+  const fonteDoFunil = fonteDoMapa(mapas.find((m) => m.id === mapaId) ?? null)
+  const medida = fonteDoFunil.medida
+  const [contagemDosMapas, setContagemDosMapas] = useState<Record<string, { etapas: number; cartoes: number }>>({})
   const [apagados, setApagados] = useState<string[]>([])
   const [aviso, setAviso] = useState<{ texto: string; desfazer?: () => void } | null>(null)
   const [paleta, setPaleta] = useState(false)
@@ -282,6 +290,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     let vivo = true
     setCarregando(true); setSel(null)
     gravar('funil-mapa', mapaId)
+    { const m = mapas.find((x) => x.id === mapaId); if (m) gravar(`funil-mapa-${fonteDoMapa(m).id}`, mapaId) }
     const v = ler(`funil-vista-${mapaId}`)
     api.carregar(mapaId).then(({ blocos: b, ligacoes: l }) => {
       if (!vivo) return
@@ -315,6 +324,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   // números do período, ao vivo: buscam de novo a cada 30 s; o que subiu acende por uns segundos
   useEffect(() => {
     gravar('funil-periodo', String(periodo)); if (parceiro) gravar('funil-parceiro', parceiro)
+    if (!medida) { anteriores.current = {}; setNumeros({}); setAtualizado(null); return }
     let vivo = true
     const buscar = () => api.numeros(parceiro, hojeMenos(periodo - 1), hojeMenos(0)).then((n) => {
       if (!vivo) return
@@ -328,17 +338,27 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     void buscar()
     const t = window.setInterval(() => { if (document.visibilityState === 'visible') void buscar() }, 30000)
     return () => { vivo = false; window.clearInterval(t) }
-  }, [api, periodo, parceiro])
+  }, [api, periodo, parceiro, medida])
   // 01/12/2026: os números detalhados de cada cartão (pixel das páginas, vídeo, anúncios), a cada 5 min
   useEffect(() => {
     if (!api.detalhes) return
     let vivo = true
     setDetalhes(null)
+    if (!medida) return
     const buscar = () => api.detalhes!(parceiro, hojeMenos(periodo - 1), hojeMenos(0)).then((d) => { if (vivo) setDetalhes(d) }).catch(() => { /* fica o último */ })
     void buscar()
     const t = window.setInterval(() => { if (document.visibilityState === 'visible') void buscar() }, 300000)
     return () => { vivo = false; window.clearInterval(t) }
-  }, [api, periodo, parceiro])
+  }, [api, periodo, parceiro, medida])
+  // a retenção da VSL é da página do parceiro: só aparece nas fontes medidas
+  useEffect(() => { if (!medida && visao === 'vsl') setVisao('quadro') }, [medida, visao])
+  // quantas etapas e cartões tem cada funil (o cartão do seletor de fontes)
+  useEffect(() => {
+    if (!api.contarBlocos) return
+    let vivo = true
+    api.contarBlocos().then((c) => { if (vivo) setContagemDosMapas(c) }).catch(() => { /* sem o resumo */ })
+    return () => { vivo = false }
+  }, [api, mapas.length, mapaId])
   useEffect(() => { gravar('funil-movimento', movimento ? 'vivo' : 'parado') }, [movimento])
 
   const valorDe = useCallback((m: Metrica | null): number | null => {
@@ -354,6 +374,8 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   const vistos = useMemo(() => arrumar(blocos, alturas, arrasto.current?.modo === 'bloco' && !arrasto.current.filhos ? arrasto.current.id ?? null : null), [blocos, alturas, solto]) // eslint-disable-line react-hooks/exhaustive-deps
   const vistosRef = useRef(vistos); vistosRef.current = vistos
   const lista = useMemo(() => Object.values(vistos), [vistos])
+  // o funil aberto conta ao vivo; os outros, pelo resumo do banco
+  const contagemViva = useMemo(() => (mapaId ? { ...contagemDosMapas, [mapaId]: { etapas: lista.filter((b) => b.tipo === 'etapa').length, cartoes: lista.filter((b) => b.tipo !== 'etapa' && b.tipo !== 'nota').length } } : contagemDosMapas), [contagemDosMapas, lista, mapaId])
   const etapas = useMemo(() => lista.filter((b) => b.tipo === 'etapa').sort((a, b) => a.x - b.x), [lista])
   const caixa = useCallback((b: Bloco) => ({ x: b.x, y: b.y, w: largDe(b), h: b.tipo === 'etapa' ? (b.altura ?? 600) : (alturas[b.id] ?? 120) }), [alturas])
 
@@ -786,16 +808,55 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   }
 
   // ---------------------------------------------------------------- funis
-  const novoFunil = async (comModelo: boolean) => {
+  /** Os cartões de anúncio passam para a rede da fonte (o logo e o mockup do cartão seguem a rede). */
+  const paraAFonte = (bs: NovoBloco[], f: FonteDoFunil) => (REDES_DE_ANUNCIO.includes(f.rede)
+    ? bs.map((b) => (b.tipo === 'anuncio' ? { ...b, conteudo: { ...b.conteudo, rede: f.rede } } : b)) : bs)
+  const abrirMapa = (m: Mapa) => { setMapas((s) => [...s.filter((x) => x.id !== m.id), m]); setMapaId(m.id) }
+  const novoFunil = async (comModelo: boolean, f: FonteDoFunil = fonteDoFunil) => {
     try {
-      const m = await comSalvar(api.criarMapa(comModelo ? 'Funil perpétuo do Naor · Webinário' : 'Novo funil', comModelo ? 'n' : (parceiro || null)))
+      const m = await comSalvar(api.criarMapa(comModelo ? 'Funil perpétuo do Naor · Webinário' : `Novo funil · ${f.nome}`, comModelo ? 'n' : (mapa?.parceiro ?? (parceiro || null)), f.id))
       if (comModelo) {
-        const { blocos: bs, ligacoes: ls } = modeloDoFunilPerpetuo(novoId)
+        const { blocos: bs0, ligacoes: ls } = modeloDoFunilPerpetuo(novoId)
+        const bs = paraAFonte(bs0, f)
         await comSalvar(api.criarBlocos(m.id, bs))
         await comSalvar(api.criarLigacoes(m.id, ls))
       }
       setMapas((s) => [...s.filter((x) => x.id !== m.id), m]); setMapaId(m.id)
       gravar(`funil-vista-${m.id}`, '')
+    } catch (e) { falhou(e) }
+  }
+  // ---------------------------------------------------------------- fontes (04/12/2026)
+  /** Abre o funil da fonte: o último aberto nela, senão o do mesmo parceiro, senão o primeiro. */
+  const escolherFonte = (f: FonteDoFunil) => {
+    const daFonte = mapas.filter((m) => fonteDoMapa(m).id === f.id)
+    const ultimo = ler(`funil-mapa-${f.id}`)
+    const m = daFonte.find((x) => x.id === ultimo) ?? daFonte.find((x) => x.parceiro === mapa?.parceiro) ?? daFonte[0]
+    if (m) setMapaId(m.id)
+  }
+  /** Um funil novo para a fonte, copiando etapas, cartões e setas do funil aberto (o original não muda). */
+  const copiarParaFonte = async (f: FonteDoFunil) => {
+    if (!mapa) return
+    try {
+      const m = await comSalvar(api.criarMapa(nomeParaFonte(mapa.nome, f), mapa.parceiro, f.id))
+      const ids = new Map<string, string>()
+      const bs: NovoBloco[] = Object.values(blocos).map((b) => {
+        const id = novoId(); ids.set(b.id, id)
+        return { id, tipo: b.tipo, titulo: b.titulo, subtitulo: b.subtitulo, situacao: b.situacao, x: b.x, y: b.y, largura: b.largura, altura: b.altura, conteudo: structuredClone(b.conteudo), metrica: b.metrica ? { ...b.metrica } : null }
+      })
+      await comSalvar(api.criarBlocos(m.id, paraAFonte(bs, f)))
+      await comSalvar(api.criarLigacoes(m.id, Object.values(ligacoes).filter((l) => ids.has(l.de) && ids.has(l.para)).map((l) => ({ de: ids.get(l.de)!, para: ids.get(l.para)!, rotulo: l.rotulo }))))
+      const vista = ler(`funil-vista-${mapa.id}`); if (vista) gravar(`funil-vista-${m.id}`, vista)
+      abrirMapa(m)
+      avisar(`Pronto: o funil do ${f.nome} nasceu como cópia de "${mapa.nome}".`)
+    } catch (e) { falhou(e) }
+  }
+  const moverParaFonte = async (f: FonteDoFunil) => {
+    if (!mapa) return
+    const antes = fonteDoMapa(mapa)
+    try {
+      const m = await comSalvar(api.mudarFonte(mapa.id, f.id))
+      setMapas((s) => s.map((x) => (x.id === m.id ? m : x)))
+      avisar(`"${m.nome}" agora é do ${f.nome}.`, () => { void api.mudarFonte(m.id, antes.id).then((v) => setMapas((s) => s.map((x) => (x.id === v.id ? v : x)))).catch(falhou) })
     } catch (e) { falhou(e) }
   }
   const mapa = mapas.find((m) => m.id === mapaId) ?? null
@@ -906,12 +967,14 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
 
   return <ParceiroDoFunil.Provider value={mapa?.parceiro ?? null}><div ref={raiz} className={`fe ${sel && visao === 'quadro' ? 'com-painel' : ''} ${cheia ? 'cheia' : ''}`}>
     <div className="fe-barra">
+      <SeletorDeFontes mapas={mapas} atual={mapa} contagem={contagemViva} aoEscolher={escolherFonte}
+        aoCopiar={(f) => void copiarParaFonte(f)} aoCriarEmBranco={(f) => void novoFunil(false, f)} aoMover={(f) => void moverParaFonte(f)} />
       <div className="fe-grupo">
         {renomeando && mapa
           ? <input className="fe-nome" autoFocus defaultValue={mapa.nome} onBlur={(e) => { setRenomeando(false); const v = e.target.value.trim(); if (v && v !== mapa.nome) void comSalvar(api.renomearMapa(mapa.id, v)).then((m) => setMapas((s) => s.map((x) => (x.id === m.id ? m : x)))).catch(falhou) }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
           : <select className="fe-sel" value={mapaId ?? ''} onChange={(e) => { if (e.target.value === '__novo') void novoFunil(false); else if (e.target.value === '__modelo') void novoFunil(true); else setMapaId(e.target.value) }} aria-label="Funil">
-            {mapas.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
-            <option value="__novo">+ Novo funil em branco</option>
+            {mapas.filter((m) => fonteDoMapa(m).id === fonteDoFunil.id).map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
+            <option value="__novo">+ Novo funil em branco ({fonteDoFunil.nome})</option>
             <option value="__modelo">+ Novo a partir do modelo do Naor</option>
           </select>}
         <button className="fe-btn icone" title="Renomear" onClick={() => setRenomeando(true)}>✎</button>
@@ -920,7 +983,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
           : <button className="fe-btn icone" title="Apagar este funil" onClick={() => setConfirmarApagarMapa(true)}>🗑</button>}
       </div>
       <div className="fe-visoes" role="tablist" aria-label="Visão">
-        {([['quadro', 'Quadro'], ['funil', 'Funil e números'], ['paginas', 'Páginas e mensagens'], ...(api.retencao ? [['vsl', 'Retenção da VSL']] as const : [])] as const).map(([v, nome]) => <button key={v} role="tab" aria-selected={visao === v} className={visao === v ? 'on' : ''} onClick={() => setVisao(v)}>{nome}</button>)}
+        {([['quadro', 'Quadro'], ['funil', 'Funil e números'], ['paginas', 'Páginas e mensagens'], ...(api.retencao && medida ? [['vsl', 'Retenção da VSL']] as const : [])] as const).map(([v, nome]) => <button key={v} role="tab" aria-selected={visao === v} className={visao === v ? 'on' : ''} onClick={() => setVisao(v)}>{nome}</button>)}
       </div>
       <div className="fe-grupo">
         <div className="fe-paleta-ancora">
@@ -948,13 +1011,19 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
       <button className="fe-btn mini" onClick={() => setRoda((r) => (r === 'zoom' ? 'mover' : 'zoom'))}>{roda === 'zoom' ? 'Rolar: aproxima' : 'Rolar: move'}</button>
       <button className="fe-btn mini" onClick={() => void organizar()}>Organizar</button>
       <button className={`fe-btn mini ${movimento ? 'on' : ''}`} onClick={() => setMovimento((m) => !m)}>{movimento ? 'Movimento: ligado' : 'Movimento: parado'}</button>
-      <span className="fe-aovivo-sel" title="Os números buscam de novo a cada 30 segundos"><i />Ao vivo{atualizado ? ` · ${atualizado.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : ''}</span>
+      {medida && <span className="fe-aovivo-sel" title="Os números buscam de novo a cada 30 segundos"><i />Ao vivo{atualizado ? ` · ${atualizado.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : ''}</span>}
     </div>
 
     {visao === 'funil' && <VisaoFunil blocos={lista} numeros={numeros} aoAbrir={(b) => { setVisao('quadro'); setSel({ tipo: 'bloco', id: b.id }); window.setTimeout(() => irPara(b), 60) }} />}
     {visao === 'paginas' && <VisaoPaginas blocos={lista} aoAbrir={(b) => { setVisao('quadro'); setSel({ tipo: 'bloco', id: b.id }); setAba('editar'); window.setTimeout(() => irPara(b), 60) }} />}
     {visao === 'vsl' && api.retencao && <RetencaoDaVsl api={api} parceiro={parceiro} periodo={periodo} />}
-    {visao === 'quadro' && <div className="fe-totais-barra"><TotaisDoFunil numeros={numeros} blocos={lista} /></div>}
+    {visao === 'quadro' && <div className="fe-totais-barra">{medida
+      ? <TotaisDoFunil numeros={numeros} blocos={lista} />
+      : <div className="fe-sem-numeros" style={{ ['--fc' as string]: fonteDoFunil.cor }}>
+        <LogoDaRede rede={fonteDoFunil.rede} className="fs-logo grande" />
+        <div><b>Os números do {fonteDoFunil.nome} ainda não chegam a este quadro</b>
+          <span>Aqui fica o planejamento, sem misturar os números do Instagram. Quando o tráfego do {fonteDoFunil.nome} rodar com os links marcados (<code>utm_source={fonteDoFunil.utm}</code>), dá para ligar os números deste funil, separados dos outros.</span></div>
+      </div>}</div>}
     <div className="fe-corpo" hidden={visao !== 'quadro'}>
       <div ref={area} className={`fe-area ${ligando ? 'ligando' : ''} ${zFixo.longe ? 'longe' : ''}`} style={{ ['--zf' as string]: zFixo.z.toFixed(3) }} onDoubleClick={(e) => { const t = e.target as HTMLElement, cab = t.closest('.fe-etapa-cab'); if (cab) { const id = (cab.closest('[data-bloco]') as HTMLElement | null)?.dataset.bloco; if (id) { setSel({ tipo: 'bloco', id }); setPaleta(false) } return } if (!t.closest('[data-bloco]:not(.fe-etapa)')) { suavizar(); zoomEm(1.7, ponto(e)) } }} onPointerDown={aoApertarFundo} onPointerMove={aoMover} onPointerUp={aoSoltar} onPointerCancel={aoSoltar}>
         <div className="fe-ceu" aria-hidden="true"><div ref={fundo} className="fe-ceu-pontos" /></div>

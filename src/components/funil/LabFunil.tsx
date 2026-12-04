@@ -14,9 +14,12 @@ export default function LabFunil() {
     const agora = () => new Date().toISOString()
     const espera = <T,>(v: T) => new Promise<T>((r) => setTimeout(() => r(v), 60))
     return {
-      semear: (d: { mapa: Mapa; blocos: Bloco[]; ligacoes: Ligacao[] }) => { mapas.push(d.mapa); for (const b of d.blocos) blocos.set(b.id, b); for (const l of d.ligacoes) ligacoes.set(l.id, l) },
+      // o React do laboratório roda o efeito duas vezes: o mesmo mapa não entra de novo
+      semear: (d: { mapa: Mapa; blocos: Bloco[]; ligacoes: Ligacao[] }) => { if (mapas.some((m) => m.id === d.mapa.id)) return; mapas.push({ ...d.mapa, fonte: d.mapa.fonte ?? 'instagram' }); for (const b of d.blocos) blocos.set(b.id, b); for (const l of d.ligacoes) ligacoes.set(l.id, l) },
       listarMapas: () => espera([...mapas]),
-      criarMapa: (nome, parceiro) => { const m = { id: id(), nome, parceiro, descricao: '', atualizadoEm: agora() }; mapas.push(m); return espera(m) },
+      criarMapa: (nome, parceiro, fonte) => { const m = { id: id(), nome, parceiro, fonte: fonte ?? 'instagram', descricao: '', atualizadoEm: agora() }; mapas.push(m); return espera(m) },
+      mudarFonte: (i, fonte) => { const m = mapas.find((x) => x.id === i)!; m.fonte = fonte; return espera({ ...m }) },
+      contarBlocos: () => { const r: Record<string, { etapas: number; cartoes: number }> = {}; for (const b of blocos.values()) { const c = (r[b.mapaId] ??= { etapas: 0, cartoes: 0 }); if (b.tipo === 'etapa') c.etapas++; else if (b.tipo !== 'nota') c.cartoes++ } return espera(r) },
       renomearMapa: (i, nome) => { const m = mapas.find((x) => x.id === i)!; m.nome = nome; return espera({ ...m }) },
       apagarMapa: (i) => { mapas.splice(mapas.findIndex((x) => x.id === i), 1); return espera(undefined) },
       carregar: (mapaId) => espera({ blocos: [...blocos.values()].filter((b) => b.mapaId === mapaId), ligacoes: [...ligacoes.values()].filter((l) => l.mapaId === mapaId) }),

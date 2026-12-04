@@ -47,7 +47,8 @@ export interface Bloco {
   atualizadoEm: string
 }
 export interface Ligacao { id: string; mapaId: string; de: string; para: string; rotulo: string }
-export interface Mapa { id: string; nome: string; descricao: string; parceiro: string | null; atualizadoEm: string }
+/** `fonte` (04/12/2026): a fonte de tráfego em que o funil se baseia (instagram, tiktok, google…), ver funil/fontes.ts. */
+export interface Mapa { id: string; nome: string; descricao: string; parceiro: string | null; fonte: string; atualizadoEm: string }
 
 export type MudancaDoFunil =
   | { tipo: 'bloco'; acao: 'salvou'; item: Bloco } | { tipo: 'bloco'; acao: 'apagou'; id: string }
@@ -97,8 +98,12 @@ export interface RetencaoDaVsl {
 
 export interface FunilApi {
   listarMapas: () => Promise<Mapa[]>
-  criarMapa: (nome: string, parceiro: string | null) => Promise<Mapa>
+  criarMapa: (nome: string, parceiro: string | null, fonte?: string) => Promise<Mapa>
   renomearMapa: (id: string, nome: string) => Promise<Mapa>
+  /** 04/12/2026: muda a fonte de tráfego do funil (o seletor de fontes). */
+  mudarFonte: (id: string, fonte: string) => Promise<Mapa>
+  /** 04/12/2026: quantas etapas e cartões tem cada funil (o cartão que aparece com o mouse no seletor). */
+  contarBlocos?: () => Promise<Record<string, { etapas: number; cartoes: number }>>
   apagarMapa: (id: string) => Promise<void>
   carregar: (mapaId: string) => Promise<{ blocos: Bloco[]; ligacoes: Ligacao[] }>
   criarBloco: (mapaId: string, b: NovoBloco) => Promise<Bloco>
@@ -142,7 +147,7 @@ const paraBloco = (b: Partial<NovoBloco>) => {
   return o
 }
 const daLigacao = (r: any): Ligacao => ({ id: r.id, mapaId: r.mapa_id, de: r.de, para: r.para, rotulo: r.rotulo ?? '' })
-const doMapa = (r: any): Mapa => ({ id: r.id, nome: r.nome, descricao: r.descricao ?? '', parceiro: r.parceiro ?? null, atualizadoEm: r.atualizado_em ?? '' })
+const doMapa = (r: any): Mapa => ({ id: r.id, nome: r.nome, descricao: r.descricao ?? '', parceiro: r.parceiro ?? null, fonte: r.fonte ?? 'instagram', atualizadoEm: r.atualizado_em ?? '' })
 
 export function funilDoBanco(sessao: SessaoTeeds, marca: string = MARCA.id): FunilApi {
   const rest = async <T>(caminho: string, init: RequestInit = {}): Promise<T> => {
@@ -165,7 +170,16 @@ export function funilDoBanco(sessao: SessaoTeeds, marca: string = MARCA.id): Fun
   return {
     sessao,
     async listarMapas() { return ((await rest<any[]>(`/funil_mapas?marca=eq.${marca}&select=*&order=criado_em.asc`)) ?? []).map(doMapa) },
-    async criarMapa(nome, parceiro) { return doMapa(um(await rest<any[]>('/funil_mapas', { method: 'POST', headers: devolver, body: JSON.stringify({ nome, parceiro, marca }) }))) },
+    async criarMapa(nome, parceiro, fonte) { return doMapa(um(await rest<any[]>('/funil_mapas', { method: 'POST', headers: devolver, body: JSON.stringify({ nome, parceiro, marca, ...(fonte ? { fonte } : {}) }) }))) },
+    async mudarFonte(id, fonte) { return doMapa(um(await rest<any[]>(`/funil_mapas?id=eq.${id}`, { method: 'PATCH', headers: devolver, body: JSON.stringify({ fonte }) }))) },
+    async contarBlocos() {
+      const r: Record<string, { etapas: number; cartoes: number }> = {}
+      for (const b of (await rest<any[]>(`/funil_blocos?marca=eq.${marca}&select=mapa_id,tipo`)) ?? []) {
+        const c = (r[b.mapa_id] ??= { etapas: 0, cartoes: 0 })
+        if (b.tipo === 'etapa') c.etapas++; else if (b.tipo !== 'nota') c.cartoes++
+      }
+      return r
+    },
     async renomearMapa(id, nome) { return doMapa(um(await rest<any[]>(`/funil_mapas?id=eq.${id}`, { method: 'PATCH', headers: devolver, body: JSON.stringify({ nome }) }))) },
     async apagarMapa(id) { await rest(`/funil_mapas?id=eq.${id}`, { method: 'DELETE' }) },
     async carregar(mapaId) {

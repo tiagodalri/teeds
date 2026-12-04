@@ -806,3 +806,81 @@ span.fe-conta.fe-conta { display: inline; font: inherit; color: inherit; letter-
 :root:not([data-tema='escuro']) .fe .fe-bloco { background: #FFFFFF; box-shadow: 0 1px 2px rgba(11,27,48,.06), 0 6px 18px rgba(11,27,48,.08); }
 :root:not([data-tema='escuro']) .fe .fe-etapa { background: rgba(255,255,255,.55); border-color: rgba(138,105,20,.32); box-shadow: none; }
 :root:not([data-tema='escuro']) .fe .fe-etapa > .fe-abandono .fe-abandono-txt { background: #FDECEE; box-shadow: 0 2px 8px rgba(11,27,48,.1); }
+
+/* ================================================================ 04/12/2026: o seletor de fontes (SeletorDeFontes.tsx)
+   Uma linha própria no topo da barra; cada fonte é uma pílula com o logo e o nome; a escolhida acende na
+   cor da marca (--fc). Rola na horizontal quando não cabe (celular), sem rolar a página. */
+.fs { flex: 1 0 100%; position: relative; display: flex; align-items: center; gap: 12px; min-width: 0; max-width: 100%; }
+/* a barra é item de grade: sem isso, a largura do trilho de fontes empurrava a página para os lados no celular */
+.fe-barra:has(> .fs) { min-width: 0; }
+.fs-rot { flex: none; font-size: 10.5px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--fk-mut); }
+.fs-trilho { flex: 1 1 0; display: flex; gap: 8px; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 5px; margin: -5px; }
+.fs-trilho::-webkit-scrollbar { display: none; }
+.fs-item { position: relative; flex: none; }
+.fs-fonte { display: inline-flex; align-items: center; gap: 9px; height: 40px; padding: 0 15px 0 6px; border-radius: 99px; border: 1px solid var(--fk-borda); background: var(--fk-sup); color: var(--fk-txt); font-size: 13.5px; font-weight: 650; white-space: nowrap; cursor: pointer;
+  transition: border-color .18s, background-color .18s, box-shadow .25s, transform .18s; }
+.fs-fonte .fe-logo.fs-logo { width: 28px; height: 28px; border-radius: 8px; box-shadow: none; transition: transform .25s cubic-bezier(.3, 1.6, .5, 1), filter .2s, opacity .2s; }
+.fs-fonte:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--fc) 55%, var(--fk-borda)); }
+.fs-fonte:hover .fs-logo { transform: scale(1.08) rotate(-4deg); }
+.fs-fonte:focus-visible { outline: 2px solid var(--fc); outline-offset: 2px; }
+.fs-fonte.on { border-color: var(--fc); background: color-mix(in srgb, var(--fc) 15%, var(--fk-sup));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--fc) 22%, transparent), 0 8px 22px color-mix(in srgb, var(--fc) 30%, transparent); }
+.fs-fonte.on .fs-nome { font-weight: 800; }
+.fs-fonte.vazia { border-style: dashed; color: var(--fk-mut); background: transparent; }
+.fs-fonte.vazia .fs-logo { filter: grayscale(1); opacity: .5; }
+.fs-fonte.vazia:hover { color: var(--fk-txt); }
+.fs-fonte.vazia:hover .fs-logo { filter: none; opacity: 1; }
+.fs-n { display: grid; place-items: center; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 99px; background: var(--fc); color: #FFFFFF; font-size: 11px; font-weight: 800; font-style: normal; }
+.fs-mais { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 1px dashed currentColor; font-size: 13px; font-style: normal; line-height: 1; }
+
+/* o cartão com o mouse em cima: os funis da fonte e se os números já chegam */
+.fs-cartao { position: absolute; left: var(--esq, 0px); top: calc(100% + 10px); z-index: 60; width: 300px; display: grid; gap: 10px; padding: 14px; border-radius: 16px; border: 1px solid var(--fk-borda); background: var(--fk-card); color: var(--fk-txt);
+  box-shadow: 0 18px 44px rgb(0 0 0 / .38); pointer-events: none; animation: fs-surge .18s ease-out; }
+.fs-cartao-cab, .fs-pop-cab { display: flex; align-items: center; gap: 12px; }
+.fs-cartao-cab > div, .fs-pop-cab > div { display: grid; gap: 2px; min-width: 0; }
+.fs-cartao-cab b, .fs-pop-cab b { font-size: 15px; }
+.fs-cartao-cab small, .fs-pop-cab small { font-size: 12px; color: var(--fk-mut); }
+.fe-logo.fs-logo.grande { width: 40px; height: 40px; border-radius: 11px; flex: none; }
+.fs-cartao ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.fs-cartao li { display: grid; gap: 1px; padding: 8px 10px; border-radius: 10px; background: rgb(var(--fk-t-fundo3) / .55); border: 1px solid var(--fk-borda); }
+.fs-cartao li.aqui { border-color: var(--fk-ouro); }
+.fs-cartao li span { font-size: 13px; font-weight: 650; }
+.fs-cartao li small { font-size: 11.5px; color: var(--fk-mut); }
+.fs-vazio { margin: 0; font-size: 12.5px; color: var(--fk-mut); }
+.fs-medida { margin: 0; display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--fk-mut); }
+.fs-medida i { width: 8px; height: 8px; border-radius: 50%; background: var(--fk-mut3); flex: none; }
+.fs-medida.sim i { background: var(--fk-verde); box-shadow: 0 0 0 3px color-mix(in srgb, var(--fk-verde) 22%, transparent); }
+
+/* a janelinha de criar o funil de uma fonte nova */
+.fs-pop { position: absolute; left: var(--esq, 0px); top: calc(100% + 10px); z-index: 70; width: min(400px, calc(100vw - 32px)); display: grid; gap: 8px; padding: 16px; border-radius: 18px; border: 1px solid color-mix(in srgb, var(--fc) 45%, var(--fk-borda)); background: var(--fk-card); color: var(--fk-txt);
+  box-shadow: 0 22px 54px rgb(0 0 0 / .42), 0 0 0 4px color-mix(in srgb, var(--fc) 12%, transparent); animation: fs-surge .22s cubic-bezier(.2, .9, .3, 1.2); }
+@keyframes fs-surge { from { opacity: 0; transform: translateY(-6px) scale(.98); } to { opacity: 1; transform: none; } }
+.fs-pop-cab { margin-bottom: 4px; }
+.fs-x { margin-left: auto; align-self: start; width: 30px; height: 30px; border-radius: 9px; border: 1px solid var(--fk-borda); background: transparent; color: var(--fk-mut); cursor: pointer; }
+.fs-acao { display: grid; gap: 3px; text-align: left; padding: 11px 13px; border-radius: 12px; border: 1px solid var(--fk-borda); background: rgb(var(--fk-t-fundo3) / .45); color: var(--fk-txt); cursor: pointer; transition: border-color .15s, background-color .15s; }
+.fs-acao b { font-size: 13.5px; }
+.fs-acao small { font-size: 12px; color: var(--fk-mut); line-height: 1.35; }
+.fs-acao:hover { border-color: var(--fc); }
+.fs-acao.principal { border-color: var(--fc); background: color-mix(in srgb, var(--fc) 14%, var(--fk-card)); }
+.fs-acao.leve { background: transparent; border-style: dashed; }
+
+/* o aviso no lugar da faixa de totais, nas fontes ainda sem números */
+.fe-sem-numeros { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 14px; border: 1px dashed color-mix(in srgb, var(--fc) 55%, var(--fk-borda)); background: color-mix(in srgb, var(--fc) 8%, var(--fk-sup)); color: var(--fk-txt); }
+.fe-sem-numeros > div { display: grid; gap: 3px; min-width: 0; }
+.fe-sem-numeros b { font-size: 14px; }
+.fe-sem-numeros span { font-size: 12.5px; color: var(--fk-mut); line-height: 1.45; }
+.fe-sem-numeros code { padding: 1px 6px; border-radius: 6px; background: rgb(var(--fk-t-fundo3) / .7); color: var(--fk-txt); font-size: 11.5px; }
+
+:root:not([data-tema='escuro']) .fs-cartao { box-shadow: 0 14px 34px rgba(11, 27, 48, .14); }
+:root:not([data-tema='escuro']) .fs-pop { box-shadow: 0 18px 44px rgba(11, 27, 48, .18), 0 0 0 4px color-mix(in srgb, var(--fc) 12%, transparent); }
+:root:not([data-tema='escuro']) .fs-fonte.on { box-shadow: 0 0 0 3px color-mix(in srgb, var(--fc) 18%, transparent), 0 6px 16px color-mix(in srgb, var(--fc) 20%, transparent); }
+
+@media (hover: none) { .fs-cartao { display: none; } }
+@media (max-width: 760px) {
+  .fs { gap: 8px; }
+  .fs-rot { display: none; }
+  .fs-fonte { height: 36px; padding-right: 12px; font-size: 13px; }
+  .fs-fonte .fe-logo.fs-logo { width: 24px; height: 24px; border-radius: 7px; }
+  .fs-pop { position: fixed; left: 16px; right: 16px; top: auto; bottom: 16px; width: auto; }
+  .fe-sem-numeros { align-items: flex-start; }
+}
