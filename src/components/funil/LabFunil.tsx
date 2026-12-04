@@ -77,7 +77,8 @@ export default function LabFunil() {
   useEffect(() => {
     if (pronto) return
     // ?dados=victor (03/12/2026): o mapa do Victor (lab-dados/funil-victor.json), funil de quiz sem aula
-    const qual = new URLSearchParams(location.search).get('dados') === 'victor' ? 'victor' : 'naor'
+    // ?dados=tiktok (04/12/2026): o funil orgânico do TikTok (lab-dados/funil-tiktok.json)
+    const d0 = new URLSearchParams(location.search).get('dados'), qual = d0 === 'victor' || d0 === 'tiktok' ? d0 : 'naor'
     void fetch(`/lab-dados/funil-${qual}.json`).then((r) => r.json()).then((d: { mapa: Mapa; blocos: Bloco[]; ligacoes: Ligacao[] }) => {
       api.semear?.(d)
       setPronto(true)

@@ -43,6 +43,12 @@ export const TIPOS: TipoDoCatalogo[] = [
   { id: 'anuncio', nome: 'Anúncio', cor: 'var(--fe-anuncio)', sigla: 'AD', explica: 'O criativo que traz a pessoa: vídeo, texto e botão.',
     campos: [
       { chave: 'rede', rotulo: 'Rede', tipo: 'opcoes', opcoes: REDES_DE_ANUNCIO.map((r) => [r, NOME_DA_REDE[r]] as [string, string]) },
+      { chave: 'formato', rotulo: 'Formato', tipo: 'opcoes', opcoes: [['pago', 'Anúncio pago'], ['organico', 'Vídeo orgânico'], ['live', 'Live']] },
+      { chave: 'conta', rotulo: 'Conta (@)', tipo: 'texto', dica: 'Vídeo orgânico e live: o @ da conta que posta' },
+      { chave: 'comentarios', rotulo: 'Comentários da live', tipo: 'lista', item: 'Comentário', itens: [
+        { chave: 'nome', rotulo: 'Nome', tipo: 'texto' },
+        { chave: 'texto', rotulo: 'Comentário', tipo: 'texto' },
+      ] },
       { chave: 'video', rotulo: 'Link do vídeo', tipo: 'link', dica: 'MP4 público ou caminho no site (/funil/...)' },
       { chave: 'capa', rotulo: 'Capa', tipo: 'link' },
       { chave: 'texto', rotulo: 'Texto do anúncio', tipo: 'area' },

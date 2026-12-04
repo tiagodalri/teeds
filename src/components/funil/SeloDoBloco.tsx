@@ -24,7 +24,9 @@ export function nomeDoTipo(tipo: TipoBloco, conteudo?: Record<string, unknown>):
   const t = TIPO[tipo]
   if (tipo !== 'anuncio') return t.nome
   const r = redeDoBloco(tipo, conteudo)
-  return r ? `${t.nome} · ${NOME_DA_REDE[r]}` : t.nome
+  // 04/12/2026: o cartão do anúncio também desenha o vídeo orgânico e a live (funil do TikTok)
+  const f = conteudo?.formato, nome = f === 'organico' ? 'Vídeo' : f === 'live' ? 'Live' : t.nome
+  return r ? `${nome} · ${NOME_DA_REDE[r]}` : nome
 }
 
 export function LogoDaRede({ rede, className = '' }: { rede: Rede; className?: string }) {

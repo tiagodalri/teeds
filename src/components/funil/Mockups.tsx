@@ -6,6 +6,7 @@
  */
 import { Fragment, createContext, useContext, type ReactNode } from 'react'
 import { LogoDaRede, redeDoBloco } from './SeloDoBloco'
+import type { Rede } from './logosDasRedes'
 import { PlayerDoFunil } from './Player'
 import type { Bloco } from '../../core/teeds/funil'
 import { lista, txt } from './tipos'
@@ -120,15 +121,44 @@ function MockAnuncio({ b, mini, tocar }: { b: Bloco; mini?: boolean; tocar?: boo
   const v = mini ? '' : video
   const perfil = PERFIL[useContext(ParceiroDoFunil) ?? ''] ?? PERFIL.n
   const rede = redeDoBloco('anuncio', b.conteudo) ?? 'meta'
+  // 04/12/2026 (funil do TikTok): o mesmo cartão desenha o anúncio pago, o vídeo orgânico e a live
+  const formato = txt(b.conteudo, 'formato') || 'pago'
+  const conta = txt(b.conteudo, 'conta') || perfil.nome
+  const nome = formato === 'pago' ? perfil.nome : conta
+  if (formato === 'live') return <MockLive b={b} rede={rede} nome={nome} foto={perfil.foto} />
   const aGravar = !video
   return <Celular>
-    <div className={`fm-ad ${aGravar ? 'a-gravar' : ''}`}>
+    <div className={`fm-ad ${aGravar ? 'a-gravar' : ''} ${formato === 'organico' ? 'organico' : ''}`}>
       {v ? <PlayerDoFunil src={v} capa={capa || undefined} auto={tocar} topo /> : capa ? <img className="fm-ad-midia" decoding="async" src={capa} alt="" draggable={false} /> : null}
-      <div className="fm-ad-topo"><span className="fm-av foto"><img decoding="async" src={perfil.foto} alt="" /></span><span className="fm-ad-nome"><b>{perfil.nome}</b><small>{rede === 'google' ? 'Anúncio' : 'Patrocinado'}</small></span><LogoDaRede rede={rede} className="fm-ad-rede" /></div>
-      {aGravar && <div className="fm-ad-vazio"><b>Criativo a gravar</b>{txt(b.conteudo, 'notas') && <small>{txt(b.conteudo, 'notas')}</small>}</div>}
+      <div className="fm-ad-topo"><span className="fm-av foto"><img decoding="async" src={perfil.foto} alt="" /></span><span className="fm-ad-nome"><b>{nome}</b><small>{formato === 'organico' ? 'Vídeo' : rede === 'google' ? 'Anúncio' : 'Patrocinado'}</small></span>{formato === 'organico' && <span className="fm-ad-seguir">Seguir</span>}<LogoDaRede rede={rede} className="fm-ad-rede" /></div>
+      {aGravar && <div className="fm-ad-vazio"><b>{formato === 'organico' ? 'Vídeo a gravar' : 'Criativo a gravar'}</b>{txt(b.conteudo, 'notas') && <small>{txt(b.conteudo, 'notas')}</small>}</div>}
+      {formato === 'organico' && <div className="fm-ad-trilho" aria-hidden="true"><span>♥</span><span>💬</span><span>↗</span></div>}
       <div className="fm-ad-pe">
         {txt(b.conteudo, 'texto') && <p>{txt(b.conteudo, 'texto')}</p>}
-        <span className="fm-botao cheio">{txt(b.conteudo, 'botao') || 'Saiba mais'}</span></div>
+        {formato === 'organico'
+          ? <small className="fm-ad-som">♪ som original · {conta}</small>
+          : <span className="fm-botao cheio">{txt(b.conteudo, 'botao') || 'Saiba mais'}</span>}</div>
+    </div>
+  </Celular>
+}
+
+/** A live (04/12/2026): selo AO VIVO, o chat subindo, o comentário fixado e a barra de comentar. Com
+    `batalha`, a tela divide em dois (Victor x Naor) com o placar no meio, como a batalha de lives do TikTok. */
+function MockLive({ b, rede, nome, foto }: { b: Bloco; rede: Rede; nome: string; foto: string }) {
+  const capa = txt(b.conteudo, 'capa'), fixado = txt(b.conteudo, 'texto'), notas = txt(b.conteudo, 'notas')
+  const chat = lista(b.conteudo, 'comentarios')
+  const batalha = b.conteudo.batalha === true
+  return <Celular>
+    <div className={`fm-ad fm-live ${batalha ? 'batalha' : ''}`}>
+      {batalha
+        ? <div className="fm-live-pk"><div><img decoding="async" src={FOTO.victorRosto} alt="" draggable={false} /><small>Victor</small></div><div><img decoding="async" src={FOTO.naorRosto} alt="" draggable={false} /><small>Naor</small></div><b className="fm-live-vs">VS</b><span className="fm-live-placar" aria-hidden="true"><i /></span></div>
+        : capa ? <img className="fm-ad-midia" decoding="async" src={capa} alt="" draggable={false} /> : null}
+      <div className="fm-ad-topo"><span className="fm-av foto"><img decoding="async" src={foto} alt="" /></span><span className="fm-ad-nome"><b>{nome}</b><small>{notas || 'Ao vivo agora'}</small></span><span className="fm-live-selo">LIVE</span><LogoDaRede rede={rede} className="fm-ad-rede" /></div>
+      <div className="fm-ad-pe fm-live-pe">
+        <div className="fm-live-chat">{chat.map((x, i) => <p key={i}><b>{txt(x, 'nome')}</b> {txt(x, 'texto')}</p>)}</div>
+        {fixado && <div className="fm-live-fixado">📌 {fixado}</div>}
+        <div className="fm-live-barra"><span>Adicione um comentário…</span><i>🎁</i><i>♥</i></div>
+      </div>
     </div>
   </Celular>
 }

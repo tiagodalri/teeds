@@ -990,3 +990,29 @@ span.fe-conta.fe-conta { display: inline; font: inherit; color: inherit; letter-
   .fe-zoom button.larga { padding: 0 8px; }
   .fe-zoom button.larga:last-child { min-width: 40px; font-size: 16px; }
 }
+
+/* 04/12/2026: o cartão do anúncio como vídeo orgânico e como live (funil do TikTok) */
+.fm-ad-seguir { flex: none; padding: 3px 9px; border-radius: 6px; background: #FE2C55; color: #fff; font-size: 10.5px; font-weight: 700; }
+.fm-ad.organico .fm-ad-rede { margin-left: 6px; }
+.fm-ad-trilho { position: absolute; right: 8px; bottom: 96px; display: grid; gap: 14px; z-index: 2; pointer-events: none; }
+.fm-ad-trilho span { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: rgba(0,0,0,.35); color: #fff; font-size: 15px; }
+.fm-ad-som { font-size: 10.5px; color: rgba(255,255,255,.8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fm-ad.organico .fm-ad-pe { padding-right: 52px; }
+.fm-live { background: radial-gradient(120% 80% at 50% 20%, #2A1424 0%, #0B0710 70%); }
+.fm-live-selo { flex: none; padding: 2px 7px; border-radius: 4px; background: #FE2C55; color: #fff; font-size: 10px; font-weight: 800; letter-spacing: .06em; }
+.fm-live .fm-ad-rede { margin-left: 6px; }
+.fm-live-pk { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 1fr; }
+.fm-live-pk > div { position: relative; overflow: hidden; }
+.fm-live-pk img { width: 100%; height: 100%; object-fit: cover; }
+.fm-live-pk small { position: absolute; left: 8px; top: 62px; padding: 2px 7px; border-radius: 4px; background: rgba(0,0,0,.45); color: #fff; font-size: 10.5px; font-weight: 700; }
+.fm-live-vs { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: linear-gradient(135deg, #FE2C55, #25F4EE); color: #fff; font-size: 13px; font-weight: 900; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
+.fm-live-placar { position: absolute; left: 0; right: 0; top: 52px; height: 5px; background: #25F4EE; }
+.fm-live-placar i { position: absolute; left: 0; top: 0; bottom: 0; width: 56%; background: #FE2C55; }
+.fm-live-pe { gap: 6px; }
+.fm-live-chat { display: grid; gap: 4px; max-height: 150px; overflow: hidden; -webkit-mask-image: linear-gradient(180deg, transparent, #000 30%); mask-image: linear-gradient(180deg, transparent, #000 30%); }
+.fm-live-chat p { margin: 0; font-size: 11px; line-height: 1.35; color: #fff; }
+.fm-live-chat b { color: rgba(255,255,255,.65); font-weight: 600; }
+.fm-live-fixado { padding: 6px 9px; border-radius: 8px; background: rgba(255,255,255,.16); color: #fff; font-size: 11px; font-weight: 600; }
+.fm-live-barra { display: flex; align-items: center; gap: 8px; }
+.fm-live-barra span { flex: 1; padding: 7px 10px; border-radius: 99px; background: rgba(255,255,255,.14); color: rgba(255,255,255,.7); font-size: 10.5px; }
+.fm-live-barra i { font-style: normal; font-size: 15px; }
