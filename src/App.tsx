@@ -1,4 +1,6 @@
 import { useTituloInteiro } from './core/tituloDoTopo'
+import { useTelaAbreNoTopo } from './core/rolagemDaTela'
+import { TituloDaTela } from './components/titulo/TituloDaTela'
 import { emOperacao, marcarEmUso } from './core/atualizacaoSegura'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, lazy, Suspense } from 'react'
 import { assinarTransmissao, transmissaoNoAr } from './core/teeds/transmissao'
@@ -1537,6 +1539,8 @@ export default function App() {
   // muda a contagem quando o login termina de carregar e o React derruba a tela inteira (tela branca logado).
   const caixaDoTitulo = useRef<HTMLDivElement>(null)
   useTituloInteiro(caixaDoTitulo, tela)
+  // 04/12/2026: trocar de tela abre a nova do topo (core/rolagemDaTela.ts)
+  useTelaAbreNoTopo(tela)
   if (abrindo) {
     if (MARCA.decolagem) return <Carregando />
     return <Abrindo />
@@ -2077,6 +2081,8 @@ export default function App() {
       ) : (
       <div className="layout layout-operar">
         <main className="main">
+          {/* 04/12/2026: no celular os Multiplicadores eram iguais ao Manual, sem nome (TituloDaTela) */}
+          {naTelaMult && <TituloDaTela tela="multiplicadores" />}
           <div className="chart-head">
             <div className="chart-title">
               <div className="ativo-seletor-wrap">

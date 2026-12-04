@@ -1,4 +1,5 @@
 import type { WorkspacePage } from '../WorkspaceNav'
+import { irAoTopo } from '../../core/rolagemDaTela'
 import './barra-inferior.css'
 
 /**
@@ -23,7 +24,7 @@ export function BarraInferior({ tela, irPara, aoVivoAgora = false }: { tela: Wor
         const ativo = i.id === 'mais' ? !DO_MENU.includes(tela) : tela === i.id
         return (
           <button key={i.id} type="button" className={ativo ? 'ativo' : ''} aria-current={ativo && i.id !== 'mais' ? 'page' : undefined}
-            onClick={() => (i.id === 'mais' ? window.dispatchEvent(new Event('menu:abrir')) : irPara(i.id))}>
+            onClick={() => (i.id === 'mais' ? window.dispatchEvent(new Event('menu:abrir')) : ativo ? irAoTopo(true) : irPara(i.id))}>
             <span className="barra-icone">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d={i.d} /></svg>
               {i.id === 'mais' && aoVivoAgora && <i className="barra-ao-vivo" aria-label="Sala ao vivo agora" />}

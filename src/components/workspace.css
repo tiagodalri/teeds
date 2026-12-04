@@ -364,3 +364,20 @@
 }
 .workspace-app .topbar > .faixa-da-hora { display: none; }
 @media (max-width: 900px) { .workspace-app .topbar > .faixa-da-hora { display: block; } }
+
+/* 04/12/2026: no celular a lista do menu passa da altura da tela (Aulas, Ajuda, Divulgação e Administração
+   ficavam atrás do relógio) e nada avisava que ela rola. Um degradê na borda que esconde item mostra que
+   tem mais; some quando a lista chega ao fim. Navegador sem suporte: tudo como antes. */
+@media (max-width: 900px) {
+  @supports (animation-timeline: scroll(self block)) {
+    .workspace-sidebar.mobile-open > nav {
+      animation: menu-que-rola linear both;
+      animation-timeline: scroll(self block);
+    }
+  }
+  @keyframes menu-que-rola {
+    0%, 3% { -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(180deg, #000 calc(100% - 44px), transparent); }
+    4%, 95% { -webkit-mask-image: linear-gradient(180deg, transparent, #000 28px, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(180deg, transparent, #000 28px, #000 calc(100% - 44px), transparent); }
+    96%, 100% { -webkit-mask-image: linear-gradient(180deg, transparent, #000 28px); mask-image: linear-gradient(180deg, transparent, #000 28px); }
+  }
+}

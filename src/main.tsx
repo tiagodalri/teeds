@@ -22,6 +22,7 @@ import { ligarEscala } from './core/escala'
 import { ligarCorrecaoDoIphone } from './core/iphoneDesalinhado'
 import { ligarDirecaoDaRolagem } from './core/direcaoDaRolagem'
 import { ligarJanelasNoCelular } from './core/janelasNoCelular'
+import { ligarToqueNativo } from './core/toqueNativo'
 import { ligarVocabularioIA } from './marca/vocabularioIA'
 import { JANELA, ligarJanelaSolta } from './core/janelaSolta'
 import { definirRecarregador, emOperacao, pedirAtualizacao } from './core/atualizacaoSegura'
@@ -106,6 +107,8 @@ ligarCorrecaoDoIphone()
 // no celular, os botões flutuantes saem de lado enquanto a pessoa rola para baixo (ver o arquivo)
 ligarDirecaoDaRolagem()
 ligarJanelasNoCelular()
+// no celular, o botão tocado escurece na hora, como nos apps do iPhone (ver o arquivo)
+ligarToqueNativo()
 if (MARCA.vocabularioIA) ligarVocabularioIA()
 
 // Quem abriu o site, e por qual caminho chegou. Fora do React de propósito:

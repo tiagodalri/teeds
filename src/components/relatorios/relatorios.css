@@ -534,3 +534,28 @@ body.rel-painel-aberto { overflow: hidden; }
 .rsim-previa-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
 .rsim-previa-acoes .rel-btn { min-height: 40px; padding: 0 14px; font-size: 13px; flex: 1 1 auto; }
 @media (max-width: 600px) { .rsim-risco b { font-size: 17px; } }
+
+/* 04/12/2026 (revisão do app no celular): os 8 períodos não cabiam numa linha e 3 deles ("Mês passado",
+   "90 dias", "Datas") ficavam escondidos, só arrastando de lado. Barra que esconde opção é defeito: no
+   celular eles viram duas linhas de quatro, todas à vista, sem o degradê de "arraste". */
+@media (max-width: 700px) {
+  .rel .rel-faixa .rel-periodos.rel-seg {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; width: 100%;
+    overflow: visible; -webkit-mask-image: none; mask-image: none;
+  }
+  .rel .rel-faixa .rel-periodos.rel-seg > button {
+    min-width: 0; min-height: 44px; padding: 4px 2px; justify-content: center; text-align: center;
+    white-space: normal; line-height: 1.15; font-size: 12.5px; letter-spacing: -.01em;
+  }
+  .rel .rel-faixa .rel-periodos.rel-seg > .rel-datas-btn { gap: 4px; }
+  .rel .rel-faixa .rel-periodos.rel-seg > .rel-datas-btn svg { width: 14px; height: 14px; }
+}
+
+/* 04/12/2026: com o título grande na tela (TituloDaTela), o botão do relatório simulado vai na linha dele;
+   a linha própria do botão sai. Mesmas condições de titulo-da-tela.css. */
+@media (max-width: 900px) {
+  .workspace-app:has(> .topbar .btn-deriv) .rel .rsim-linha-celular { display: none; }
+}
+@media (max-width: 599px) {
+  .workspace-app:has(> .topbar .workspace-heading.titulo-nao-cabe) .rel .rsim-linha-celular { display: none; }
+}

@@ -1,5 +1,6 @@
 import type { WorkspacePage } from '../WorkspaceNav'
 import { abrirSuporte } from '../../core/teeds/suporte'
+import { irAoTopo } from '../../core/rolagemDaTela'
 import './barra-inferior.css'
 
 /**
@@ -32,6 +33,8 @@ export function BarraInferior({ tela, irPara, aoVivoAgora = false }: { tela: Wor
         const tocar = () => {
           if (i.id === 'mais') window.dispatchEvent(new Event('menu:abrir'))
           else if (i.id === 'suporte') abrirSuporte()
+          // tocar na aba em que a pessoa já está sobe a tela até o topo, como nos apps do iPhone (04/12/2026)
+          else if (ativo) irAoTopo(true)
           else irPara(i.id)
         }
         return (

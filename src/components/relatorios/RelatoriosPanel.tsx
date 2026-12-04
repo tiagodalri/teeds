@@ -37,6 +37,7 @@ import { subplanoAtual, useMeuSubplano } from '../../core/teeds/subplanos'
 import { useCatalogoCompleto } from '../../core/teeds/catalogoRobos'
 import { cenariosProntos, definirRegrasDasIas, dinheiroDoCenario, faixaDoCenario, hojeIso, lerCenario, operacoesDoCenario, relatorioDoCenario, type Cenario, type OperacaoSimulada } from '../../core/teeds/relatorioSimulado'
 import { BotaoSimular, EditorDoCenario } from './SimuladorDeRelatorio'
+import { TituloDaTela } from '../titulo/TituloDaTela'
 
 interface Props {
   sessao: SessaoTeeds
@@ -329,6 +330,8 @@ export function RelatoriosPanel({ sessao, socket, conectada, contaDemo, rotulosT
   return (
     <div className={`rel ${carregando && rel ? 'lendo' : ''} ${sim ? 'rel-simulado' : ''}`}>
       {/* no celular o topo da plataforma não tem espaço: o botão do admin fica aqui (sem faixa desde 09/11/2026: só o ícone) */}
+      {/* 04/12/2026: no celular, sem o nome no topo, a tela ganha o título grande (o botão do admin vai junto, à direita) */}
+      <TituloDaTela tela="relatorios">{podeSimular && <BotaoSimular ativo={!!sim} aoAbrir={() => setEditando(true)} />}</TituloDaTela>
       {podeSimular && <div className="rsim-linha-celular"><BotaoSimular ativo={!!sim} aoAbrir={() => setEditando(true)} /></div>}
       {/* ------------------------------------------------ barra de filtros */}
       <div className="rel-barra-filtros">

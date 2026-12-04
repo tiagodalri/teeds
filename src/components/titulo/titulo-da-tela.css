@@ -1,0 +1,36 @@
+/* O título grande da tela no celular (TituloDaTela.tsx). Só aparece quando o topo está sem o nome:
+   - até 900 px, com o "Conectar Deriv" no topo (workspace.css tira o nome nesse caso);
+   - até 599 px, quando o nome não cabe ao lado do saldo (core/tituloDoTopo.ts marca .titulo-nao-cabe). */
+.tt-grande { display: none; }
+@media (max-width: 900px) {
+  .workspace-app:has(> .topbar .btn-deriv) .tt-grande { display: flex; }
+}
+@media (max-width: 599px) {
+  .workspace-app:has(> .topbar .workspace-heading.titulo-nao-cabe) .tt-grande { display: flex; }
+}
+@media (max-width: 900px) {
+  .tt-grande { align-items: center; justify-content: space-between; gap: 12px; min-width: 0; margin: 0; }
+  .tt-grande h1 {
+    min-width: 0; margin: 0; color: var(--text);
+    font-size: 30px; font-weight: 750; line-height: 1.12; letter-spacing: -.025em;
+    overflow-wrap: anywhere;
+  }
+  .tt-grande > :not(h1) { flex: none; }
+}
+/* o espaço até o que vem embaixo: telas em grade (com gap próprio) não somam margem */
+@media (max-width: 900px) {
+  .tt-grande { margin-bottom: 12px; }
+  .rel > .tt-grande { margin-bottom: 0; }
+}
+/* nos Multiplicadores o título fica dentro do terminal, alinhado com o seletor de ativo */
+@media (max-width: 900px) {
+  .layout-operar > .main > .tt-grande { margin: 12px 14px 0; }
+}
+/* no Gerenciamento da Teeds/OMNI o cabeçalho de dentro já diz "Gerenciamento" (a GF o esconde):
+   com o título grande à mostra, ele sai, para o nome não aparecer duas vezes */
+@media (max-width: 900px) {
+  .workspace-app:has(> .topbar .btn-deriv) .go-consultoria .go-hero h2 { display: none; }
+}
+@media (max-width: 599px) {
+  .workspace-app:has(> .topbar .workspace-heading.titulo-nao-cabe) .go-consultoria .go-hero h2 { display: none; }
+}

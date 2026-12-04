@@ -7,6 +7,7 @@ import { useParametrosDoRobo, useRobosDisponiveis } from '../core/teeds/catalogo
 import { MARCA } from '../marca'
 import { guardarPlanoDoDia, planoDoDia } from '../core/teeds/planoDoDia'
 import './gerenciamento.css'
+import { TituloDaTela } from './titulo/TituloDaTela'
 
 const dinheiro = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'USD' })
 const ler = (s: string) => /^\d+(?:[.,]\d{0,2})?$/.test(s.trim()) ? Number(s.replace(',', '.')) : NaN
@@ -67,6 +68,7 @@ export function OperationalManagementPanel() {
   const proxima = linhas.find(d => d.perdido > teto + 1e-9)
   const acumulado = cabem[cabem.length - 1]?.perdido ?? 0
   return <main className="go ger go-consultoria">
+    <TituloDaTela tela="gerenciamento" />
     <header className="go-hero"><div><span className="go-selo">Planejamento {MARCA.prosa}</span><h2>Gerenciamento</h2><p>Planilha interativa para calcular entradas, limites e objetivos.</p></div><div className="go-status">Somente simulação</div></header>
     <p className="go-consultivo">Esta área é exclusivamente consultiva. Não configura, inicia ou interrompe robôs. Nenhum valor é enviado às operações ou sincronizado com sua conta.{MARCA.inicio && ' A meta e o limite viram o plano do dia da tela Início.'}</p>
     <section className="go-grade"><aside className="go-config"><h3>Seu cenário</h3><div className="go-campos">

@@ -691,3 +691,17 @@
 #x-da-janela:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 @keyframes x-da-janela-entra { from { opacity: 0; transform: scale(.85); } }
 @media (prefers-reduced-motion: reduce) { #x-da-janela { animation: none; } }
+
+/* Toque com resposta, como nos apps do iPhone (core/toqueNativo.ts, 04/12/2026): o botão escurece no
+   instante em que o dedo encosta e volta suave quando ele sai. Só em tela de toque.
+   App instalado: segurar o dedo num link ou botão não abre a prévia/menu de link do iPhone (no app
+   nativo isso não existe). Campos de texto continuam com o menu de copiar e colar. */
+@media (max-width: 900px) {
+  @media (hover: none) and (pointer: coarse) {
+    html.toque-nativo .tn-aceso { opacity: .62 !important; transition: none !important; }
+    html.toque-nativo .tn-soltando { transition: opacity .24s ease-out !important; }
+  }
+  @media (display-mode: standalone) {
+    a, button, [role='button'], [role='tab'], .barra-inferior, .workspace-sidebar { -webkit-touch-callout: none; }
+  }
+}

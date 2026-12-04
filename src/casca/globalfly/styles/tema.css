@@ -631,6 +631,12 @@ span.logo-ia { color: inherit !important; }
     -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent);
   }
 }
+/* 04/12/2026: a I.A. era a única tela de cliente com 12 px de margem no celular (as outras têm 16 px);
+   a fileira das I.A. continua correndo até a borda, com o 1º cartão alinhado ao título. */
+@media (max-width: 700px) {
+  :root[data-familia='globalfly'] .workspace-app .ger.rob.robot-workspace:not(.tem-acompanhamento) { padding-left: 16px; padding-right: 16px; }
+  :root[data-familia='globalfly'] .robot-workspace:not(.tem-acompanhamento) .vr-grade { margin-inline: -16px; padding-inline: 16px; scroll-padding-inline: 16px; }
+}
 /* ============================ fim da revisão de design */
 
 /* ==========================================================================
