@@ -54,3 +54,12 @@
 /* imagem */
 .fw-imagem { display: block; width: 100%; border-radius: 8px; }
 .fw-bolha.t-video:has(.fw-video.deitado) { width: 90%; }
+
+/* 04/12/2026: a conversa aparece inteira. No painel o celular cresce com ela (nada escondido numa rolagem
+   sem barra); no cartão do quadro (fw-mini) vídeo e imagem ficam baixos para a etapa caber no celular. */
+.fm-cel.fw-alto { height: auto; min-height: 600px; }
+.fm-cel.fw-alto .fm-cel-tela { overflow: visible; }
+.fw-mini .fw-bolha.t-video, .fw-mini .fw-bolha.t-imagem { width: 70%; }
+.fw-mini .fw-video, .fw-mini .fw-video.deitado { aspect-ratio: 16 / 10; }
+.fw-mini .fw-imagem { aspect-ratio: 16 / 10; object-fit: cover; }
+.fw-mini.fm-wa { gap: 6px; padding-top: 8px; }

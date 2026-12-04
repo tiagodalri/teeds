@@ -33,8 +33,8 @@ function formatar(t: string, link?: string): ReactNode {
 }
 const linhas = (t: string) => preencher(t).split(/\n+/).filter((l) => l.trim())
 
-function Celular({ children, barra, escuro = true }: { children: ReactNode; barra?: ReactNode; escuro?: boolean }) {
-  return <div className={`fm-cel ${escuro ? 'escuro' : 'claro'}`}><div className="fm-cel-ilha" /><div className="fm-cel-status"><span>9:41</span><span>●●● ▮</span></div>{barra}<div className="fm-cel-tela">{children}</div></div>
+function Celular({ children, barra, escuro = true, extra = '' }: { children: ReactNode; barra?: ReactNode; escuro?: boolean; extra?: string }) {
+  return <div className={`fm-cel ${escuro ? 'escuro' : 'claro'} ${extra}`}><div className="fm-cel-ilha" /><div className="fm-cel-status"><span>9:41</span><span>●●● ▮</span></div>{barra}<div className="fm-cel-tela">{children}</div></div>
 }
 
 function MockPagina({ b, mini, tocar }: { b: Bloco; mini?: boolean; tocar?: boolean }) {
@@ -94,8 +94,11 @@ function MockWhats({ b, mini }: { b: Bloco; mini?: boolean }) {
   const m = lista(b.conteudo, 'mensagens')
   const dono = PERFIL[useContext(ParceiroDoFunil) ?? '']
   const contato = txt(b.conteudo, 'contato') === 'gf' ? undefined : dono
-  return <Celular escuro={false} barra={<div className="fm-wa-topo">{contato ? <span className="fm-av foto"><img decoding="async" src={contato.foto} alt="" /></span> : <span className="fm-av wa">GF</span>}<div><b>{contato?.nome ?? 'GlobalFly Trade'}</b><small>online</small></div></div>}>
-    <div className="fm-wa">
+  // 04/12/2026 (Tiago: "só tá o áudio e o vídeo, tá faltando o link e o áudio"): o vídeo em pé ocupava o
+  // celular inteiro e o resto ficava escondido numa rolagem sem barra. No painel o celular cresce até caber a
+  // conversa toda; no cartão do quadro, vídeo e imagem ficam mais baixos para a etapa caber inteira.
+  return <Celular escuro={false} extra={mini ? '' : 'fw-alto'} barra={<div className="fm-wa-topo">{contato ? <span className="fm-av foto"><img decoding="async" src={contato.foto} alt="" /></span> : <span className="fm-av wa">GF</span>}<div><b>{contato?.nome ?? 'GlobalFly Trade'}</b><small>online</small></div></div>}>
+    <div className={`fm-wa ${mini ? 'fw-mini' : ''}`}>
       {txt(b.conteudo, 'quando') && <div className="fm-wa-dia">{txt(b.conteudo, 'quando')}</div>}
       {m.length === 0 && <p className="fm-vazio">Escreva as mensagens no painel.</p>}
       <ConversaDoWhats mensagens={m} mini={mini} foto={contato?.foto ?? dono?.foto} formatar={(l) => formatar(l, txt(b.conteudo, 'link'))} />
