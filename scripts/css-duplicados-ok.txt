@@ -11,3 +11,6 @@ src/components/sessaoSimulada/assistente.css | .cal-mostrador strong em | font-f
 src/components/stories/estudio.css | .est-enviar | border
 src/components/stories/estudio.css | .est-busca, .est-campo | font-size
 src/styles/app.css | .cine-trilha | position
+src/components/funil/editor-funil.css | .fe-corpo | height
+src/components/funil/editor-funil.css | .fe.com-painel .fe-painel, .fe-painel | max-height
+src/components/funil/editor-funil.css | .fe-painel, .fe.com-painel .fe-painel | max-height

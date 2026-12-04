@@ -260,7 +260,9 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const area = useRef<HTMLDivElement>(null)
-  const arrasto = useRef<{ modo: 'pan' | 'bloco' | 'tamanho'; id?: string; px: number; py: number; ox: number; oy: number; mexeu: boolean; filhos?: Array<{ id: string; x: number; y: number }>; etapa?: string } | null>(null)
+  const arrasto = useRef<{ modo: 'pan' | 'bloco' | 'tamanho'; id?: string; px: number; py: number; ox: number; oy: number; mexeu: boolean; filhos?: Array<{ id: string; x: number; y: number }>; etapa?: string; toque?: { id: string; titulo: boolean } } | null>(null)
+  /** o temporizador do "segurar para mover" no toque */
+  const segurar = useRef(0)
   const toques = useRef(new Map<number, { x: number; y: number }>())
   const amostras = useRef<Array<{ t: number; x: number; y: number }>>([])
   const quadroArrasto = useRef(0), ultimoArrasto = useRef<{ dx: number; dy: number } | null>(null)
@@ -392,13 +394,20 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     // e embaixo, para o "saíram aqui" de quem abandona
     const topo = 0, base = 0
     if (topo) z = dentro(Math.min((W - 80) / (maxX - minX || 1), (H - 80 - topo - base) / (maxY - minY || 1)), ZMIN, 1)
-    suavizar(); definirVista({ z, x: (W - (maxX - minX) * z) / 2 - minX * z, y: (H - (maxY - minY) * z + topo - base) / 2 - minY * z })
+    // 04/12/2026 (celular): no zoom mínimo o funil inteiro pode não caber (o do Naor tem 11 mil px). Aí ele
+    // começa pela primeira etapa, alinhado à esquerda e ao topo, em vez de centralizar e cortar as duas pontas.
+    const sobraX = W - (maxX - minX) * z, sobraY = H - (maxY - minY) * z + topo - base
+    const x = sobraX >= 0 ? sobraX / 2 - minX * z : 24 - minX * z
+    const y = sobraY >= 0 ? sobraY / 2 - minY * z : 24 - minY * z
+    suavizar(); definirVista({ z, x, y })
   }, [blocos, alturas])
 
   const irPara = (b: Bloco) => {
     const el = area.current; if (!el) return
     const r = el.getBoundingClientRect(), W = naPagina(r.width), H = naPagina(r.height)
-    const c = caixa(b), z = dentro(Math.min((W - 80) / c.w, (H - 80) / c.h, 1), ZMIN, 1)
+    // no celular (tela estreita) a margem é de dedo, não de mouse: o cartão fica maior
+    const m = W < 600 ? 24 : 80
+    const c = caixa(b), z = dentro(Math.min((W - m) / c.w, (H - m) / c.h, 1), ZMIN, 1)
     suavizar(); definirVista({ z, x: W / 2 - (c.x + c.w / 2) * z, y: H / 2 - (c.y + c.h / 2) * z })
   }
 
@@ -409,8 +418,10 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     const r = el.getBoundingClientRect(), W = naPagina(r.width), H = naPagina(r.height)
     const w = largDe(b), h = b.altura ?? 600
     void h
-    const z = dentro(Math.min((W - 160) / w, 0.85), ZMIN, 1)
-    definirVista({ z, x: W / 2 - (b.x + w / 2) * z, y: 70 - b.y * z }, { tau: 170 })
+    // 04/12/2026: no celular a etapa ocupa a largura da tela (com a margem do computador ela parava a 24%)
+    const estreita = W < 600
+    const z = dentro(Math.min((W - (estreita ? 20 : 160)) / w, 0.85), ZMIN, 1)
+    definirVista({ z, x: W / 2 - (b.x + w / 2) * z, y: (estreita ? 12 : 70) - b.y * z }, { tau: 170 })
   }
 
   const ponto = (e: { clientX: number; clientY: number }) => {
@@ -535,12 +546,17 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   }
 
   // ---------------------------------------------------------------- arrastar
+  const erguido = (id: string | null) => {
+    area.current?.querySelectorAll('.erguido').forEach((n) => n.classList.remove('erguido'))
+    if (id) area.current?.querySelector(`[data-bloco="${id}"]`)?.classList.add('erguido')
+  }
   const aoApertarFundo = (e: PE<HTMLDivElement>) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return
     pararMovimento(); amostras.current = []
     toques.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
     try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId) } catch { /* ponteiro já solto */ }
     if (toques.current.size === 2) {
+      window.clearTimeout(segurar.current); erguido(null)
       const [a, b] = [...toques.current.values()]
       const p = ponto({ clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 })
       const v0 = vistaRef.current; pinca.current = { d: Math.hypot(a.x - b.x, a.y - b.y), z: v0.z, cx: p.x, cy: p.y, vx: v0.x, vy: v0.y }
@@ -558,6 +574,24 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
        junto sem querer (a 1 e a 5 do mapa do Naor saíram da linha). De longe o título só move o quadro e o
        clique continua voando até a etapa; mover a etapa fica para o zoom de perto. */
     const tituloDeLonge = false
+    /* 04/12/2026 (celular): no toque o dedo em cima de um cartão ou do título da etapa ANDA pelo quadro (no
+       celular os cartões ocupam quase toda a tela, e o arrasto movia o cartão e gravava a posição sem querer).
+       Segurar parado ~0,45 s pega o cartão para mover, como no Miro. A alça de tamanho segue imediata. */
+    if (b && !pelaMoldura && !tituloDeLonge && e.pointerType !== 'mouse' && !pegaTamanho) {
+      const id = b.id, pid = e.pointerId
+      arrasto.current = { modo: 'pan', px: e.clientX, py: e.clientY, ox: vistaRef.current.x, oy: vistaRef.current.y, mexeu: false, toque: { id, titulo: noTitulo } }
+      window.clearTimeout(segurar.current)
+      segurar.current = window.setTimeout(() => {
+        const a = arrasto.current, t = toques.current.get(pid)
+        if (!a || a.mexeu || a.toque?.id !== id || !t || toques.current.size !== 1) return
+        const bv = vistosRef.current[id]; if (!bv) return
+        const filhos = bv.tipo === 'etapa' ? Object.values(vistosRef.current).filter((o) => o.tipo !== 'etapa' && donoDoBloco(o, vistosRef.current) === id).map((o) => ({ id: o.id, x: o.x, y: o.y })) : undefined
+        arrasto.current = { modo: 'bloco', id, px: t.x, py: t.y, ox: bv.x, oy: bv.y, mexeu: false, filhos }
+        erguido(id)
+        try { navigator.vibrate?.(12) } catch { /* sem vibração */ }
+      }, 450)
+      return
+    }
     if (b && !pelaMoldura && !tituloDeLonge) {
       const id = b.id
       /* 04/12/2026 (Tiago: "quando mexo nos cards maiores os menores de dentro se perdem e se bagunçam"): a
@@ -582,8 +616,10 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     const a = arrasto.current; if (!a) return
     const dx = naPagina(e.clientX - a.px), dy = naPagina(e.clientY - a.py)
     // a etapa inteira só sai do lugar com um arrasto de verdade (um tremido no clique do título não a tira da linha)
-    if (!a.mexeu && Math.hypot(dx, dy) < (a.modo === 'bloco' && a.filhos ? 12 : 4)) return
+    // no toque o dedo treme: 8 px antes de contar como arrasto (o mouse segue com 4)
+    if (!a.mexeu && Math.hypot(dx, dy) < (a.modo === 'bloco' && a.filhos ? 12 : e.pointerType === 'mouse' ? 4 : 8)) return
     a.mexeu = true
+    if (a.toque) window.clearTimeout(segurar.current)
     if (a.modo === 'pan') {
       const t = performance.now(); amostras.current.push({ t, x: dx, y: dy })
       while (amostras.current.length > 2 && t - amostras.current[0].t > 100) amostras.current.shift()
@@ -606,6 +642,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     }
   }
   const aoSoltar = (e: PE<HTMLDivElement>) => {
+    window.clearTimeout(segurar.current); erguido(null)
     toques.current.delete(e.pointerId)
     if (toques.current.size < 2) pinca.current = null
     if (ligando) {
@@ -657,6 +694,13 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
       }
     }
     if (!a.mexeu) {
+      // o toque rápido no cartão abre o painel; no título da etapa leva a câmera até ela
+      if (a.modo === 'pan' && a.toque && vistos[a.toque.id]) {
+        const b = vistos[a.toque.id]
+        if (b.tipo === 'etapa' && a.toque.titulo) { setSel(null); irParaEtapa(b) }
+        else { setSel({ tipo: 'bloco', id: b.id }); setPaleta(false); setTocar(null) }
+        return
+      }
       if (a.modo === 'pan' && a.etapa && vistos[a.etapa]) { setSel(null); irParaEtapa(vistos[a.etapa]) }
       else if (a.modo === 'pan') setSel(null)
       else if (a.id) {
@@ -969,7 +1013,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     <div className="fe-barra">
       <SeletorDeFontes mapas={mapas} atual={mapa} contagem={contagemViva} aoEscolher={escolherFonte}
         aoCopiar={(f) => void copiarParaFonte(f)} aoCriarEmBranco={(f) => void novoFunil(false, f)} aoMover={(f) => void moverParaFonte(f)} />
-      <div className="fe-grupo">
+      <div className="fe-grupo fe-g-mapa">
         {renomeando && mapa
           ? <input className="fe-nome" autoFocus defaultValue={mapa.nome} onBlur={(e) => { setRenomeando(false); const v = e.target.value.trim(); if (v && v !== mapa.nome) void comSalvar(api.renomearMapa(mapa.id, v)).then((m) => setMapas((s) => s.map((x) => (x.id === m.id ? m : x)))).catch(falhou) }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
           : <select className="fe-sel" value={mapaId ?? ''} onChange={(e) => { if (e.target.value === '__novo') void novoFunil(false); else if (e.target.value === '__modelo') void novoFunil(true); else setMapaId(e.target.value) }} aria-label="Funil">
@@ -985,7 +1029,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
       <div className="fe-visoes" role="tablist" aria-label="Visão">
         {([['quadro', 'Quadro'], ['funil', 'Funil e números'], ['paginas', 'Páginas e mensagens'], ...(api.retencao && medida ? [['vsl', 'Retenção da VSL']] as const : [])] as const).map(([v, nome]) => <button key={v} role="tab" aria-selected={visao === v} className={visao === v ? 'on' : ''} onClick={() => setVisao(v)}>{nome}</button>)}
       </div>
-      <div className="fe-grupo">
+      <div className="fe-grupo fe-g-blocos">
         <div className="fe-paleta-ancora">
           <button className="fe-btn ouro" onClick={() => setPaleta((p) => !p)}>+ Bloco</button>
           {paleta && <div className="fe-paleta" role="menu">{TIPOS.map((t) => <button key={t.id} role="menuitem" onClick={() => void criar(t.id)}><SeloDoBloco tipo={t.id} /><span><b>{t.nome}</b><small>{t.explica}</small></span></button>)}</div>}
@@ -995,20 +1039,20 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
           {etapas.map((b) => <option key={b.id} value={b.id}>{b.titulo}</option>)}
         </select>
       </div>
-      <div className="fe-grupo">
+      <div className="fe-grupo fe-g-numeros">
         {parceiros.length > 1 && <select className="fe-sel" value={parceiro} onChange={(e) => setParceiro(e.target.value)} aria-label="Números de">{parceiros.map((p) => <option key={p.codigo} value={p.codigo}>{p.nome}</option>)}</select>}
         <select className="fe-sel" value={periodo} onChange={(e) => setPeriodo(Number(e.target.value))} aria-label="Período dos números">
           <option value={1}>Hoje</option><option value={7}>Últimos 7 dias</option><option value={30}>Últimos 30 dias</option><option value={90}>Últimos 90 dias</option>
         </select>
         <button className={`fe-btn ${cheia ? 'on' : ''}`} title="Tecla F" onClick={alternarCheia}>{cheia ? '⤡ Sair da tela cheia' : '⤢ Tela cheia'}</button>
-        <span className="fe-salvo">{salvando > 0 ? 'Salvando…' : 'Tudo salvo'}</span>
+        <span className={`fe-salvo ${salvando > 0 ? 'on' : ''}`}>{salvando > 0 ? 'Salvando…' : 'Tudo salvo'}</span>
       </div>
     </div>
 
     <div className="fe-legenda">
       {(Object.keys(NOME_DA_SITUACAO) as Situacao[]).map((s) => <span key={s} className={`fe-sit ${s}`}>{NOME_DA_SITUACAO[s]} · {contagem[s] ?? 0}</span>)}
       <span className="fe-dica">{roda === 'zoom' ? 'Role para aproximar · arraste o fundo para andar' : 'Role para andar · Ctrl/⌘ + rolar para aproximar'} · clique no nome da etapa para ir até ela (2 cliques edita) · F tela cheia · 0 enquadra</span>
-      <button className="fe-btn mini" onClick={() => setRoda((r) => (r === 'zoom' ? 'mover' : 'zoom'))}>{roda === 'zoom' ? 'Rolar: aproxima' : 'Rolar: move'}</button>
+      <button className="fe-btn mini fe-so-mouse" onClick={() => setRoda((r) => (r === 'zoom' ? 'mover' : 'zoom'))}>{roda === 'zoom' ? 'Rolar: aproxima' : 'Rolar: move'}</button>
       <button className="fe-btn mini" onClick={() => void organizar()}>Organizar</button>
       <button className={`fe-btn mini ${movimento ? 'on' : ''}`} onClick={() => setMovimento((m) => !m)}>{movimento ? 'Movimento: ligado' : 'Movimento: parado'}</button>
       {medida && <span className="fe-aovivo-sel" title="Os números buscam de novo a cada 30 segundos"><i />Ao vivo{atualizado ? ` · ${atualizado.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : ''}</span>}
@@ -1025,7 +1069,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
           <span>Aqui fica o planejamento, sem misturar os números do Instagram. Quando o tráfego do {fonteDoFunil.nome} rodar com os links marcados (<code>utm_source={fonteDoFunil.utm}</code>), dá para ligar os números deste funil, separados dos outros.</span></div>
       </div>}</div>}
     <div className="fe-corpo" hidden={visao !== 'quadro'}>
-      <div ref={area} className={`fe-area ${ligando ? 'ligando' : ''} ${zFixo.longe ? 'longe' : ''}`} style={{ ['--zf' as string]: zFixo.z.toFixed(3) }} onDoubleClick={(e) => { const t = e.target as HTMLElement, cab = t.closest('.fe-etapa-cab'); if (cab) { const id = (cab.closest('[data-bloco]') as HTMLElement | null)?.dataset.bloco; if (id) { setSel({ tipo: 'bloco', id }); setPaleta(false) } return } if (!t.closest('[data-bloco]:not(.fe-etapa)')) { suavizar(); zoomEm(1.7, ponto(e)) } }} onPointerDown={aoApertarFundo} onPointerMove={aoMover} onPointerUp={aoSoltar} onPointerCancel={aoSoltar}>
+      <div ref={area} className={`fe-area ${ligando ? 'ligando' : ''} ${zFixo.longe ? 'longe' : ''}`} style={{ ['--zf' as string]: zFixo.z.toFixed(3) }} onDoubleClick={(e) => { const t = e.target as HTMLElement, cab = t.closest('.fe-etapa-cab'); if (cab) { const id = (cab.closest('[data-bloco]') as HTMLElement | null)?.dataset.bloco; if (id) { setSel({ tipo: 'bloco', id }); setPaleta(false) } return } if (!t.closest('[data-bloco]:not(.fe-etapa)')) { suavizar(); zoomEm(1.7, ponto(e)) } }} onPointerDown={aoApertarFundo} onPointerMove={aoMover} onPointerUp={aoSoltar} onPointerCancel={aoSoltar} onContextMenu={(e) => { if ((e.nativeEvent as PointerEvent).pointerType !== 'mouse') e.preventDefault() }}>
         <div className="fe-ceu" aria-hidden="true"><div ref={fundo} className="fe-ceu-pontos" /></div>
         <div ref={grade} className="fe-grade" style={{ backgroundSize: `${24 * v.z}px ${24 * v.z}px`, backgroundPosition: `${v.x}px ${v.y}px` }} />
         {carregando && <p className="fe-carregando">Abrindo o funil…</p>}
@@ -1054,7 +1098,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
           <span ref={rotuloZoom}>{Math.round(v.z * 100)}%</span>
           <button onClick={() => { suavizar(); zoomEm(1.25) }} aria-label="Aproximar">+</button>
           <button onClick={() => enquadrar()} className="larga">Enquadrar</button>
-          <button onClick={alternarCheia} className="larga" title="Tecla F" aria-label={cheia ? 'Sair da tela cheia' : 'Tela cheia'}>{cheia ? '⤡ Sair' : '⤢ Tela cheia'}</button>
+          <button onClick={alternarCheia} className="larga" title="Tecla F" aria-label={cheia ? 'Sair da tela cheia' : 'Tela cheia'}>{cheia ? '⤡' : '⤢'}<span className="fe-zoom-rot">{cheia ? ' Sair' : ' Tela cheia'}</span></button>
         </div>
         {mini && <div className="fe-mini" style={{ width: mini.w + 12, height: mini.h + 12 }} onPointerDown={(e) => {
           e.stopPropagation()
@@ -1136,7 +1180,7 @@ function Painel({ pixel, pixelMeta, sessao, parceiro, bloco, aba, setAba, valor,
       {pixel && <PixelDetalhado d={pixel} pixelMeta={pixelMeta} />}
       {ligacoes.length > 0 && <div className="fe-ligados"><small>Ligado a</small>{ligacoes.map((l) => { const o = blocos[l.de === bloco.id ? l.para : l.de]; return o ? <span key={l.id}>{l.de === bloco.id ? '→' : '←'} {o.titulo}{l.rotulo ? ` (${l.rotulo})` : ''}</span> : null })}</div>}
     </div>
-    <div className="fe-painel-pe">{enderecoParaAbrir(bloco) && <a className="fe-btn ouro" href={enderecoParaAbrir(bloco)} target="_blank" rel="noopener" title="Prévia: não conta visita">Abrir página ↗</a>}<button className="fe-btn" onClick={aoCentralizar}>Centralizar</button><button className="fe-btn" onClick={aoDuplicar}>Duplicar</button><button className="fe-btn perigo" onClick={aoApagar}>Apagar</button></div>
+    <div className="fe-painel-pe">{enderecoParaAbrir(bloco) && <a className="fe-btn ouro" href={enderecoParaAbrir(bloco)} target="_blank" rel="noopener" title="Prévia: não conta visita">Abrir página ↗</a>}<button className="fe-btn fe-so-largo" onClick={aoCentralizar}>Centralizar</button><button className="fe-btn" onClick={aoDuplicar}>Duplicar</button><button className="fe-btn perigo" onClick={aoApagar}>Apagar</button></div>
   </aside>
 }
 

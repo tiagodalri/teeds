@@ -104,3 +104,22 @@
 .rv-faixas b { font-size: 15px; }
 .rv-faixas small { font-size: 12px; color: var(--fk-txt3); }
 .rv-faixas span { font-size: 11px; color: var(--fk-mut); }
+
+/* 04/12/2026: a retenção no celular (antes: números em 4 colunas espremidas e o gráfico vazando 700 px) */
+.rv-curva svg { max-width: 100%; height: auto; }
+.rv-bloco { grid-template-columns: minmax(0, 1fr); }
+.rv-bloco > * { min-width: 0; }
+@media (max-width: 760px), (pointer: coarse) and (max-height: 520px) {
+  .rv-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rv-marcos { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .rv-bloco { padding: 14px 12px; }
+  .rv-nota { text-align: left; }
+  .rv-videos { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .rv-series { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .rv-series::-webkit-scrollbar { display: none; }
+  .rv-chip { flex: none; height: 34px; }
+  .rv-tab { display: block; overflow-x: auto; white-space: nowrap; }
+  .rv-roteiro li { grid-template-columns: 46px 40px minmax(0, 1fr); }
+  .rv-roteiro li > :nth-child(n + 4) { grid-column: 3; }
+  .rv-dica { width: min(240px, 70vw); }
+}

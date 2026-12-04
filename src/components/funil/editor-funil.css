@@ -884,3 +884,109 @@ span.fe-conta.fe-conta { display: inline; font: inherit; color: inherit; letter-
   .fs-pop { position: fixed; left: 16px; right: 16px; top: auto; bottom: 16px; width: auto; }
   .fe-sem-numeros { align-items: flex-start; }
 }
+/* ================================================================ 04/12/2026: o Funil no celular (navegador e app)
+   Tiago: "garanta que a visualização e a usabilidade do funil no celular, tanto navegador quanto PWA, esteja
+   perfeita e fluida, sem bugs". A grade do editor não tinha limite de largura: a fileira de abas empurrava tudo
+   para 486 px numa tela de 375 e o navegador encolhia a página inteira (botões cortados na direita). */
+.fe { grid-template-columns: minmax(0, 1fr); }
+.fe > * { min-width: 0; }
+/* o mesmo nas visões: o gráfico da retenção nascia com 1.000 px e a grade crescia para caber nele (nunca encolhia) */
+.fe-visao { grid-template-columns: minmax(0, 1fr); }
+.fe-visao > * { min-width: 0; }
+/* segurar o dedo num cartão (pegar para mover) não abre o menu de "salvar imagem" do iPhone */
+.fe-area, .fe-area img, .fe-area a { -webkit-touch-callout: none; }
+.fe-area { -webkit-tap-highlight-color: transparent; }
+/* o cartão pego pelo dedo (segurar ~0,45 s) se ergue: dá para ver que agora ele se move */
+.fe-bloco.erguido { box-shadow: 0 0 0 2px var(--fk-ouro), 0 24px 60px rgba(0,0,0,.45); z-index: 5; transition: box-shadow .15s; }
+.fe-etapa.erguido { box-shadow: 0 0 0 2px var(--fk-ouro), 0 30px 80px rgba(0,0,0,.35); }
+@media (hover: none) { .fe-so-mouse { display: none; } }
+
+@media (max-width: 760px), (pointer: coarse) and (max-height: 520px) {
+  .fe { gap: 8px; }
+  /* a barra de cima em 3 fileiras curtas (antes eram 6, com o quadro só na metade de baixo da tela) */
+  .fe-barra { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .fe-barra > .fe-grupo { display: grid; gap: 8px; align-items: center; }
+  .fe-barra > .fe-g-mapa { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .fe-barra > .fe-g-blocos { grid-template-columns: auto minmax(0, 1fr); }
+  .fe-barra > .fe-g-numeros { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
+  /* com parceiro e período lado a lado, o período ("Últimos 30 dias") fica com mais espaço */
+  .fe-barra > .fe-g-numeros:has(> .fe-sel + .fe-sel) { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); }
+  /* a tela cheia fica no botão da barra de zoom do quadro (aqui ela cortava o período: "Últimos 3…") */
+  .fe-barra > .fe-g-numeros > .fe-btn { display: none; }
+  .fe-barra .fe-sel, .fe-barra .fe-nome { width: 100%; max-width: none; height: 44px; font-size: 16px; }
+  .fe-barra .fe-btn { height: 44px; justify-content: center; }
+  .fe-barra .fe-btn.icone { width: 44px; padding: 0; }
+  .fe-confirma { grid-column: 1 / -1; flex-wrap: wrap; }
+  /* as abas: uma faixa só, que desliza com o dedo, sem barra de rolagem */
+  .fe-visoes { display: flex; width: 100%; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; }
+  .fe-visoes::-webkit-scrollbar { display: none; }
+  .fe-visoes button { flex: none; height: 38px; padding: 0 14px; font-size: 14px; scroll-snap-align: start; }
+  /* "Tudo salvo" some; "Salvando…" aparece num aviso pequeno no alto, sem empurrar nada */
+  .fe-salvo { display: none; }
+  .fe-salvo.on { display: block; position: fixed; z-index: 2147483001; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 10px); transform: translateX(-50%); padding: 6px 14px; border-radius: 99px; background: var(--fk-sup); border: 1px solid var(--fk-borda); color: var(--fk-mut); box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+  /* a legenda numa faixa só, deslizando */
+  .fe-legenda { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  /* as faixas que deslizam esmaecem na ponta direita: dá para ver que tem mais */
+  .fe-legenda, .fe-visoes, .fe-totais-barra { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+  .fe-legenda::-webkit-scrollbar { display: none; }
+  .fe-legenda > * { flex: none; }
+  .fe-legenda .fe-btn.mini { height: 32px; }
+  /* os números do funil voltam no celular, numa faixa que desliza (antes sumiam abaixo de 900 px) */
+  .fe-totais-barra { display: block; overflow-x: auto; scrollbar-width: none; margin: 0 -2px; padding: 0 2px; }
+  .fe-totais-barra::-webkit-scrollbar { display: none; }
+  .fe-totais-barra .fe-totais { display: flex; gap: 8px; width: max-content; }
+  .fe-totais-barra .fe-totais > div { flex: none; min-width: 132px; padding: 8px 12px; }
+  .fe-totais-barra .fe-totais b { font-size: 18px; }
+  .fe-totais-barra .fe-totais span { display: block; font-size: 10.5px; white-space: nowrap; }
+  /* o quadro ocupa a tela quando a pessoa rola até ele (dvh: a barra do navegador não corta o fim) */
+  .fe-corpo { height: calc(100vh - 150px); height: calc(100dvh - 150px); min-height: 420px; border-radius: 16px; }
+  /* zoom com botões de dedo, longe da barra do iPhone */
+  .fe-zoom { left: 10px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); gap: 2px; }
+  .fe-zoom button { min-width: 40px; height: 40px; }
+  .fe-zoom button.larga { padding: 0 10px; }
+  .fe-aviso { left: 10px; right: 10px; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
+  /* o painel do cartão vira uma folha que sobe de baixo, presa à tela (não ao quadro) */
+  .fe.com-painel .fe-painel, .fe-painel { position: fixed; inset: auto 0 0 0; height: auto; max-height: 88vh; max-height: 88dvh; z-index: 2147483002; border-radius: 20px 20px 0 0; border: 1px solid var(--fk-borda); border-bottom: 0; box-shadow: 0 -18px 50px rgba(0,0,0,.45); padding-bottom: env(safe-area-inset-bottom, 0px); animation: fe-folha .28s cubic-bezier(.2,.8,.2,1); }
+  .fe-painel::before { content: ''; justify-self: center; width: 40px; height: 5px; margin-top: 8px; border-radius: 99px; background: var(--fk-borda); }
+  .fe-painel.estreito::before { margin-bottom: -6px; }
+  .fe-painel { grid-template-rows: auto auto auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); }
+  .fe-painel > * { min-width: 0; }
+  /* o resto da tela escurece atrás da folha (tocar fora fecha: o toque no quadro tira a seleção) */
+  .fe.com-painel .fe-painel, .fe-painel.estreito { box-shadow: 0 -18px 50px rgba(0,0,0,.45), 0 0 0 100vmax rgba(2,7,15,.5); }
+  .fe-painel-pe { flex-wrap: wrap; }
+  .fe-painel-pe .fe-btn { flex: 1 1 auto; justify-content: center; }
+  .fe-painel-pe .perigo { flex: 0 0 auto; }
+  /* "Centralizar" mexe no quadro que a folha cobre: no celular ele sai e os 3 botões cabem numa linha */
+  .fe-so-largo { display: none; }
+  .fe-segmento { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .fe-sit-btn { min-height: 40px; justify-content: center; }
+  .fe-painel-cab .fe-btn.icone { width: 44px; height: 44px; }
+  .fe-painel-corpo { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  .fe-painel :is(input, select, textarea) { font-size: 16px; }
+  .fe-painel-pe .fe-btn, .fe-abas button { min-height: 44px; }
+  /* o "+ Bloco": a lista ocupa a largura da tela */
+  .fe-paleta { position: fixed; left: 12px; right: 12px; top: auto; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); width: auto; max-height: 70dvh; z-index: 2147483002; }
+  /* tela cheia no celular: só o quadro e uma barra mínima, respeitando o entalhe e a barra do iPhone */
+  .fe.cheia { padding: calc(env(safe-area-inset-top, 0px) + 8px) calc(env(safe-area-inset-right, 0px) + 8px) calc(env(safe-area-inset-bottom, 0px) + 8px) calc(env(safe-area-inset-left, 0px) + 8px); grid-template-rows: auto minmax(0, 1fr); height: 100%; }
+  /* na tela cheia fica só o quadro e, em cima, "+ Bloco" e "Ir para a etapa" (para pular de etapa sem sair) */
+  .fe.cheia > :not(.fe-corpo):not(.fe-barra) { display: none; }
+  .fe.cheia .fe-barra > :not(.fe-g-blocos) { display: none; }
+  /* o app põe um "X" fixo no canto de cima (fecha a tela cheia): a faixa deixa o lugar dele livre */
+  .fe.cheia .fe-barra { padding-right: 52px; }
+  .fe.cheia .fe-corpo { height: auto; min-height: 0; }
+}
+@keyframes fe-folha { from { transform: translateY(40px); opacity: .4; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .fe-painel { animation: none; } }
+
+/* celular deitado: pouca altura, o quadro ocupa quase a tela toda quando se rola até ele */
+@media (pointer: coarse) and (max-height: 520px) {
+  .fe-corpo { height: calc(100vh - 24px); height: calc(100dvh - 24px); min-height: 260px; }
+  .fe-painel, .fe.com-painel .fe-painel { max-height: 94vh; max-height: 94dvh; }
+}
+
+/* iPhone SE e afins (até 360 px): a barra de zoom cabe inteira, a tela cheia fica só no ícone */
+@media (max-width: 360px) {
+  .fe-zoom-rot { display: none; }
+  .fe-zoom button.larga { padding: 0 8px; }
+  .fe-zoom button.larga:last-child { min-width: 40px; font-size: 16px; }
+}

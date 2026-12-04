@@ -73,6 +73,9 @@ function Miniatura({ dados, chave, s, largura = 160 }: { dados: DadosDoVideo | n
   }} />
 }
 
+/** 04/12/2026: no celular a miniatura dos trechos é menor (o texto ficava numa coluna de 5 palavras) */
+const celular = typeof matchMedia !== 'undefined' && matchMedia('(max-width: 760px)').matches
+
 type Serie = 'todos' | 'som' | 'celular' | 'computador'
 const SERIES: Array<[Serie, string]> = [['todos', 'Todos'], ['som', 'Com som'], ['celular', 'Celular'], ['computador', 'Computador']]
 
@@ -84,7 +87,7 @@ function Curva({ v, botaoAos, dados, chave, series, aoClicar }: {
   const [W, setW] = useState(1000)
   useEffect(() => {
     const el = caixa.current; if (!el) return
-    const ro = new ResizeObserver(([e]) => setW(Math.max(320, Math.round(e.contentRect.width))))
+    const ro = new ResizeObserver(([e]) => setW(Math.max(240, Math.round(e.contentRect.width))))
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
@@ -104,7 +107,8 @@ function Curva({ v, botaoAos, dados, chave, series, aoClicar }: {
     const px = ((e.clientX - r.left) / r.width) * W
     setMira(Math.round(Math.min(dur, Math.max(0, ((px - PE) / (W - PE - PD)) * dur))))
   }
-  const passo = dur > 420 ? 60 : dur > 180 ? 30 : 15
+  // no celular (gráfico estreito) um rótulo de tempo a cada dois: eles se encostavam
+  const passo = (dur > 420 ? 60 : dur > 180 ? 30 : 15) * (W < 420 ? 2 : 1)
   const m = mira ?? 0
   const aqui = v.curva[m] ?? 0, antes = v.curva[Math.max(0, m - 10)] ?? aqui
   const somAqui = v.curva_som[m] ?? 0, baseSom = v.curva_som[0] || 0
@@ -244,7 +248,7 @@ export function RetencaoDaVsl({ api, parceiro, periodo }: { api: FunilApi; parce
         <header><div><span className="rv-rot">Onde mais gente sai</span><h4>Os trechos de 10 s com mais saída antes do botão</h4></div></header>
         {saidas.length ? <ol className="rv-saidas">
           {saidas.map((j) => <li key={j.de}>
-            <button onClick={() => tocarDe(j.de)} title="Assistir este trecho"><Miniatura dados={d} chave={atual.chave} s={j.de + 5} largura={128} /></button>
+            <button onClick={() => tocarDe(j.de)} title="Assistir este trecho"><Miniatura dados={d} chave={atual.chave} s={j.de + 5} largura={celular ? 88 : 128} /></button>
             <div><b>{relogio(j.de)} – {relogio(j.ate)}{j.de < 10 ? <small className="rv-gancho"> · gancho</small> : null}</b><span className="rv-perda">−{PCT(j.pct)} · {INT(j.saiu)} {j.saiu === 1 ? 'pessoa saiu' : 'pessoas saíram'}</span>
               {fraseEm(d, j.de + 3) && <q>{fraseEm(d, j.de + 3)}</q>}</div>
           </li>)}
