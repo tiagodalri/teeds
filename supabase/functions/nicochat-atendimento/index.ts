@@ -8,6 +8,7 @@
 //     (pela palavra-chave de imagem ou pela função check_deposit_print do agente; a ponte confere uma vez só)
 //   - o NicoChat, ao fim da Etapa 3 (também a enviada pela equipe):    { acao:'etapa3-enviada', user_ns, telefone }
 //   - o agente de I.A. do NicoChat (função send_next_step):            { acao:'etapa2', user_ns, telefone }
+//   - o agente de I.A. do NicoChat (função transcribe_audio), SÍNCRONO: { acao:'audio', user_ns, telefone } → { texto }
 //   - (reserva, desligada desde 07/12) a I.A. da ponte nas dúvidas:    { acao:'mensagem', user_ns, telefone }
 //     Tiago, 07/12: "vamos usar o agente do nico". As dúvidas ficam com o Agente de I.A. do NicoChat (Gemini).
 //
@@ -395,6 +396,31 @@ async function aoEtapa2(b: any) {
   await registrar('etapa2', tel, null, true, { origem: 'agente-nicochat' })
 }
 
+/** o agente de I.A. do NicoChat não ouve áudio: a ponte transcreve com o Gemini e devolve o texto (função transcribe_audio) */
+async function transcreverAudio(b: any): Promise<{ texto: string; erro?: string }> {
+  const contato = b.user_ns ? await contatoPorNs(String(b.user_ns)) : null
+  if (!contato || !doFunil(contato)) return { texto: '', erro: 'fora do funil' }
+  let url = ''
+  for (let i = 0; i < 3 && !url; i++) {
+    if (i) await dormir(2500)
+    const l = await mensagens(contato.user_ns).catch(() => [])
+    const a = l.find((m) => m.type === 'in' && (m.msg_type === 'audio' || m.payload?.type === 'audio') && m.payload?.url)
+    if (a && Date.now() / 1000 - Number(a.ts) < 10 * 60) url = a.payload.url
+  }
+  if (!url) return { texto: '', erro: 'áudio não encontrado' }
+  const r = await fetch(url)
+  if (!r.ok) return { texto: '', erro: `áudio ${r.status}` }
+  const buf = new Uint8Array(await r.arrayBuffer())
+  if (buf.length > 15_000_000) return { texto: '', erro: 'áudio grande demais' }
+  let tipo = (r.headers.get('content-type') ?? '').split(';')[0].trim()
+  if (!/^audio\//.test(tipo)) tipo = 'audio/ogg'
+  let bin = ''
+  for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000))
+  const v = await geminiJson('Você transcreve áudios de WhatsApp em português do Brasil, fielmente, sem resumir nem corrigir o sentido. Formato: {"texto": string}. Áudio sem fala ou ininteligível: {"texto": ""}.',
+    [{ inlineData: { mimeType: tipo, data: btoa(bin) } }, { text: 'Transcreva este áudio.' }])
+  return { texto: String(v?.texto ?? '').trim().slice(0, 1800) }
+}
+
 async function aoMensagem(b: any) {
   const contato = b.user_ns ? await contatoPorNs(String(b.user_ns)) : null
   const tel = digitos(contato?.phone || b.telefone)
@@ -443,6 +469,12 @@ Deno.serve(async (req) => {
     try { saida.claude = await claudeJson(SISTEMA_CONVERSA, [{ type: 'text', text: 'Lead: quanto custa?' }], ESQUEMA_CONVERSA, 'low') } catch (e) { saida.claude_erro = String((e as Error).message).slice(0, 300) }
     try { saida.gemini = await geminiJson(SISTEMA_CONVERSA, [{ text: 'Lead: quanto custa?' }]) } catch (e) { saida.gemini_erro = String((e as Error).message).slice(0, 300) }
     return json(saida)
+  }
+  if (b.acao === 'audio') {
+    // síncrono: o workflow do agente espera o texto para continuar a conversa
+    const r = await transcreverAudio(b).catch((e) => ({ texto: '', erro: String((e as Error)?.message ?? e).slice(0, 200) }))
+    await registrar('audio', digitos(b.telefone), null, !!r.texto, { caracteres: r.texto.length, erro: r.erro ?? null })
+    return json({ texto: r.texto || '(não consegui entender o áudio)', ok: !!r.texto })
   }
   const tarefa = tarefas[String(b.acao)]
   if (!tarefa) return json({ erro: 'ação desconhecida' }, 400)
