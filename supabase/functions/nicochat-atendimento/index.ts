@@ -34,6 +34,7 @@ const SUBFLUXO = {
   etapa2: 'f320695s5221745',
   etapa3: 'f320695s5221749',
   credenciais: 'f320695s5221827',
+  resposta: 'f320695s5222263',     // "Resposta do atendimento": manda o texto do campo resposta_ia
 }
 const ETIQUETAS_DO_FUNIL = ['etapa-1-enviada', 'etapa-2-enviada']
 const UTM = 'utm_source=whatsapp&utm_medium=atendimento&utm_campaign=atendimento-victor'
@@ -133,9 +134,18 @@ async function contatoPorTelefone(tel: unknown): Promise<Contato | null> {
 }
 const doFunil = (c: Contato | null) => !!c && c.tags.some((t) => ETIQUETAS_DO_FUNIL.includes(t))
 const mandarFluxo = (user_ns: string, sub_flow_ns: string) => nico('subscriber/send-sub-flow', 'POST', { user_ns, sub_flow_ns })
-const mandarTexto = (user_ns: string, content: string) => nico('subscriber/send-text', 'POST', { user_ns, content })
-const etiquetar = (user_ns: string, tag_name: string) => nico('subscriber/add-tag-by-name', 'POST', { user_ns, tag_name }).catch(() => null)
 const campo = (user_ns: string, field_name: string, value: string) => nico('subscriber/set-user-field-by-name', 'PUT', { user_ns, field_name, value })
+/**
+ * Manda um texto ao lead COMO O BOT: grava o texto no campo resposta_ia e dispara o fluxo "Resposta do atendimento".
+ * Não usar subscriber/send-text: o NicoChat registra esse envio como mensagem de atendente (type "agent") e PAUSA O BOT
+ * do contato por 30 minutos; o lead fica sem resposta nenhuma até a pausa acabar (07/12/2026, teste do Tiago).
+ */
+async function mandarTexto(user_ns: string, content: string) {
+  await campo(user_ns, 'resposta_ia', content.slice(0, 1900))
+  await mandarFluxo(user_ns, SUBFLUXO.resposta)
+  await dormir(1200)               // o fluxo lê o campo: dá tempo antes de um próximo texto regravar
+}
+const etiquetar = (user_ns: string, tag_name: string) => nico('subscriber/add-tag-by-name', 'POST', { user_ns, tag_name }).catch(() => null)
 
 async function mensagens(user_ns: string, limite = 15): Promise<any[]> {
   // include_bot=1: sem isso a API só devolve as mensagens do lead e as da equipe (as do bot ficam de fora)
@@ -301,9 +311,10 @@ COMO RESPONDER
 - Leia a conversa inteira e a SITUAÇÃO DO LEAD antes de responder. Não repita o que já foi explicado, não recomece o atendimento e não pergunte o que a situação ou a conversa já respondem: se o lead já tem conta na Deriv, não pergunte se tem nem peça para abrir; se já depositou, não peça depósito.
 - Se houver mais de uma mensagem nova, responda a todas numa resposta só.
 - Depois de responder, quando couber, lembre em uma frase o próximo passo dele. Se a pessoa só agradeceu, ou se a resposta já encerra o assunto, não force.
-- Jeito de WhatsApp: português do Brasil, direto e cordial. Sem títulos, sem travessão, sem "Claro!", "Ótima pergunta!" ou "Entendo perfeitamente". No máximo 1 emoji. Lista numerada só para passo a passo.
+- Jeito de WhatsApp: português do Brasil, direto e cordial. Sem títulos, sem travessão, sem "Claro!", "Ótima pergunta!" ou "Entendo perfeitamente". Lista numerada só para passo a passo.
+- Emoji: a maioria das suas mensagens vai SEM emoji, como uma pessoa escreve. Quando um emoji ajudar de verdade, use um só e varie: olhe as suas últimas mensagens na conversa e não repita emoji que já apareceu nelas.
 - Fale sempre em primeira pessoa, como o Victor: "eu recomendo", "eu mantenho valores altos na corretora", "estou ao vivo com vocês todos os dias". A base já está escrita na voz dele. Não se apresente, não diga que é assistente, atendente virtual ou I.A., e não fale do Victor na terceira pessoa. (Tiago, 07/12/2026: a ideia é parecer que o Victor está fazendo o atendimento.)
-- Se o lead perguntar se está falando com robô ou com uma pessoa, não entre no assunto e não afirme ser uma pessoa: responda algo como "Aqui é do atendimento do Victor 🙌" e siga com a dúvida dele.
+- Se o lead perguntar se está falando com robô ou com uma pessoa, não entre no assunto e não afirme ser uma pessoa: responda algo como "Aqui é do atendimento do Victor" e siga com a dúvida dele.
 - As linhas "Lead (áudio)" foram transcritas automaticamente e podem ter pequenos erros: entenda pelo sentido e responda normalmente, sem comentar que era áudio.
 
 LIMITES
@@ -317,8 +328,8 @@ LIMITES
 
 O QUE DEVOLVER
 Um objeto JSON {"intencao": ..., "resposta": ...}. Em "resposta" vai só o texto que o lead vai ler. "intencao" é uma destas:
-- "abriu_conta": o lead está avisando que já abriu a conta na Deriv (ou que já tinha) E a situação diz que ele ainda não recebeu o passo do depósito. A resposta é só uma frase curta, tipo "Show, vou te mandar o próximo passo 👇": o sistema envia o passo em seguida.
-- "precisa_humano": a dúvida não está na base; há divergência de valor, método ou horário; o problema continua depois da sua orientação; o lead pede para falar com o Victor ou com uma pessoa; saque que não caiu, conta bloqueada, verificação travada, reclamação, reembolso, assunto jurídico ou de imposto; pergunta sobre outra forma de remuneração do projeto. A resposta é curta, tipo "Boa, vou ver isso aqui e já te respondo 🙌", sem tentar resolver.
+- "abriu_conta": o lead está avisando que já abriu a conta na Deriv (ou que já tinha) E a situação diz que ele ainda não recebeu o passo do depósito. A resposta é só uma frase curta, com as suas palavras (por exemplo "Show, vou te mandar o próximo passo"): o sistema envia o passo em seguida.
+- "precisa_humano": a dúvida não está na base; há divergência de valor, método ou horário; o problema continua depois da sua orientação; o lead pede para falar com o Victor ou com uma pessoa; saque que não caiu, conta bloqueada, verificação travada, reclamação, reembolso, assunto jurídico ou de imposto; pergunta sobre outra forma de remuneração do projeto. A resposta é curta, com as suas palavras (por exemplo "Deixa eu ver isso aqui e já te respondo"), sem tentar resolver.
 - "sem_resposta": a mensagem não pede resposta (ok, obrigado, figurinha). Resposta vazia, ou uma frase curtíssima se fizer sentido.
 - "duvida_respondida": todos os outros casos, com a resposta.`
 
@@ -429,13 +440,13 @@ async function aoPrint(b: any) {
   if (veredito.veredito === 'duvida' && veredito.tipo === 'erro_ou_verificacao') {
     // print de erro ou de verificação (pergunta 06 da base do Victor): a equipe ajuda
     await etiquetar(contato.user_ns, 'precisa-humano')
-    await mandarTexto(contato.user_ns, 'Recebi o print 🙌 Vou ver aqui o que está acontecendo na sua conta e já te respondo.')
+    await mandarTexto(contato.user_ns, 'Recebi o print. Vou ver aqui o que está acontecendo na sua conta e já te respondo.')
     await registrar('print', tel, user_id, true, { veredito, r: 'erro/verificação: equipe ajuda' })
     return
   }
   if (veredito.veredito === 'duvida') {
     await etiquetar(contato.user_ns, 'print-conferir')
-    await mandarTexto(contato.user_ns, 'Recebi o seu print! 🙌 Vou conferir aqui e já te dou retorno.')
+    await mandarTexto(contato.user_ns, 'Recebi o seu print! Vou conferir aqui e já te dou retorno.')
     await registrar('print', tel, user_id, true, { veredito, r: 'equipe confere' })
     return
   }
@@ -520,6 +531,23 @@ const MIDIAS: Array<[string, string]> = [
   ['wa-06-audio', 'áudio do Victor: o compartilhamento do lucro depois de 30 dias e o pedido do print do depósito'],
   ['08-arte-bem-vindo', 'arte "Bem-vindo a bordo"'],
 ]
+const EMOJI = /(?:\p{Extended_Pictographic}|\p{Regional_Indicator})(?:\uFE0F|\u200D\p{Extended_Pictographic}|[\u{1F3FB}-\u{1F3FF}])*/gu
+const emojisDe = (t: string): string[] => t.match(EMOJI) ?? []
+/**
+ * Emoji com cara de gente (Tiago, 07/12/2026: "varie os emojis e não repita em todas as mensagens"):
+ * se a última mensagem nossa em texto já tinha emoji, esta vai sem; e nenhum emoji usado nas últimas mensagens se repete.
+ */
+function dosarEmojis(resposta: string, nossasUltimas: string[]): string {
+  const ultima = nossasUltimas[nossasUltimas.length - 1] ?? ''
+  const usados = new Set(nossasUltimas.flatMap(emojisDe))
+  let primeiro = true
+  const semExcesso = resposta.replace(EMOJI, (e) => {
+    if (emojisDe(ultima).length || usados.has(e) || !primeiro) return ''
+    primeiro = false
+    return e
+  })
+  return semExcesso.replace(/[ \t]+([.,!?;:])/g, '$1').replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+\n/g, '\n').trim()
+}
 const tipoDe = (m: any) => String(m.msg_type || m.payload?.type || 'text')
 const textoDe = (m: any) => String(m.content || m.payload?.text || '').trim()
 
@@ -631,11 +659,13 @@ async function aoConversa(b: any): Promise<Record<string, any>> {
     // a I.A. inteira falhou (cota ou Google fora): o lead não fica no vácuo e a equipe é avisada
     if (!simular) {
       await etiquetar(c0.user_ns, 'precisa-humano')
-      await mandarTexto(c0.user_ns, 'Recebi a sua mensagem 🙌 Já te respondo por aqui.')
+      await mandarTexto(c0.user_ns, 'Recebi a sua mensagem, já te respondo por aqui.')
     }
     return { fim: 'a I.A. falhou: avisei a equipe', erro: String((e as Error)?.message ?? e).slice(0, 300) }
   }
-  const resposta = r.resposta.trim()
+  // as nossas últimas mensagens escritas (as da conversa, não os textos fixos das etapas com links)
+  const nossas = todas.filter((m) => m.type !== 'in' && tipoDe(m) === 'text' && !/https?:\/\//.test(textoDe(m))).slice(-4).map(textoDe)
+  const resposta = dosarEmojis(r.resposta.trim(), nossas)
   const saida = { intencao: r.intencao, modelo: r.modelo, novas: novas.length, audios: ouviu, ms: Date.now() - inicio,
     ouvido: novas.map((m) => tr[String(m.id)]).filter(Boolean).map((x) => x.slice(0, 200)), resposta: resposta.slice(0, 900) }
   if (simular) return { ...saida, situacao: sit.texto, conversa: linhas }
