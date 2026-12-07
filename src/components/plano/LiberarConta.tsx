@@ -14,9 +14,12 @@ import { GF_NOME, GF_MEMBRO } from '../../marca'
  * (vite.config.ts, PALETAS.globalfly.manter). Prefixo CSS lbc-.
  */
 
+/** O WhatsApp do atendimento do Victor (NicoChat, canal Atendimento DERIV): é para lá que vai o print. */
+const WHATSAPP_DA_ATIVACAO = '5511915181394'
+
 const ESTRELA = 'M8 1.2l1.55 4.1 4.25.35-3.25 2.75 1.02 4.15L8 10.25 4.43 12.55l1.02-4.15L2.2 5.65l4.25-.35z'
 
-export function JanelaLiberarConta({ planos, derivConectada, saldoReal, comprador, aoFechar: fecharSemRegistro, aoVerificar, aoConectar, aoSuporte, aoRegistrar }: {
+export function JanelaLiberarConta({ planos, derivConectada, saldoReal, comprador, aoFechar: fecharSemRegistro, aoVerificar, aoConectar, aoSuporte, aoRegistrar, ativacao = false, aoAulas }: {
   planos: Subplano[]
   derivConectada: boolean
   saldoReal: number | null
@@ -28,6 +31,9 @@ export function JanelaLiberarConta({ planos, derivConectada, saldoReal, comprado
   aoSuporte?: () => void
   /** cada botão tocado (painel Admin › Contas travadas) */
   aoRegistrar?: (tipo: 'depositar' | 'conectar' | 'verificar' | 'black' | 'prestige' | 'suporte' | 'fechar', origem?: string) => void
+  /** Ativação pendente (funil do WhatsApp, 07/12/2026): a janela da ativação, sem upgrade. */
+  ativacao?: boolean
+  aoAulas?: () => void
 }) {
   const [conferindo, setConferindo] = useState(false)
   const [semSaldo, setSemSaldo] = useState(false)
@@ -47,6 +53,64 @@ export function JanelaLiberarConta({ planos, derivConectada, saldoReal, comprado
   }
   const depositar = () => { aoRegistrar?.('depositar'); window.open(DERIV.deposito, '_blank', 'noopener,noreferrer') }
   const saldo = saldoReal == null ? '—' : `US$ ${saldoReal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  if (ativacao) {
+    const print = () => { aoRegistrar?.('suporte', 'print-whatsapp'); window.open(`https://wa.me/${WHATSAPP_DA_ATIVACAO}?text=${encodeURIComponent('Fiz o depósito, segue o print do saldo')}`, '_blank', 'noopener,noreferrer') }
+    return (
+      <div className="lbc-fundo" onMouseDown={aoFechar}>
+        <section className="lbc-caixa lbc-caixa-ativacao" role="dialog" aria-modal="true" aria-labelledby="lbc-titulo" onMouseDown={(e) => e.stopPropagation()}>
+          <button type="button" className="lbc-fechar" onClick={aoFechar} aria-label="Fechar">×</button>
+          <header className="lbc-cabeca">
+            <div className="lbc-selo" aria-hidden="true">
+              <svg viewBox="0 0 64 64"><circle className="a" cx="32" cy="32" r="29" /><circle className="b" cx="32" cy="32" r="29" /></svg>
+              <svg className="lbc-cadeado" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2.2" /><path d="M8.2 10.5V7.6a3.8 3.8 0 017.6 0v2.9" /><path d="M12 14.6v2.2" /></svg>
+            </div>
+            <div className="lbc-cabeca-texto">
+              <span className="lbc-sobre"><i aria-hidden="true" />Conta aguardando ativação</span>
+              <h2 id="lbc-titulo">Ative a sua conta na <em>{GF_NOME}</em></h2>
+              <p>O acesso a todas as funções e módulos é liberado após a ativação da sua conta.</p>
+            </div>
+          </header>
+
+          <div className="lbc-caminhos lbc-so-um">
+            <article className="lbc-deposito">
+              <span className="lbc-numero">Como ativar</span>
+              <h3>Deposite na Deriv e mande o print do saldo</h3>
+              <p className="lbc-sub">Assim que o print for conferido, o seu acesso completo é liberado.</p>
+
+              <div className="lbc-saldo">
+                <div><small>Saldo na conta real</small><b>{saldo}</b></div>
+                <span className={derivConectada ? 'ok' : ''}>{derivConectada ? 'Deriv conectada' : 'Deriv não conectada'}</span>
+              </div>
+
+              <ol className="lbc-passos lbc-quatro">
+                <li className="agora"><i aria-hidden="true">1</i><span>Assistir às 2 aulas</span></li>
+                <li className={derivConectada ? 'feito' : ''}><i aria-hidden="true">{derivConectada ? '✓' : '2'}</i><span>Conectar a Deriv</span></li>
+                <li><i aria-hidden="true">3</i><span>Depositar</span></li>
+                <li><i aria-hidden="true">4</i><span>Mandar o print</span></li>
+              </ol>
+
+              <ul className="lbc-lista">
+                <li><span>Liberadas agora: as aulas <b>Abertura de conta</b> e <b>Como depositar via PIX</b></span></li>
+                <li>Depois da ativação: as I.A., o simulador, a sala ao vivo e todos os módulos</li>
+                <li>Depositou e conectou a Deriv? Se o print não for conferido, a ativação sai sozinha em até 24 horas</li>
+              </ul>
+
+              {aoAulas && <button type="button" className="lbc-cta" onClick={aoAulas}>Ver as aulas</button>}
+              {derivConectada
+                ? <button type="button" className="lbc-verificar" onClick={depositar}>Depositar na Deriv</button>
+                : <button type="button" className="lbc-verificar" onClick={() => { aoRegistrar?.('conectar'); aoConectar?.() }}>Conectar a Deriv</button>}
+              <button type="button" className="lbc-verificar" onClick={print}>Já depositei, mandar o print no WhatsApp</button>
+            </article>
+          </div>
+
+          <footer className="lbc-rodape">
+            <span className="lbc-seguro"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5.5c0 4.4-3 7.9-7 9.5-4-1.6-7-5.1-7-9.5V6z" /></svg>O depósito é feito direto na Deriv. A {GF_NOME} não recebe nem movimenta o seu dinheiro.</span>
+            <button type="button" className="lbc-link" onClick={() => { aoRegistrar?.('suporte'); aoSuporte?.() }}>Falar com o suporte</button>
+          </footer>
+        </section>
+      </div>
+    )
+  }
   return (
     <div className="lbc-fundo" onMouseDown={aoFechar}>
       <section className="lbc-caixa" role="dialog" aria-modal="true" aria-labelledby="lbc-titulo" onMouseDown={(e) => e.stopPropagation()}>

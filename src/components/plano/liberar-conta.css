@@ -141,3 +141,9 @@
   .lbc-selo .b { animation: none; stroke-dashoffset: 46; }
   .lbc-passos li.agora i { animation: none; }
 }
+
+/* ativação pendente (funil do WhatsApp, 07/12/2026): um caminho só, quatro passos */
+.lbc-caixa-ativacao { max-width: 560px; }
+.lbc-caminhos.lbc-so-um { grid-template-columns: minmax(0, 1fr); }
+.lbc-passos.lbc-quatro { grid-template-columns: repeat(4, 1fr); }
+.lbc-passos.lbc-quatro::before { left: 12.5%; right: 12.5%; }

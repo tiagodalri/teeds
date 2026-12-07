@@ -18,7 +18,17 @@ import type { SessaoTeeds } from './conta'
 /** As telas que o Gold sem saldo continua abrindo. */
 export const TELAS_LIVRES: ReadonlySet<string> = new Set(['inicio', 'perfil', 'ajuda', 'marketplace'])
 
-export type Liberacao = { travada: boolean; saldo: number; contaReal: boolean }
+/*
+ * Ativação pendente (07/12/2026, funil do Victor no WhatsApp). Quem cria a conta pelo link da
+ * Etapa 2 entra restrito ATÉ mandar o print do depósito (a I.A. confere) ou até 24 h de saldo
+ * na conta real conectada. Aqui o saldo ao vivo NÃO libera: quem libera é o banco
+ * (clientes.ativacao_pendente). Além das telas livres, abre as Aulas, mas só estas duas.
+ */
+export const AULAS_DA_ATIVACAO: ReadonlySet<string> = new Set(['conta-deriv', 'primeiro-deposito'])
+/** A tela abre com a conta travada agora? */
+export const telaLivre = (tela: string) => TELAS_LIVRES.has(tela) || (ativacaoAgora && tela === 'aulas')
+
+export type Liberacao = { travada: boolean; saldo: number; contaReal: boolean; ativacao: boolean }
 
 export async function lerMinhaLiberacao(sessao: SessaoTeeds, marca: string): Promise<Liberacao | null> {
   try {
@@ -29,7 +39,7 @@ export async function lerMinhaLiberacao(sessao: SessaoTeeds, marca: string): Pro
     if (!r.ok) return null
     const j = await r.json()
     if (!j || typeof j.travada !== 'boolean') return null
-    return { travada: j.travada, saldo: Number(j.saldo ?? 0), contaReal: !!j.conta_real }
+    return { travada: j.travada, saldo: Number(j.saldo ?? 0), contaReal: !!j.conta_real, ativacao: j.ativacao === true }
   } catch { return null }
 }
 
@@ -47,9 +57,16 @@ export function registrarLiberacao(sessao: SessaoTeeds, marca: string, tipo: Eve
 
 /* o estado "travada agora" que o App e a navegação leem */
 let travadaAgora = false
+let ativacaoAgora = false
 const ouvintes = new Set<() => void>()
-export function definirTravada(v: boolean) { if (v !== travadaAgora) { travadaAgora = v; ouvintes.forEach((f) => f()) } }
-export const useContaTravada = () => useSyncExternalStore((f) => { ouvintes.add(f); return () => { ouvintes.delete(f) } }, () => travadaAgora, () => travadaAgora)
+export function definirTravada(v: boolean, ativacao = false) {
+  const a = v && ativacao
+  if (v !== travadaAgora || a !== ativacaoAgora) { travadaAgora = v; ativacaoAgora = a; ouvintes.forEach((f) => f()) }
+}
+const assinar = (f: () => void) => { ouvintes.add(f); return () => { ouvintes.delete(f) } }
+export const useContaTravada = () => useSyncExternalStore(assinar, () => travadaAgora, () => travadaAgora)
+/** Travada por ativação pendente (funil do WhatsApp): as Aulas abrem, só com as duas aulas da ativação. */
+export const useAtivacaoPendente = () => useSyncExternalStore(assinar, () => ativacaoAgora, () => ativacaoAgora)
 
 /** Abre a janela "Libere a sua conta" (de qualquer lugar). */
 export const EVENTO_LIBERAR = 'plataforma:liberar-conta'
@@ -97,6 +114,9 @@ export function cliqueLivre(alvo: Element, tela: string): boolean {
   if (el.closest('.lbc-fundo')) return true
   if (el.closest(BLOQUEADO)) return false
   if (el.closest(LIVRE)) return true
+  // ativação pendente: o menu das Aulas e a tela inteira das Aulas (as outras aulas já vêm trancadas)
+  if (ativacaoAgora && el.closest('[data-tour="nav-aulas"]')) return true
+  if (ativacaoAgora && tela === 'aulas' && !el.closest(MOLDURA)) return true
   // Meu perfil, Ajuda e Marketplace: tudo o que está na página (o menu, o topo e as janelas seguem as regras)
   if (CONTEUDO_LIVRE.has(tela) && !el.closest(MOLDURA)) return true
   const a = el.closest('a[href]') as HTMLAnchorElement | null

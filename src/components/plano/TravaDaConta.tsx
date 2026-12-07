@@ -22,7 +22,7 @@ type ContaDaDeriv = { accountId: string; type: string; currency: string; balance
  * Quando a Deriv mostra saldo e o banco ainda não sabe, o saldo é gravado e o banco é relido
  * (assim o servidor também libera o simulador).
  */
-export function TravaDaConta({ sessao, marca, tela, contas, derivConectada, vivas, planos, comprador, aoConectar, aoAtualizarContas }: {
+export function TravaDaConta({ sessao, marca, tela, contas, derivConectada, vivas, planos, comprador, aoConectar, aoAtualizarContas, aoAulas }: {
   sessao: SessaoTeeds
   marca: string
   tela: string
@@ -33,6 +33,8 @@ export function TravaDaConta({ sessao, marca, tela, contas, derivConectada, viva
   comprador?: CompradorDoCheckout | null
   aoConectar: () => void
   aoAtualizarContas: () => Promise<void>
+  /** ativação pendente: o botão "Ver as aulas" da janela */
+  aoAulas?: () => void
 }) {
   const [info, setInfo] = useState<Liberacao | null>(null)
   const [aberta, setAbertaCru] = useState(false)
@@ -49,7 +51,9 @@ export function TravaDaConta({ sessao, marca, tela, contas, derivConectada, viva
   const reais = useMemo(() => contas.filter((c) => c.type === 'real'), [contas])
   const comSaldoAoVivo = reais.filter((c) => Number.isFinite(c.balance) && c.balance > 0)
   const temSessaoReal = vivas.some((v) => !v.demo)
-  const travada = info?.travada === true && comSaldoAoVivo.length === 0 && !temSessaoReal
+  // ativação pendente (funil do WhatsApp, 07/12/2026): o saldo ao vivo não libera; quem libera é o banco
+  const ativacao = info?.travada === true && info.ativacao
+  const travada = info?.travada === true && (ativacao || (comSaldoAoVivo.length === 0 && !temSessaoReal))
 
   const reler = useCallback(async () => {
     const r = await lerMinhaLiberacao(sessaoRef.current, marca)
@@ -82,7 +86,7 @@ export function TravaDaConta({ sessao, marca, tela, contas, derivConectada, viva
   }, [info?.travada, chaveSaldo])
 
   // o resto do app lê daqui
-  useEffect(() => { definirTravada(travada) }, [travada])
+  useEffect(() => { definirTravada(travada, ativacao) }, [travada, ativacao])
   useEffect(() => () => definirTravada(false), [])
 
   // o aviso aparece uma vez ao entrar travado; depois, a cada clique travado
@@ -123,7 +127,7 @@ export function TravaDaConta({ sessao, marca, tela, contas, derivConectada, viva
   if (!travada || !aberta) return null
   const saldoAoVivo = derivConectada ? reais.reduce((t, c) => t + (Number.isFinite(c.balance) && c.balance > 0 ? c.balance : 0), 0) : null
   return createPortal(
-    <JanelaLiberarConta planos={planos} derivConectada={derivConectada} saldoReal={saldoAoVivo} comprador={comprador}
+    <JanelaLiberarConta ativacao={ativacao} aoAulas={aoAulas ? () => { setAberta(false); aoAulas() } : undefined} planos={planos} derivConectada={derivConectada} saldoReal={saldoAoVivo} comprador={comprador}
       aoFechar={() => setAberta(false)}
       aoVerificar={verificar}
       aoConectar={() => { setAberta(false); aoConectar() }}

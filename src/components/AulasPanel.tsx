@@ -164,6 +164,8 @@ interface PropsDaSala {
   plano?: string | null; admin?: boolean | null
   /** Prévia do painel (04/11/2026): a grade em edição, ainda não publicada. Nada é gravado no progresso. */
   previa?: GradeAulas | null
+  /** Ativação pendente (07/12/2026): só estas aulas tocam; as outras aparecem trancadas. */
+  soEstas?: ReadonlySet<string> | null
 }
 
 export function AulasPanel(props: PropsDaSala) {
@@ -189,7 +191,7 @@ function gruposDoModulo(m: Modulo, doModulo: AulaNumerada[]) {
     }, [])
 }
 
-function SalaDeAulas({ nome, sessao, aoReverTour, aoIr, treino, travadas = false, plano = null, admin = null, previa }: PropsDaSala) {
+function SalaDeAulas({ nome, sessao, aoReverTour, aoIr, treino, travadas = false, plano = null, admin = null, previa, soEstas = null }: PropsDaSala) {
   // A grade publicada no painel (04/11/2026). undefined = lendo; null = não há (vale o catálogo do código).
   const [grade, setGrade] = useState<GradeAulas | null | undefined>(previa !== undefined ? previa : undefined)
   useEffect(() => {
@@ -238,7 +240,12 @@ function SalaDeAulas({ nome, sessao, aoReverTour, aoIr, treino, travadas = false
     return () => { vivo = false }
   }, [sessao?.usuario.id]) // eslint-disable-line react-hooks/exhaustive-deps
   // GF Member antes da live de lançamento: o catálogo aparece, nenhum vídeo toca
-  const aulas = useMemo(() => { const l = todasAsAulas(videos, modulos); return travadas ? l.map((a) => ({ ...a, video: '' })) : l }, [videos, travadas, modulos])
+  const aulas = useMemo(() => {
+    const l = todasAsAulas(videos, modulos)
+    if (travadas) return l.map((a) => ({ ...a, video: '' }))
+    if (soEstas) return l.map((a) => (soEstas.has(a.id) ? a : { ...a, video: '', bloqueio: 'Liberada após a ativação' }))
+    return l
+  }, [videos, travadas, modulos, soEstas])
   const [vistas, setVistas] = useState<Set<string>>(() => aulasVistas())
   const [abertaId, setAbertaId] = useState<string | null>(null)
   const [detalheId, setDetalheId] = useState<string | null>(null)

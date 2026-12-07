@@ -1019,7 +1019,7 @@ function Laboratorio() {
     const sessao = { token: 'lab', refresh: 'lab', expiraEm: Date.now() + 864e5, usuario: { id: 'lab', email: 'lab@exemplo.com', nome: 'Lab' } } as never
     return <div className="app workspace-app"><div className="admin-shell" style={{ gridTemplateColumns: '1fr' }}><main className="admin-main" style={{ padding: 16 }}><ContasTravadas sessao={sessao} marca="globalfly" parceiro={null} /></main></div></div>
   }
-  // ?tela=liberar-conta(&sem-deriv): a janela do Gold sem saldo na conta real (16/11/2026)
+  // ?tela=liberar-conta(&sem-deriv)(&ativacao): a janela do Gold sem saldo na conta real (16/11/2026); &ativacao = a do funil do WhatsApp (07/12)
   if (qual === 'liberar-conta') {
     const q = new URLSearchParams(location.search)
     const sp = (id: string, nome: string, ordem: number, preco: number, ref: number, comp: number, ias: string[] | null, horas: number | null) => ({ id, nome, ordem, chamada: ({ black: 'Todas as I.A., mais simulador e a sala extra.', prestige: 'Tudo liberado, sem compartilhamento, com assessor e GFT Lab.' } as Record<string, string>)[id] ?? '', precoReferencia: ref, preco, cobranca: preco ? 'anual' : 'aquisicao-zero', compartilhamento: comp, ias, simuladorHoras: horas, salaExtra: !!preco, assessor: horas == null, lab: horas == null, checkoutUrl: 'https://pay.cakto.com.br/exemplo', checkoutPorParceiro: {}, assessorWhatsapp: null, ativo: true })
@@ -1027,7 +1027,7 @@ function Laboratorio() {
     const semDeriv = q.has('sem-deriv')
     return (
       <div className="app workspace-app" style={{ minHeight: '100dvh' }}>
-        {createPortal(<JanelaLiberarConta planos={planos} derivConectada={!semDeriv} saldoReal={semDeriv ? null : 0} aoFechar={() => undefined} />, document.body)}
+        {createPortal(<JanelaLiberarConta planos={planos} derivConectada={!semDeriv} saldoReal={semDeriv ? null : 0} aoFechar={() => undefined} ativacao={q.has('ativacao')} aoAulas={() => undefined} />, document.body)}
       </div>
     )
   }

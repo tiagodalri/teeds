@@ -82,7 +82,7 @@ import { ControleDaManual } from './components/roteiroManual/ControleDaManual'
 import { SeloCategoria, type Categoria } from './components/SeloCategoria'
 import { LimiteDoSimulador } from './components/plano/LimiteDoSimulador'
 import { TravaDaConta } from './components/plano/TravaDaConta'
-import { TELAS_LIVRES, abrirLiberarConta, useContaTravada } from './core/teeds/liberacao'
+import { AULAS_DA_ATIVACAO, abrirLiberarConta, telaLivre, useAtivacaoPendente, useContaTravada } from './core/teeds/liberacao'
 import { VisorDaApostila } from './components/apostila/VisorDaApostila'
 import { dinheiro, simboloMoeda } from './core/dinheiro'
 import { usePeriodos } from './core/chart/periodos'
@@ -275,6 +275,7 @@ export default function App() {
   const meuSubplano = useMeuSubplano()
   // 16/11/2026: Gold sem saldo na conta real da GF = só Início, Suporte, Perfil, depósitos e Marketplace
   const contaTravada = useContaTravada()
+  const ativacaoPendente = useAtivacaoPendente()
   const [planoAberto, setPlanoAberto] = useState<{ foco: string | null } | null>(null)
   useEffect(() => {
     if (!MARCA.seloCategoria) return
@@ -733,8 +734,8 @@ export default function App() {
   useEffect(() => { if (tela === 'robos' && !trancado) conferirVivasAgora() }, [tela, trancado])
   // conta travada (Gold sem saldo): qualquer tela fora das livres volta para o Início com o aviso
   useEffect(() => {
-    if (contaTravada && !JANELA && !TELAS_LIVRES.has(tela)) { setTela('inicio'); abrirLiberarConta() }
-  }, [contaTravada, tela]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (contaTravada && !JANELA && !telaLivre(tela)) { setTela('inicio'); abrirLiberarConta() }
+  }, [contaTravada, ativacaoPendente, tela]) // eslint-disable-line react-hooks/exhaustive-deps
   // liberado na live: a plataforma abre com um recado
   const estavaTrancado = useRef(false)
   useEffect(() => {
@@ -1840,7 +1841,7 @@ export default function App() {
         <TravaDaConta sessao={teeds.sessao} marca={MARCA.id} tela={tela}
           contas={conta.status === 'logado' ? conta.todasAsContas : []} derivConectada={conta.status === 'logado'}
           vivas={vivasRobos} planos={meuSubplano?.subplanos ?? []} comprador={teeds.sessao.usuario}
-          aoConectar={conta.login} aoAtualizarContas={conta.atualizarContas} />
+          aoConectar={conta.login} aoAtualizarContas={conta.atualizarContas} aoAulas={() => setTela('aulas')} />
       )}
 
       {/* o olhinho dos itens de admin também tira o chat interno da equipe (Tiago, 27/10/2026) */}
@@ -2032,7 +2033,8 @@ export default function App() {
       ) : tela === 'aulas' ? (
         <Suspense fallback={telaAbrindo('Abrindo as aulas…')}><AulasPanel nome={teeds.usuario?.nome} sessao={teeds.sessao} aoReverTour={MARCA.inicio ? () => setTour('rever') : undefined}
           aoIr={(t) => setTela(t as WorkspacePage)} treino={MARCA.aoVivo && (membroTreino === true || admin === true) ? { noAr: !!treinoAgora } : null}
-          travadas={!liberadoAntes && aulasTravadasParaGfMember(plano, admin, liberadoGeral)} plano={plano} admin={admin} /></Suspense>
+          travadas={!liberadoAntes && aulasTravadasParaGfMember(plano, admin, liberadoGeral)} plano={plano} admin={admin}
+          soEstas={ativacaoPendente ? AULAS_DA_ATIVACAO : null} /></Suspense>
       ) : tela === 'marketplace' ? (
         <Suspense fallback={telaAbrindo('Abrindo o marketplace…')}><MarketplacePanel sessao={teeds.sessao} /></Suspense>
       ) : tela === 'gerenciamento' ? (
