@@ -29,7 +29,8 @@ const SUBFLUXO = {
 const ETIQUETAS_DO_FUNIL = ['etapa-1-enviada', 'etapa-2-enviada']
 const UTM = 'utm_source=whatsapp&utm_medium=atendimento&utm_campaign=atendimento-victor'
 const LINK_CADASTRO = `https://globalflytrade.com/v/inicio?plano=gold&o=wpp-atendimento&${UTM}&utm_content=print-sem-conta`
-const LINK_ENTRAR = (c: string) => `https://globalflytrade.com/v/?${UTM}&utm_content=${c}`
+// /v/inicio (sem plano) é a tela de entrar; /v/ abre o cadastro
+const LINK_ENTRAR = (c: string) => `https://globalflytrade.com/v/inicio?${UTM}&utm_content=${c}`
 
 const json = (corpo: unknown, status = 200) => new Response(JSON.stringify(corpo), { status, headers: { 'Content-Type': 'application/json' } })
 const dormir = (ms: number) => new Promise((r) => setTimeout(r, ms))
