@@ -493,6 +493,35 @@ async function avisarEquipe(id: string) {
   return json({ pessoas: lista.length, enviados })
 }
 
+/* ------------------------------------------- atendimento no WhatsApp (só administração) */
+
+/*
+  07/12/2026 (Tiago: "Sim, criar"). Quando a I.A. do atendimento do Victor no WhatsApp (NicoChat) passa um lead
+  para a equipe, a administração fica sabendo no celular: dúvida que a I.A. não resolve, print para conferir,
+  acesso que não saiu, I.A. fora do ar. Antes só existia a etiqueta dentro do NicoChat.
+  Quem chama é o gatilho do banco (wpp_avisar_equipe, em wpp_atendimento_log), já com o título e o texto prontos.
+  QUEM RECEBE: só linhas de `administradores` da GF, no escopo do parceiro do lead (a mesma regra da comissão).
+*/
+async function avisarAtendimento(corpo: Record<string, unknown>) {
+  const marca = 'globalfly'
+  const titulo = String(corpo.titulo ?? '').trim().slice(0, 70)
+  const texto = String(corpo.corpo ?? '').trim().slice(0, 220)
+  if (!titulo || !texto) return json({ erro: 'sem texto' }, 400)
+  const parceiro = PARCEIROS.has(String(corpo.parceiro ?? '')) ? String(corpo.parceiro) : null
+  const aviso: Aviso = { titulo, corpo: texto, tag: `atendimento-${String(corpo.tag ?? Date.now()).slice(0, 60)}`, url: './' }
+  const ra = await rest(`administradores?marca=eq.${marca}&select=user_id,parceiro,ve_parceiros`)
+  const admins: Array<{ user_id: string; parceiro: string | null; ve_parceiros: string[] | null }> = ra.ok ? await ra.json() : []
+  let destino = [...new Set(admins.filter((a) => !a.parceiro || (parceiro && (a.parceiro === parceiro || (a.ve_parceiros ?? []).includes(parceiro)))).map((a) => a.user_id))]
+  // teste: só para um admin (o pedido vem com o segredo do gatilho, e a pessoa precisa estar na lista)
+  const soPara = String(corpo.so_para ?? '')
+  if (soPara) destino = destino.filter((id) => id === soPara)
+  let enviados = 0
+  const detalhes: string[] = []
+  for (const id of destino) { const r = await enviar(id, marca, aviso); enviados += r.enviados; detalhes.push(...r.detalhes) }
+  console.log('atendimento', parceiro, { admins: destino.length, enviados, detalhes })
+  return json({ admins: destino.length, enviados, detalhes })
+}
+
 /* ------------------------------------------------------------------ entrada */
 
 Deno.serve(async (req) => {
@@ -535,6 +564,12 @@ Deno.serve(async (req) => {
     const segredo = await lerConfig('PUSH_GATILHO')
     if (!segredo || req.headers.get('x-gatilho') !== segredo) return json({ erro: 'não autorizado' }, 401)
     return avisarComissao(corpo as Record<string, unknown>)
+  }
+
+  if (corpo.acao === 'atendimento') {
+    const segredo = await lerConfig('PUSH_GATILHO')
+    if (!segredo || req.headers.get('x-gatilho') !== segredo) return json({ erro: 'não autorizado' }, 401)
+    return avisarAtendimento(corpo as Record<string, unknown>)
   }
 
   if (corpo.acao === 'equipe') {
