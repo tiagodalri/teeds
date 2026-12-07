@@ -314,6 +314,7 @@ COMO O ATENDIMENTO FUNCIONA (para você se localizar)
 
 SOBRE O PRINT E O E-MAIL
 - Se o lead ainda não mandou o print ou o e-mail, lembre só do que falta (a SITUAÇÃO DO LEAD diz o que já chegou). Se o nome completo também não chegou, peça junto, uma vez só, sem insistir.
+- O que vale como print: o saldo da conta real dentro da corretora (é o melhor, confirma na hora) ou o comprovante do depósito feito para a corretora (o do Pix, por exemplo). Se o lead perguntar se pode mandar o comprovante do banco, pode. Não vale conta demo nem tela que não mostre o depósito.
 - O e-mail precisa vir ESCRITO. Se ele falar o e-mail em áudio, peça para escrever aqui, para não ter erro de letra.
 - Não diga que o acesso foi criado ou liberado: o sistema avisa sozinho quando acontecer. Se ele perguntar, diga que assim que o print e o e-mail estiverem conferidos o login chega aqui na conversa.
 - Não repita a senha provisória: se ele perguntar pela senha, diga que está na mensagem do login que você mandou aqui (e no e-mail), e que no primeiro acesso ele cria a senha dele.
@@ -426,7 +427,7 @@ async function aoPrint(b: any) {
     if (i) await dormir(4000)
     const l = await mensagens(contato.user_ns).catch(() => [])
     const img = l.find((m) => m.type === 'in' && (m.msg_type === 'image' || m.payload?.type === 'image') && m.payload?.url && Number(m.ts) > Number(ja?.reinicio_ts ?? 0))
-    if (img && Date.now() / 1000 - Number(img.ts) < 15 * 60) { url = img.payload.url; imgId = String(img.id ?? ''); legenda = String(img.payload?.caption ?? img.payload?.text ?? img.content ?? '') }
+    if (img && Date.now() / 1000 - Number(img.ts) < 15 * 60) { url = img.payload.url; imgId = String(img.id ?? ''); legenda = legendaDe(img) }
   }
   if (!url) { await registrar('print', tel, null, false, { motivo: 'imagem não encontrada na API' }); return }
 
@@ -617,6 +618,8 @@ function dosarEmojis(resposta: string, nossasUltimas: string[]): string {
 }
 const tipoDe = (m: any) => String(m.msg_type || m.payload?.type || 'text')
 const textoDe = (m: any) => String(m.content || m.payload?.text || '').trim()
+// a legenda de uma imagem chega no campo title da mensagem
+const legendaDe = (m: any) => String(m.payload?.title || m.payload?.caption || m.payload?.text || m.content || '').trim()
 
 function linhaDaConversa(m: any, tr: Record<string, string>, nova: boolean): string {
   const tipo = tipoDe(m), sabido = tr[String(m.id)]
@@ -624,7 +627,7 @@ function linhaDaConversa(m: any, tr: Record<string, string>, nova: boolean): str
     const p = nova ? '▶ ' : ''
     if (tipo === 'text') return `${p}Lead: ${textoDe(m).slice(0, 900)}`
     if (tipo === 'audio') return `${p}Lead (áudio): ${sabido || (nova ? '[áudio que não deu para ouvir]' : '[áudio]')}`
-    if (tipo === 'image') return `${p}Lead (imagem): ${sabido || '[imagem]'}`
+    if (tipo === 'image') return `${p}Lead (imagem${legendaDe(m) ? `, com a legenda "${legendaDe(m).slice(0, 300)}"` : ''}): ${sabido || '[imagem]'}`
     return `${p}Lead: [mandou ${tipo}]`
   }
   const quem = m.type === 'agent' ? 'Victor (mensagem manual dele ou da equipe)' : 'Victor (você)'
