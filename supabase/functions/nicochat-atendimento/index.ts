@@ -5,8 +5,11 @@
 //   - o banco (pg_net), quando a conta do lead do funil é aprovada:     { acao:'aprovado', user_id, email, telefone, conta_nova, print_ja_aprovado }
 //   - o banco (pg_cron), 24 h depois do 1º saldo sem print aprovado:   { acao:'etapa3', user_id, motivo }
 //   - o NicoChat, quando o lead do funil manda uma imagem:             { acao:'print', user_ns, telefone }
+//     (pela palavra-chave de imagem ou pela função check_deposit_print do agente; a ponte confere uma vez só)
 //   - o NicoChat, ao fim da Etapa 3 (também a enviada pela equipe):    { acao:'etapa3-enviada', user_ns, telefone }
-//   - o NicoChat, resposta padrão (mensagem que não é gatilho):        { acao:'mensagem', user_ns, telefone }
+//   - o agente de I.A. do NicoChat (função send_next_step):            { acao:'etapa2', user_ns, telefone }
+//   - (reserva, desligada desde 07/12) a I.A. da ponte nas dúvidas:    { acao:'mensagem', user_ns, telefone }
+//     Tiago, 07/12: "vamos usar o agente do nico". As dúvidas ficam com o Agente de I.A. do NicoChat (Gemini).
 //
 // REGRA (Tiago, 07/12): o fluxo comercial NUNCA aborda ninguém. Esta função só fala com quem já está numa conversa
 // do funil (o contato existe no NicoChat e tem a etiqueta da Etapa 1 ou 2). Sem isso: só registra.
@@ -63,6 +66,11 @@ async function registrar(acao: string, telefone: string | null, user_id: string 
 async function guardar(telefone: string, campos: Record<string, unknown>) {
   await banco('wpp_atendimento?on_conflict=telefone', 'POST', { telefone, ...campos, atualizado_em: new Date().toISOString() },
     { Prefer: 'resolution=merge-duplicates,return=minimal' })
+}
+/** marca a linha só se o filtro ainda bater: true = esta chamada ganhou a vez */
+async function reservar(telefone: string, filtro: string, campos: Record<string, unknown>): Promise<boolean> {
+  const l = await banco(`wpp_atendimento?telefone=eq.${telefone}&${filtro}`, 'PATCH', campos, { Prefer: 'return=representation' }) as any[]
+  return Array.isArray(l) && l.length > 0
 }
 async function conversa(telefone: string): Promise<Record<string, any> | null> {
   const l = await banco(`wpp_atendimento?telefone=eq.${telefone}&select=*`) as any[]
@@ -260,9 +268,9 @@ async function responderConversa(historico: string, etapa2: boolean) {
 /** libera a conta (se estiver pendente) e manda a Etapa 3 uma vez só */
 async function liberarEMandarEtapa3(contato: Contato, user_id: string | null, por: string, tel: string) {
   if (user_id) await rpc('gf_ativar_conta', { p_user: user_id, p_marca: 'globalfly', p_por: por }).catch((e) => console.error('ativar', e))
-  const c = await conversa(tel)
-  if (c?.etapa3_em) return 'etapa3-ja-enviada'
-  await guardar(tel, { etapa3_em: new Date().toISOString(), user_ns: contato.user_ns, ...(user_id ? { user_id } : {}) })
+  await guardar(tel, { user_ns: contato.user_ns, ...(user_id ? { user_id } : {}) })
+  // reserva a Etapa 3 de uma vez (duas chamadas ao mesmo tempo não mandam duas vezes)
+  if (!(await reservar(tel, 'etapa3_em=is.null', { etapa3_em: new Date().toISOString() }))) return 'etapa3-ja-enviada'
   await mandarFluxo(contato.user_ns, SUBFLUXO.etapa3)
   return 'etapa3-enviada'
 }
@@ -293,6 +301,12 @@ async function aoPrint(b: any) {
   if (!contato || !tel || !doFunil(contato)) { await registrar('print', tel, null, false, { motivo: 'fora do funil' }); return }
   const ja = await conversa(tel)
   if (ja?.etapa3_em) { await registrar('print', tel, ja.user_id, true, { motivo: 'etapa 3 já enviada; imagem ignorada' }); return }
+  // a mesma imagem pode chegar pela palavra-chave e pelo agente: só uma chamada confere (janela de 60 s)
+  await guardar(tel, { user_ns: contato.user_ns })
+  const ha60s = new Date(Date.now() - 60_000).toISOString()
+  if (!(await reservar(tel, `or=(print_em.is.null,print_em.lt.${ha60s})`, { print_em: new Date().toISOString() }))) {
+    await registrar('print', tel, ja?.user_id ?? null, true, { motivo: 'outra chamada já está conferindo' }); return
+  }
 
   // a imagem mais nova que o lead mandou (a mensagem pode levar uns segundos para aparecer na API)
   let url = ''
@@ -361,6 +375,18 @@ async function aoEtapa3Enviada(b: any) {
   await registrar('etapa3-enviada', tel, user_id, true, { liberou: !!user_id })
 }
 
+/** o agente de I.A. do NicoChat entendeu que o lead abriu a conta na corretora: manda a Etapa 2 (uma vez só) */
+async function aoEtapa2(b: any) {
+  const contato = b.user_ns ? await contatoPorNs(String(b.user_ns)) : null
+  const tel = digitos(contato?.phone || b.telefone)
+  if (!contato || !tel || !doFunil(contato)) { await registrar('etapa2', tel, null, false, { motivo: 'fora do funil' }); return }
+  await dormir(4000)                                              // a resposta do agente sai antes (e a palavra-chave, se pegou, já marcou)
+  const agora = await contatoPorNs(contato.user_ns)
+  if (!agora || agora.tags.includes('etapa-2-enviada')) { await registrar('etapa2', tel, null, true, { motivo: 'já tinha recebido' }); return }
+  await mandarFluxo(contato.user_ns, SUBFLUXO.etapa2)
+  await registrar('etapa2', tel, null, true, { origem: 'agente-nicochat' })
+}
+
 async function aoMensagem(b: any) {
   const contato = b.user_ns ? await contatoPorNs(String(b.user_ns)) : null
   const tel = digitos(contato?.phone || b.telefone)
@@ -401,7 +427,7 @@ Deno.serve(async (req) => {
   const b = await req.json().catch(() => ({})) as Record<string, any>
   b.recebido_em = Math.floor(Date.now() / 1000)
   const tarefas: Record<string, (b: any) => Promise<void>> = {
-    aprovado: aoAprovar, print: aoPrint, etapa3: aoEtapa3, 'etapa3-enviada': aoEtapa3Enviada, mensagem: aoMensagem,
+    aprovado: aoAprovar, print: aoPrint, etapa3: aoEtapa3, 'etapa3-enviada': aoEtapa3Enviada, mensagem: aoMensagem, etapa2: aoEtapa2,
   }
   if (b.acao === 'teste-ia') {
     // conferência de saúde: a I.A. responde? (sem mandar nada a ninguém)
