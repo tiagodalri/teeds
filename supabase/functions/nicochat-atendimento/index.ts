@@ -289,6 +289,7 @@ const ESQUEMA_CONVERSA = {
   properties: {
     intencao: { type: 'string', enum: ['abriu_conta', 'duvida_respondida', 'precisa_humano', 'sem_resposta'] },
     resposta: { type: 'string' },
+    nome: { type: 'string' },
   },
   required: ['intencao', 'resposta'],
 }
@@ -306,13 +307,13 @@ Seu trabalho é tirar a dúvida da pessoa com base nas respostas do Victor (a BA
 
 COMO O ATENDIMENTO FUNCIONA (para você se localizar)
 1. O lead chama; você (Victor) manda um áudio de boas-vindas, um vídeo e o link "SITE DA CORRETORA", e pede para ele abrir a conta na Deriv e avisar. Quem já tem conta na Deriv usa a mesma.
-2. Quando ele avisa que abriu a conta, recebe os áudios e o vídeo de como depositar por Pix e o pedido de DUAS coisas: o print do saldo da conta real na corretora e o e-mail que ele usou para abrir a conta na corretora, escrito aqui na conversa.
-3. A conferência do print é automática. Com o print aprovado e o e-mail informado, o acesso dele à plataforma Global Fly Trade é criado automaticamente com esse mesmo e-mail. O lead não se cadastra sozinho e não existe link de cadastro: quem cria o acesso é o sistema.
+2. Quando ele avisa que abriu a conta, recebe os áudios e o vídeo de como depositar por Pix e, logo depois do último áudio, o pedido para mandar junto com o print do saldo da conta real na corretora o nome completo e o e-mail dele (o mesmo que usou na corretora), escritos aqui na conversa.
+3. A conferência do print é automática. Com o print aprovado e o e-mail informado, o acesso dele à plataforma Global Fly Trade é criado automaticamente com esse mesmo e-mail. O lead não se cadastra sozinho e não existe link de cadastro: quem cria o acesso é o sistema. O nome completo é para o cadastro: se ele não mandar, o acesso sai do mesmo jeito com o print e o e-mail.
 4. Criado o acesso, ele recebe aqui e também por e-mail: o link de entrar, o login (o e-mail dele) e uma senha provisória. No primeiro acesso ele coloca o e-mail e a senha provisória, marca as caixinhas dos termos e entra; a plataforma já abre pedindo para criar a senha definitiva (a provisória só vale nesse primeiro acesso). Em seguida chega a mensagem de boas-vindas com o link da comunidade.
 5. Com o acesso: conectar a conta da Deriv na plataforma (conta real), converter o saldo para dólares e transferir para Options se precisar, e participar das lives.
 
 SOBRE O PRINT E O E-MAIL
-- Se o lead ainda não mandou o print ou o e-mail, lembre só do que falta (a SITUAÇÃO DO LEAD diz o que já chegou).
+- Se o lead ainda não mandou o print ou o e-mail, lembre só do que falta (a SITUAÇÃO DO LEAD diz o que já chegou). Se o nome completo também não chegou, peça junto, uma vez só, sem insistir.
 - O e-mail precisa vir ESCRITO. Se ele falar o e-mail em áudio, peça para escrever aqui, para não ter erro de letra.
 - Não diga que o acesso foi criado ou liberado: o sistema avisa sozinho quando acontecer. Se ele perguntar, diga que assim que o print e o e-mail estiverem conferidos o login chega aqui na conversa.
 - Não repita a senha provisória: se ele perguntar pela senha, diga que está na mensagem do login que você mandou aqui (e no e-mail), e que no primeiro acesso ele cria a senha dele.
@@ -338,7 +339,7 @@ LIMITES
 - Os únicos links que você pode mandar, e só quando o lead precisar deles: site da corretora ${LINKS.corretora} ; entrar na plataforma (só para quem já recebeu o login) ${LINKS.entrar} ; comunidade (só para quem já tem o acesso completo) ${LINKS.comunidade}
 
 O QUE DEVOLVER
-Um objeto JSON {"intencao": ..., "resposta": ...}. Em "resposta" vai só o texto que o lead vai ler. "intencao" é uma destas:
+Um objeto JSON {"intencao": ..., "resposta": ..., "nome": ...}. Em "resposta" vai só o texto que o lead vai ler. Em "nome" vai o nome completo do lead, só se ele escreveu o próprio nome nas mensagens ▶ (senão, vazio). "intencao" é uma destas:
 - "abriu_conta": o lead está avisando que já abriu a conta na Deriv (ou que já tinha) E a situação diz que ele ainda não recebeu o passo do depósito. A resposta é só uma frase curta, com as suas palavras (por exemplo "Show, vou te mandar o próximo passo"): o sistema envia o passo em seguida.
 - "precisa_humano": a dúvida não está na base; há divergência de valor, método ou horário; o problema continua depois da sua orientação; o lead pede para falar com o Victor ou com uma pessoa; saque que não caiu, conta bloqueada, verificação travada, reclamação, reembolso, assunto jurídico ou de imposto; pergunta sobre outra forma de remuneração do projeto. A resposta é curta, com as suas palavras (por exemplo "Deixa eu ver isso aqui e já te respondo"), sem tentar resolver.
 - "sem_resposta": a mensagem não pede resposta (ok, obrigado, figurinha). Resposta vazia, ou uma frase curtíssima se fizer sentido.
@@ -354,24 +355,24 @@ async function roteiro(): Promise<string> {
  * A lista fica em config_servicos NICOCHAT_PROIBIDAS (separada por vírgula, sem acento); padrão: binari
  * (pega binária, binárias, binário). A comparação ignora maiúsculas e acentos.
  */
-const semAcento = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+const semAcento = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 async function proibidosEm(texto: string): Promise<string[]> {
   const lista = ((await config()).NICOCHAT_PROIBIDAS || 'binari').split(',').map((x) => semAcento(x.trim())).filter(Boolean)
   const t = semAcento(texto)
   return lista.filter((x) => t.includes(x))
 }
 
-async function responderConversa(pedido: string): Promise<{ intencao: string; resposta: string; modelo: string }> {
+async function responderConversa(pedido: string): Promise<{ intencao: string; resposta: string; modelo: string; nome?: string }> {
   const sistema = await roteiro()
   const validas = ['abriu_conta', 'duvida_respondida', 'precisa_humano', 'sem_resposta']
   try {
     const r = await geminiJson(sistema, [{ text: pedido }], await modelosDe('NICOCHAT_MODELOS_CONVERSA'))
     if (!validas.includes(r?.intencao)) throw new Error('gemini: intenção inválida')
-    return { intencao: r.intencao, resposta: String(r.resposta ?? ''), modelo: String(r.modelo ?? 'gemini') }
+    return { intencao: r.intencao, resposta: String(r.resposta ?? ''), modelo: String(r.modelo ?? 'gemini'), nome: String(r.nome ?? '') }
   } catch (e) {
     console.error('gemini conversa', e)
     const r = await claudeJson(sistema, [{ type: 'text', text: pedido }], ESQUEMA_CONVERSA, 'low')
-    return { intencao: r.intencao, resposta: String(r.resposta ?? ''), modelo: MODELO }
+    return { intencao: r.intencao, resposta: String(r.resposta ?? ''), modelo: MODELO, nome: String(r.nome ?? '') }
   }
 }
 
@@ -415,21 +416,36 @@ async function aoPrint(b: any) {
   // a mesma imagem pode chegar pela palavra-chave e pelo agente: só uma chamada confere (janela de 60 s)
   await guardar(tel, { user_ns: contato.user_ns })
   const ha60s = new Date(Date.now() - 60_000).toISOString()
-  if (!(await reservar(tel, `or=(print_em.is.null,print_em.lt.${ha60s})`, { print_em: new Date().toISOString() }))) {
+  if (!(await reservar(tel, `or=(print_em.is.null,print_em.lt.${ha60s})`, { print_em: new Date().toISOString(), print_veredito: null }))) {
     await registrar('print', tel, ja?.user_id ?? null, true, { motivo: 'outra chamada já está conferindo' }); return
   }
 
   // a imagem mais nova que o lead mandou (a mensagem pode levar uns segundos para aparecer na API)
-  let url = '', imgId = ''
+  let url = '', imgId = '', legenda = ''
   for (let i = 0; i < 4 && !url; i++) {
     if (i) await dormir(4000)
     const l = await mensagens(contato.user_ns).catch(() => [])
-    const img = l.find((m) => m.type === 'in' && (m.msg_type === 'image' || m.payload?.type === 'image') && m.payload?.url)
-    if (img && Date.now() / 1000 - Number(img.ts) < 15 * 60) { url = img.payload.url; imgId = String(img.id ?? '') }
+    const img = l.find((m) => m.type === 'in' && (m.msg_type === 'image' || m.payload?.type === 'image') && m.payload?.url && Number(m.ts) > Number(ja?.reinicio_ts ?? 0))
+    if (img && Date.now() / 1000 - Number(img.ts) < 15 * 60) { url = img.payload.url; imgId = String(img.id ?? ''); legenda = String(img.payload?.caption ?? img.payload?.text ?? img.content ?? '') }
   }
   if (!url) { await registrar('print', tel, null, false, { motivo: 'imagem não encontrada na API' }); return }
 
-  const veredito = await conferirPrint(await baixarImagem(url))
+  // o lead pode mandar o nome e o e-mail na legenda do print
+  if (legenda && !ja?.cadastro_pedido_em) {
+    const e = emailNoTexto(legenda), nm = nomeNoTexto(legenda)
+    if (nm) await guardar(tel, { nome_informado: nm })
+    if (e && !emailSuspeito(e)) await guardar(tel, { email_informado: e, email_em: new Date().toISOString(), email_duvida: null })
+  }
+
+  let veredito: any
+  try { veredito = await conferirPrint(await baixarImagem(url)) } catch (e) {
+    // a conferência inteira falhou (I.A. fora do ar ou imagem que não baixou): o lead não fica sem resposta e a equipe confere
+    await guardar(tel, { print_veredito: { veredito: 'duvida', tipo: 'outro', motivo: `conferência falhou: ${String((e as Error)?.message ?? e).slice(0, 160)}` } })
+    await etiquetar(contato.user_ns, 'print-conferir')
+    await mandarTexto(contato.user_ns, 'Recebi o seu print! Vou conferir aqui e já te dou retorno.')
+    await registrar('print', tel, ja?.user_id ?? null, false, { r: 'conferência falhou: equipe confere', erro: String((e as Error)?.message ?? e).slice(0, 300) })
+    return
+  }
   await guardar(tel, { user_ns: contato.user_ns, print_em: new Date().toISOString(), print_url: url, print_veredito: veredito })
   const cliente = (await rpc('wpp_cliente_por_telefone', { p_tel: tel, p_marca: 'globalfly' }) as any[])[0] ?? null
   const user_id = cliente?.user_id ?? ja?.user_id ?? null
@@ -509,6 +525,22 @@ async function aoAprovarPrint(b: any) {
   await registrar('aprovar-print', tel, null, true, { r })
 }
 
+/**
+ * #excluir no WhatsApp de um número de teste (etiqueta "testador" no NicoChat): zera o que a plataforma guardou da conversa
+ * para o fluxo recomeçar do zero. As etiquetas quem tira é o próprio fluxo do NicoChat. Número de teste fica com
+ * teste_sem_conta: o telefone já é de um cliente da plataforma e, sem isso, o print iria direto para as boas-vindas.
+ */
+async function aoReiniciar(b: any) {
+  const contato = b.user_ns ? await contatoPorNs(String(b.user_ns)) : await contatoPorTelefone(b.telefone)
+  const tel = digitos(contato?.phone || b.telefone)
+  if (!contato || !tel || !contato.tags.includes('testador')) { await registrar('reiniciar', tel, null, false, { motivo: 'não é número de teste' }); return }
+  const agora = Math.floor(Date.now() / 1000)
+  await guardar(tel, { user_ns: contato.user_ns, user_id: null, email: null, credenciais_em: null, print_em: null, print_url: null, print_veredito: null,
+    print_aprovado_em: null, etapa3_em: null, email_informado: null, email_em: null, email_duvida: null, nome_informado: null, cadastro_pedido_em: null,
+    cadastro_alerta_em: null, transcricoes: {}, respondido_ts: agora, reinicio_ts: agora, teste_sem_conta: true })
+  await registrar('reiniciar', tel, null, true, { por: '#excluir' })
+}
+
 /** o acesso foi pedido há mais de 10 min e o login não saiu: a equipe é avisada (o cron chama uma vez por lead) */
 async function aoCadastroAtrasado(b: any) {
   const tel = digitos(b.telefone)
@@ -564,7 +596,9 @@ const MIDIAS: Array<[string, string]> = [
   ['wa-06-audio', 'áudio do Victor: o compartilhamento do lucro depois de 30 dias e o pedido do print do depósito'],
   ['08-arte-bem-vindo', 'arte "Bem-vindo a bordo"'],
 ]
-const EMOJI = /(?:\p{Extended_Pictographic}|\p{Regional_Indicator})(?:\uFE0F|\u200D\p{Extended_Pictographic}|[\u{1F3FB}-\u{1F3FF}])*/gu
+// seletor de variação (FE0F) e junção (200D) montados por código: escape de unicode no fonte muda no envio da função
+const SELETOR = String.fromCodePoint(0xfe0f), JUNCAO = String.fromCodePoint(0x200d)
+const EMOJI = new RegExp(`(?:\\p{Extended_Pictographic}|\\p{Regional_Indicator})(?:${SELETOR}|${JUNCAO}\\p{Extended_Pictographic}|\\p{Emoji_Modifier})*`, 'gu')
 const emojisDe = (t: string): string[] => t.match(EMOJI) ?? []
 /**
  * Emoji com cara de gente (Tiago, 07/12/2026: "varie os emojis e não repita em todas as mensagens"):
@@ -618,6 +652,40 @@ function emailSuspeito(email: string): boolean {
   return POPULARES.some((p) => distancia(dominio, p) <= 2)
 }
 
+/* O nome completo (o Victor pede junto com o print e o e-mail). Só vale o que tem cara de nome: de 2 a 7 palavras, só letras. */
+const PARTICULAS = new Set(['de', 'da', 'do', 'dos', 'das', 'e'])
+const NAO_E_NOME = new Set(('email mail segue aqui meu minha conta print deposito pronto obrigado obrigada boa bom tarde dia noite oi ola esse este essa esta ta ok feito fiz ja mandei enviei nome completo usei corretora deriv que pra para com por favor sim nao eu voce como qual quando onde abri tenho quero vou um uma o a os as no na em saldo pix valor reais dolares login senha acesso plataforma certo isso tudo bem blz beleza show top opa fala mano irmao cara vlw valeu pode ser vamos nessa entendi muito agora depois ainda hoje amanha fazer consegui deu certinho perfeito legal massa otimo claro verdade ajuda duvida tem ter vai estou to ai la mas so mais menos sem ate espera manda mandar enviar video audio live lives grupo link').split(' '))
+function nomeNaLinha(linha: string): string {
+  let s = linha.replace(/[A-Za-z0-9._%+-]+@\S+/g, ' ')
+  s = s.replace(/^\s*(?:(?:meu\s+)?nome(?:\s+completo)?(?:\s+(?:é|e))?|me\s+chamo|sou\s+(?:o|a))\s*[:-]?\s*/i, '')
+  s = s.replace(/[\s.,;:!|/-]+$/g, '').replace(/^[\s.,;:|/-]+/g, '').replace(/\s+/g, ' ').trim()
+  if (s.length < 5 || s.length > 70 || !/^[\p{L}' ]+$/u.test(s)) return ''
+  const p = s.split(' ')
+  if (p.length < 2 || p.length > 7) return ''
+  for (const w of p) {
+    const k = semAcento(w)
+    if (PARTICULAS.has(k)) continue
+    if (k.length < 2 || NAO_E_NOME.has(k)) return ''
+  }
+  return p.map((w) => PARTICULAS.has(w.toLowerCase()) ? w.toLowerCase() : w.toLowerCase().replace(/(^|')\p{L}/gu, (c) => c.toUpperCase())).join(' ')
+}
+/** o nome que o lead ESCREVEU: numa linha com rótulo ("Nome completo: ...") ou numa mensagem que também traz o e-mail */
+function nomeNoTexto(t: string): string {
+  const temEmail = !!emailNoTexto(t)
+  for (const linha of t.split('\n')) {
+    const rotulo = /^\s*(?:(?:meu\s+)?nome|me\s+chamo)\b/i.test(linha)
+    if (!temEmail && !rotulo) continue
+    const n = nomeNaLinha(linha)
+    if (n) return n
+  }
+  return ''
+}
+/** o que sobra da mensagem tirando o e-mail, o nome e os rótulos: vazio = a mensagem era só os dados */
+function sobraDosDados(t: string): string {
+  return t.split('\n').map((l) => (nomeNaLinha(l) ? '' : semAcento(l).replace(/[a-z0-9._%+-]+@\S+/g, ' '))).join(' ')
+    .replace(/\b(?:nome completo|meu nome e|me chamo|nome|e-mail|email|segue|aqui esta|ai esta|meu|o|e)\b/g, ' ').replace(/[^a-z]/g, '')
+}
+
 /**
  * Print aprovado + e-mail informado = cria o acesso do lead na plataforma (uma vez só).
  * Quem cria a conta é o caminho de sempre da plataforma: aqui só entra o cadastro em leads_capturados, igual ao da página
@@ -637,7 +705,7 @@ async function criarAcesso(contato: Contato, tel: string): Promise<string> {
       return `e-mail já tinha conta: ${await liberarEMandarEtapa3(contato, ja.user_id, 'print-ia', tel)}`
     }
     const parceiro = String(reg.parceiro || 'v')
-    const nome = (contato.name || '').replace(/\s+/g, ' ').trim()
+    const nome = String(reg.nome_informado || contato.name || '').replace(/\s+/g, ' ').trim()
     await banco('leads_capturados?on_conflict=marca,email_normalizado', 'POST', {
       marca: 'globalfly', nome: nome.length >= 3 ? nome.slice(0, 120) : email.split('@')[0], email, telefone: `+${tel}`,
       email_normalizado: email, telefone_normalizado: tel, parceiro,
@@ -668,8 +736,12 @@ async function comPrintAprovado(contato: Contato, tel: string, por: string): Pro
     await guardar(tel, { user_id: cliente.user_id })
     return `já era cliente: ${await liberarEMandarEtapa3(contato, cliente.user_id, por, tel)}`
   }
-  if (reg.email_informado) return criarAcesso(contato, tel)
-  await mandarTexto(contato.user_ns, 'Print conferido ✅ Agora só falta o e-mail que você usou pra abrir a conta na corretora. Escreve ele aqui pra mim que eu já libero o seu acesso.')
+  let atual = reg
+  if (!atual.email_informado) { await dormir(6000); atual = (await conversa(tel)) ?? {} }      // o e-mail pode estar chegando na mensagem seguinte
+  if (atual.email_informado) return criarAcesso(contato, tel)
+  await mandarTexto(contato.user_ns, atual.nome_informado
+    ? 'Print conferido ✅ Agora só falta o seu e-mail (o mesmo que você usou na corretora). Escreve ele aqui pra mim que eu já libero o seu acesso.'
+    : 'Print conferido ✅ Agora só falta o seu nome completo e o seu e-mail (o mesmo que você usou na corretora). Escreve aqui pra mim que eu já libero o seu acesso.')
   return 'pedi o e-mail'
 }
 
@@ -688,7 +760,7 @@ async function situacaoDoLead(c: Contato, tel: string): Promise<{ texto: string;
   const print = !!reg.print_aprovado_em || t.has('print-aprovado'), email = String(reg.email_informado ?? '')
   const l: string[] = []
   l.push(etapa3 ? '- Atendimento: já recebeu o login e a mensagem de boas-vindas (acesso liberado e link da comunidade).'
-    : etapa2 ? '- Atendimento: já avisou que tem conta na Deriv e já recebeu o passo do depósito (áudios, vídeo do Pix) com o pedido do print do saldo e do e-mail usado na corretora.'
+    : etapa2 ? '- Atendimento: já avisou que tem conta na Deriv e já recebeu o passo do depósito (áudios, vídeo do Pix) com o pedido do print do saldo, do nome completo e do e-mail.'
     : '- Atendimento: recebeu só o primeiro passo (boas-vindas e o link da corretora). Ainda não recebeu o passo do depósito.')
   if (!temAcesso) {
     l.push(print ? '- Print do saldo: já mandou e foi aprovado.'
@@ -696,6 +768,7 @@ async function situacaoDoLead(c: Contato, tel: string): Promise<{ texto: string;
       : t.has('print-recebido') ? '- Print do saldo: mandou imagem, mas o depósito ainda não foi confirmado por ela.'
       : '- Print do saldo: ainda não mandou.')
     l.push(email ? `- E-mail da corretora: já informou (${email}).` : '- E-mail da corretora: ainda não informou (precisa escrever aqui na conversa).')
+    l.push(reg.nome_informado ? `- Nome completo: já informou (${reg.nome_informado}).` : '- Nome completo: ainda não informou (peça junto com o que falta, sem travar o atendimento por isso).')
     l.push(reg.cadastro_pedido_em ? '- Acesso à plataforma: está sendo criado pelo sistema; o login chega aqui na conversa em instantes.'
       : '- Acesso à plataforma: ainda não foi criado (só é criado depois do print aprovado e do e-mail informado).')
   } else {
@@ -708,7 +781,7 @@ async function situacaoDoLead(c: Contato, tel: string): Promise<{ texto: string;
       ? (comSaldo ? 'usar a plataforma e participar das lives.' : 'entrar na plataforma, conectar a conta da Deriv (conta real, com saldo transferido para Options) e participar das lives.')
     : !etapa2 ? 'abrir a conta na Deriv (ou usar a que já tem) e avisar aqui.'
     : reg.cadastro_pedido_em ? 'aguardar o login, que chega aqui em instantes.'
-    : !print && !email ? 'depositar na conta real da Deriv e mandar aqui o print do saldo e o e-mail que usou na corretora.'
+    : !print && !email ? 'depositar na conta real da Deriv e mandar aqui o print do saldo, o nome completo e o e-mail que usou na corretora.'
     : !print ? 'mandar aqui o print do saldo da conta real (o e-mail já chegou).'
     : 'escrever aqui o e-mail que usou na corretora (o print já foi aprovado).'))
   return { texto: l.join('\n'), etapa2 }
@@ -729,8 +802,9 @@ async function aoConversa(b: any): Promise<Record<string, any>> {
   if (c0.pausado && !simular) return { fim: 'bot pausado (alguém da equipe assumiu)' }
   if (!simular && !b.semEspera) await dormir(7000)                 // junta mensagens seguidas
 
-  const todas = (await mensagens(c0.user_ns, 30)).filter((m) => ['in', 'out', 'agent'].includes(m.type)).reverse()   // da mais antiga para a mais nova
   const reg = (await conversa(tel)) ?? {}
+  // da mais antiga para a mais nova; depois de um #excluir (número de teste) a conversa anterior não conta
+  const todas = (await mensagens(c0.user_ns, 30)).filter((m) => ['in', 'out', 'agent'].includes(m.type) && Number(m.ts) > Number(reg.reinicio_ts ?? 0)).reverse()
   const tr: Record<string, string> = { ...(reg.transcricoes ?? {}) }
   const agora = Date.now() / 1000
   const deFora = [...todas].reverse().find((m) => m.type !== 'in')
@@ -764,18 +838,37 @@ async function aoConversa(b: any): Promise<Record<string, any>> {
     return { fim: falhou ? 'áudio que não deu para ouvir: pedi para escrever' : 'nada que peça resposta' }
   }
 
-  // o lead escreveu um e-mail: é o da corretora (enquanto o acesso dele não foi criado)
-  const emailNovo = novas.filter((m) => tipoDe(m) === 'text').map((m) => emailNoTexto(textoDe(m))).filter(Boolean).pop() ?? ''
-  if (emailNovo && !reg.cadastro_pedido_em && !c0.tags.includes('etapa-3-enviada')) {
-    if (simular) return { fim: 'simulação: e-mail detectado', email: emailNovo, suspeito: emailSuspeito(emailNovo), print_aprovado: !!reg.print_aprovado_em }
-    if (emailSuspeito(emailNovo) && reg.email_duvida !== emailNovo) {
-      await guardar(tel, { email_duvida: emailNovo })
-      await mandarTexto(c0.user_ns, `Só pra eu não errar: o seu e-mail é ${emailNovo} mesmo? Se tiver alguma letra trocada, me manda ele certinho. Se estiver certo, é só mandar de novo.`)
-      return { fim: 'e-mail com cara de erro: pedi para confirmar', email: emailNovo }
+  // o lead escreveu o e-mail e/ou o nome completo (valem enquanto o acesso dele não foi criado)
+  const textosNovos = novas.filter((m) => tipoDe(m) === 'text').map(textoDe)
+  const emailNovo = textosNovos.map(emailNoTexto).filter(Boolean).pop() ?? ''
+  const nomeNovo = textosNovos.map(nomeNoTexto).filter(Boolean).pop() ?? ''
+  const aberto = !reg.cadastro_pedido_em && !c0.tags.includes('etapa-3-enviada')
+  if (aberto && (emailNovo || nomeNovo)) {
+    if (simular) return { fim: 'simulação: dados detectados', email: emailNovo, nome: nomeNovo, suspeito: !!emailNovo && emailSuspeito(emailNovo), print_aprovado: !!reg.print_aprovado_em }
+    if (nomeNovo) await guardar(tel, { nome_informado: nomeNovo })
+    if (emailNovo) {
+      if (emailSuspeito(emailNovo) && reg.email_duvida !== emailNovo) {
+        await guardar(tel, { email_duvida: emailNovo })
+        await mandarTexto(c0.user_ns, `Só pra eu não errar: o seu e-mail é ${emailNovo} mesmo? Se tiver alguma letra trocada, me manda ele certinho. Se estiver certo, é só mandar de novo.`)
+        return { fim: 'e-mail com cara de erro: pedi para confirmar', email: emailNovo }
+      }
+      await guardar(tel, { email_informado: emailNovo, email_em: new Date().toISOString(), email_duvida: null })
+      if (reg.print_aprovado_em) return { fim: `e-mail recebido: ${await criarAcesso(c0, tel)}`, email: emailNovo, nome: nomeNovo }
     }
-    await guardar(tel, { email_informado: emailNovo, email_em: new Date().toISOString(), email_duvida: null })
-    if (reg.print_aprovado_em) return { fim: `e-mail recebido: ${await criarAcesso(c0, tel)}`, email: emailNovo }
-    // sem o print ainda: segue para a resposta normal, que agradece o e-mail e pede o print
+    // a mensagem era só os dados (sem pergunta junto): resposta fixa, sem passar pela I.A.
+    if (!novas.some((m) => tipoDe(m) !== 'text') && sobraDosDados(textosNovos.join('\n')).length < 4) {
+      const temEmail = !!(emailNovo || reg.email_informado)
+      // o print acabou de chegar e está sendo conferido: quem responde é a conferência
+      const conferindo = !reg.print_aprovado_em && !reg.print_veredito && reg.print_em && Date.now() - Date.parse(reg.print_em) < 120_000
+      if (!conferindo) {
+        const falta = reg.print_aprovado_em ? (temEmail ? '' : 'o seu e-mail (o mesmo que você usou na corretora)')
+          : temEmail ? 'o print do saldo da sua conta real na corretora (pode esconder os dados pessoais)'
+          : 'o seu e-mail e o print do saldo da sua conta real na corretora'
+        if (falta) await mandarTexto(c0.user_ns, `Anotado! Agora só falta ${falta}.`)
+      }
+      return { fim: conferindo ? 'dados anotados; print em conferência' : 'dados anotados', email: emailNovo, nome: nomeNovo }
+    }
+    // veio com pergunta junto: segue para a resposta normal, que responde e lembra o que falta
   }
 
   const sit = await situacaoDoLead(c0, tel)
@@ -784,7 +877,7 @@ async function aoConversa(b: any): Promise<Record<string, any>> {
   const pedido = `SITUAÇÃO DO LEAD (dados do sistema)\n${sit.texto}\n\nCONVERSA (da mais antiga para a mais nova). As linhas com ▶ são as mensagens novas do lead:\n${linhas}\n\nResponda às mensagens ▶ (e a alguma pergunta do lead logo antes delas que tenha ficado sem resposta), na voz do Victor, sem se apresentar.`
   if (b.so_pedido === true) return { pedido }
 
-  let r: { intencao: string; resposta: string; modelo: string }
+  let r: { intencao: string; resposta: string; modelo: string; nome?: string }
   try {
     r = await responderConversa(pedido)
     // termo proibido na resposta: pede de novo uma vez; se insistir, não envia e passa para a equipe
@@ -808,6 +901,9 @@ async function aoConversa(b: any): Promise<Record<string, any>> {
   const saida = { intencao: r.intencao, modelo: r.modelo, novas: novas.length, audios: ouviu, ms: Date.now() - inicio,
     ouvido: novas.map((m) => tr[String(m.id)]).filter(Boolean).map((x) => x.slice(0, 200)), resposta: resposta.slice(0, 900) }
   if (simular) return { ...saida, situacao: sit.texto, conversa: linhas }
+  // a I.A. achou o nome completo numa mensagem sem rótulo: guarda (se ainda não tinha e se tem cara de nome)
+  const nomeDaIa = aberto && !nomeNovo && !reg.nome_informado ? nomeNaLinha(String(r.nome ?? '')) : ''
+  if (nomeDaIa) await guardar(tel, { nome_informado: nomeDaIa })
 
   // antes de enviar: alguém assumiu? chegou mensagem mais nova (a chamada dela responde tudo)?
   const c1 = await contatoPorNs(c0.user_ns)
@@ -833,7 +929,7 @@ Deno.serve(async (req) => {
   const b = await req.json().catch(() => ({})) as Record<string, any>
   b.recebido_em = Math.floor(Date.now() / 1000)
   const tarefas: Record<string, (b: any) => Promise<void>> = {
-    aprovado: aoAprovar, print: aoPrint, etapa3: aoEtapa3, 'etapa3-enviada': aoEtapa3Enviada, etapa2: aoEtapa2, 'aprovar-print': aoAprovarPrint, 'cadastro-atrasado': aoCadastroAtrasado,
+    aprovado: aoAprovar, print: aoPrint, etapa3: aoEtapa3, 'etapa3-enviada': aoEtapa3Enviada, etapa2: aoEtapa2, 'aprovar-print': aoAprovarPrint, 'cadastro-atrasado': aoCadastroAtrasado, reiniciar: aoReiniciar,
   }
   if (b.acao === 'teste-ia') {
     // conferência de saúde: a I.A. responde? (sem mandar nada a ninguém)
