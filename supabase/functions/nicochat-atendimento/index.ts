@@ -63,7 +63,7 @@ let configEm = 0
 async function config(): Promise<Record<string, string>> {
   // vale 60 s: dá para trocar a base, o roteiro ou a ordem dos modelos em config_servicos sem republicar
   if (configCache && Date.now() - configEm < 60_000) return configCache
-  const linhas = await banco('config_servicos?chave=in.(NICOCHAT_API_KEY,NICOCHAT_WEBHOOK_SEGREDO,ANTHROPIC_API_KEY,GEMINI_API_KEY,NICOCHAT_BASE_VICTOR,NICOCHAT_PROMPT,NICOCHAT_MODELOS_CONVERSA,NICOCHAT_MODELOS_VISAO,NICOCHAT_MODELOS_AUDIO,NICOCHAT_MENSAGENS_QUERY)&select=chave,valor') as Array<{ chave: string; valor: string }>
+  const linhas = await banco('config_servicos?chave=in.(NICOCHAT_API_KEY,NICOCHAT_WEBHOOK_SEGREDO,ANTHROPIC_API_KEY,GEMINI_API_KEY,NICOCHAT_BASE_VICTOR,NICOCHAT_PROMPT,NICOCHAT_MODELOS_CONVERSA,NICOCHAT_MODELOS_VISAO,NICOCHAT_MODELOS_AUDIO,NICOCHAT_MENSAGENS_QUERY,NICOCHAT_PROIBIDAS)&select=chave,valor') as Array<{ chave: string; valor: string }>
   configCache = Object.fromEntries(linhas.map((l) => [l.chave, (l.valor ?? '').trim()]))
   configEm = Date.now()
   if (!configCache.ANTHROPIC_API_KEY) configCache.ANTHROPIC_API_KEY = Deno.env.get('ANTHROPIC_API_KEY') ?? ''
@@ -336,6 +336,18 @@ Um objeto JSON {"intencao": ..., "resposta": ...}. Em "resposta" vai só o texto
 async function roteiro(): Promise<string> {
   const c = await config()
   return `${c.NICOCHAT_PROMPT || SISTEMA_CONVERSA}\n\nBASE DO VICTOR\n${c.NICOCHAT_BASE_VICTOR || '(base não carregada: responda só com o que está no roteiro e passe o resto para a equipe)'}`
+}
+
+/**
+ * Termos que NUNCA podem sair numa resposta (Tiago, 07/12/2026: "está proibida a palavra opções binárias").
+ * A lista fica em config_servicos NICOCHAT_PROIBIDAS (separada por vírgula, sem acento); padrão: binari
+ * (pega binária, binárias, binário). A comparação ignora maiúsculas e acentos.
+ */
+const semAcento = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+async function proibidosEm(texto: string): Promise<string[]> {
+  const lista = ((await config()).NICOCHAT_PROIBIDAS || 'binari').split(',').map((x) => semAcento(x.trim())).filter(Boolean)
+  const t = semAcento(texto)
+  return lista.filter((x) => t.includes(x))
 }
 
 async function responderConversa(pedido: string): Promise<{ intencao: string; resposta: string; modelo: string }> {
@@ -655,7 +667,16 @@ async function aoConversa(b: any): Promise<Record<string, any>> {
   if (b.so_pedido === true) return { pedido }
 
   let r: { intencao: string; resposta: string; modelo: string }
-  try { r = await responderConversa(pedido) } catch (e) {
+  try {
+    r = await responderConversa(pedido)
+    // termo proibido na resposta: pede de novo uma vez; se insistir, não envia e passa para a equipe
+    let achados = await proibidosEm(r.resposta)
+    if (achados.length) {
+      r = await responderConversa(`${pedido}\n\nATENÇÃO: a sua resposta anterior usou um termo proibido nas regras de linguagem. Escreva de novo sem falar da modalidade das operações e sem esse termo, respondendo só ao que foi perguntado.`)
+      achados = await proibidosEm(r.resposta)
+      if (achados.length) r = { intencao: 'precisa_humano', resposta: 'Deixa eu ver isso aqui e já te respondo.', modelo: `${r.modelo} (barrado: termo proibido)` }
+    }
+  } catch (e) {
     // a I.A. inteira falhou (cota ou Google fora): o lead não fica no vácuo e a equipe é avisada
     if (!simular) {
       await etiquetar(c0.user_ns, 'precisa-humano')
