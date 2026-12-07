@@ -9,8 +9,13 @@
 //   - o NicoChat, ao fim da Etapa 3 (também a enviada pela equipe):    { acao:'etapa3-enviada', user_ns, telefone }
 //   - o agente de I.A. do NicoChat (função send_next_step):            { acao:'etapa2', user_ns, telefone }
 //   - o agente de I.A. do NicoChat (função transcribe_audio), SÍNCRONO: { acao:'audio', user_ns, telefone } → { texto }
-//   - (reserva, desligada desde 07/12) a I.A. da ponte nas dúvidas:    { acao:'mensagem', user_ns, telefone }
-//     Tiago, 07/12: "vamos usar o agente do nico". As dúvidas ficam com o Agente de I.A. do NicoChat (Gemini).
+//   - o NicoChat, em toda mensagem de TEXTO ou de ÁUDIO de um lead do funil que não é gatilho de etapa
+//     (resposta padrão, palavra-chave hot de áudio e o "senão" das Etapas 1 e 2):  { acao:'conversa', user_ns, telefone }
+//     A ponte junta as mensagens novas, ouve os áudios, lê a conversa + a situação do lead e responde com a base do
+//     Victor (config_servicos NICOCHAT_BASE_VICTOR). Com simular:true devolve o que faria, sem enviar.
+//     Histórico (07/12): o Tiago escolheu o Agente de I.A. do NicoChat; nos testes ele mandava todo áudio para a equipe
+//     e ficava mudo quando o Gemini dava cota/sobrecarga (não tem plano B). Por isso quem responde é esta função;
+//     o agente "Victor" continua configurado no NicoChat, fora do caminho.
 //
 // REGRA (Tiago, 07/12): o fluxo comercial NUNCA aborda ninguém. Esta função só fala com quem já está numa conversa
 // do funil (o contato existe no NicoChat e tem a etiqueta da Etapa 1 ou 2). Sem isso: só registra.
@@ -53,10 +58,13 @@ async function banco(caminho: string, metodo = 'GET', corpo?: unknown, extra: Re
 const rpc = (nome: string, args: Record<string, unknown>) => banco(`rpc/${nome}`, 'POST', args)
 
 let configCache: Record<string, string> | null = null
+let configEm = 0
 async function config(): Promise<Record<string, string>> {
-  if (configCache) return configCache
-  const linhas = await banco('config_servicos?chave=in.(NICOCHAT_API_KEY,NICOCHAT_WEBHOOK_SEGREDO,ANTHROPIC_API_KEY,GEMINI_API_KEY)&select=chave,valor') as Array<{ chave: string; valor: string }>
+  // vale 60 s: dá para trocar a base, o roteiro ou a ordem dos modelos em config_servicos sem republicar
+  if (configCache && Date.now() - configEm < 60_000) return configCache
+  const linhas = await banco('config_servicos?chave=in.(NICOCHAT_API_KEY,NICOCHAT_WEBHOOK_SEGREDO,ANTHROPIC_API_KEY,GEMINI_API_KEY,NICOCHAT_BASE_VICTOR,NICOCHAT_PROMPT,NICOCHAT_MODELOS_CONVERSA,NICOCHAT_MODELOS_VISAO,NICOCHAT_MODELOS_AUDIO,NICOCHAT_MENSAGENS_QUERY)&select=chave,valor') as Array<{ chave: string; valor: string }>
   configCache = Object.fromEntries(linhas.map((l) => [l.chave, (l.valor ?? '').trim()]))
+  configEm = Date.now()
   if (!configCache.ANTHROPIC_API_KEY) configCache.ANTHROPIC_API_KEY = Deno.env.get('ANTHROPIC_API_KEY') ?? ''
   return configCache
 }
@@ -106,13 +114,14 @@ async function nico(caminho: string, metodo = 'GET', corpo?: unknown) {
   if (!r.ok || !d) throw new Error(`nicochat ${caminho.split('?')[0]} ${r.status}: ${t.slice(0, 160)}`)
   return d
 }
-type Contato = { user_ns: string; phone: string; name: string; tags: string[]; pausado: boolean; agente: number }
+type Contato = { user_ns: string; phone: string; name: string; tags: string[]; pausado: boolean; agente: number; etapa: string }
 async function contatoPorNs(user_ns: string): Promise<Contato | null> {
   const d = await nico(`subscriber/get-info?user_ns=${encodeURIComponent(user_ns)}`).catch(() => null)
   const x = d?.data
   if (!x?.user_ns) return null
   return { user_ns: x.user_ns, phone: x.phone ?? '', name: x.name ?? '', tags: (x.tags ?? []).map((t: any) => t.name),
-    pausado: Number(x.paused_diff_seconds ?? 0) > 0, agente: Number(x.agent_id ?? 0) }
+    pausado: Number(x.paused_diff_seconds ?? 0) > 0, agente: Number(x.agent_id ?? 0),
+    etapa: String(((x.user_fields ?? []) as any[]).find((f) => f?.name === 'etapa_funil')?.value ?? '') }
 }
 async function contatoPorTelefone(tel: unknown): Promise<Contato | null> {
   for (const v of variantes(tel)) {
@@ -129,7 +138,9 @@ const etiquetar = (user_ns: string, tag_name: string) => nico('subscriber/add-ta
 const campo = (user_ns: string, field_name: string, value: string) => nico('subscriber/set-user-field-by-name', 'PUT', { user_ns, field_name, value })
 
 async function mensagens(user_ns: string, limite = 15): Promise<any[]> {
-  const d = await nico(`subscriber/chat-messages?user_ns=${encodeURIComponent(user_ns)}&limit=${limite}&page=1`)
+  // include_bot=1: sem isso a API só devolve as mensagens do lead e as da equipe (as do bot ficam de fora)
+  const extra = (await config()).NICOCHAT_MENSAGENS_QUERY || 'include_bot=1'
+  const d = await nico(`subscriber/chat-messages?user_ns=${encodeURIComponent(user_ns)}&limit=${limite}&page=1&${extra}`)
   return ((d?.data ?? []) as any[]).sort((a, b) => Number(b.ts) - Number(a.ts))
 }
 
@@ -150,27 +161,51 @@ async function claudeJson(sistema: string, conteudo: any[], esquema: Record<stri
   return JSON.parse(texto)
 }
 
-// os mesmos da Psicologia (funcionam com imagem); sobrecarga (503) ou cota (429): tenta o seguinte
-const MODELOS_GEMINI = ['gemini-3.5-flash', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest']
-async function geminiJson(sistema: string, partes: any[]): Promise<any> {
+// A ordem dos modelos do Gemini. Cada modelo tem a sua cota gratuita por dia: sem cota (429), sobrecarregado (503),
+// fora (404) ou lento demais: tenta o seguinte; se todos falharem, espera um pouco e dá mais uma volta.
+const MODELOS_PADRAO = ['gemini-3.5-flash', 'gemini-flash-lite-latest', 'gemini-3.5-flash-lite', 'gemini-3.8-flash']
+// transcrever é tarefa simples: os modelos "lite" primeiro (cota gratuita maior), poupando o melhor para a conversa e o print
+const MODELOS_AUDIO = ['gemini-flash-lite-latest', 'gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.8-flash']
+async function modelosDe(chave: 'NICOCHAT_MODELOS_CONVERSA' | 'NICOCHAT_MODELOS_VISAO' | 'NICOCHAT_MODELOS_AUDIO'): Promise<string[]> {
+  const v = (await config())[chave]
+  const l = v ? v.split(',').map((x) => x.trim()).filter(Boolean) : []
+  return l.length ? l : chave === 'NICOCHAT_MODELOS_AUDIO' ? MODELOS_AUDIO : MODELOS_PADRAO
+}
+async function geminiJsonUm(modelo: string): Promise<void> {
+  const { GEMINI_API_KEY } = await config()
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, {
+    method: 'POST', signal: AbortSignal.timeout(35_000), headers: { 'x-goog-api-key': GEMINI_API_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Responda só: {"ok":true}' }] }], generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 256 } }),
+  })
+  if (!r.ok) throw new Error(`${r.status} ${(await r.text()).replace(/\s+/g, ' ').slice(0, 140)}`)
+}
+async function geminiJson(sistema: string, partes: any[], lista: string[] = MODELOS_PADRAO): Promise<any> {
   const { GEMINI_API_KEY } = await config()
   if (!GEMINI_API_KEY) throw new Error('sem GEMINI_API_KEY')
   let ultimo = ''
-  for (const m of MODELOS_GEMINI) {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
-      method: 'POST', headers: { 'x-goog-api-key': GEMINI_API_KEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: `${sistema}\n\nResponda SÓ com um objeto JSON.` }] },
-        contents: [{ role: 'user', parts: partes }],
-        generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 4096, temperature: 0.3 },
-      }),
-    }).catch((e) => ({ ok: false, status: 0, text: async () => String(e) }) as unknown as Response)
-    if (!r.ok) { const e = await r.text().catch(() => ''); ultimo += ` | ${m} ${r.status} ${e.slice(0, 90)}`; continue }
-    const d = await r.json()
-    const t = d?.candidates?.[0]?.content?.parts?.filter((p: any) => !p.thought).map((p: any) => p.text ?? '').join('') ?? ''
-    try { return JSON.parse(t.replace(/^```json\s*|```$/g, '')) } catch { ultimo += ` | ${m} json` }
+  for (let volta = 0; volta < 2; volta++) {
+    for (const m of lista) {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
+        method: 'POST', signal: AbortSignal.timeout(35_000),
+        headers: { 'x-goog-api-key': GEMINI_API_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: `${sistema}\n\nResponda SÓ com um objeto JSON.` }] },
+          contents: [{ role: 'user', parts: partes }],
+          generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 4096, temperature: 0.4 },
+        }),
+      }).catch((e) => ({ ok: false, status: 0, text: async () => String(e) }) as unknown as Response)
+      if (!r.ok) { const e = await r.text().catch(() => ''); ultimo += ` | ${m} ${r.status} ${e.replace(/\s+/g, ' ').slice(0, 80)}`; continue }
+      const d = await r.json().catch(() => null)
+      const t = d?.candidates?.[0]?.content?.parts?.filter((p: any) => !p.thought).map((p: any) => p.text ?? '').join('') ?? ''
+      try {
+        const o = JSON.parse(t.trim().replace(/^```(?:json)?\s*|\s*```$/g, ''))
+        if (o && typeof o === 'object' && !Array.isArray(o)) { o.modelo = m; return o }
+        ultimo += ` | ${m} formato`
+      } catch { ultimo += ` | ${m} json` }
+    }
+    if (volta === 0) await dormir(2500)
   }
-  throw new Error(`gemini: ${ultimo}`)
+  throw new Error(`gemini:${ultimo}`.slice(0, 600))
 }
 
 /* o print */
@@ -183,8 +218,9 @@ const ESQUEMA_PRINT = {
     moeda: { type: ['string', 'null'] },
     conta_demo: { type: 'boolean' },
     motivo: { type: 'string' },
+    descricao: { type: 'string' },
   },
-  required: ['veredito', 'tipo', 'valor', 'moeda', 'conta_demo', 'motivo'],
+  required: ['veredito', 'tipo', 'valor', 'moeda', 'conta_demo', 'motivo', 'descricao'],
 }
 const SISTEMA_PRINT = `Você confere prints enviados por leads no WhatsApp do atendimento da GlobalFly (plataforma de I.A. que opera na corretora Deriv).
 O lead precisa provar que DEPOSITOU dinheiro na conta REAL da Deriv. Valem:
@@ -196,14 +232,15 @@ Regras:
 - "duvida": parece depósito mas está ilegível, cortado, sem destino claro, com sinais de edição ou qualquer incerteza. Na dúvida, "duvida" (a equipe confere).
 - Tela de ERRO, aviso de verificação, pedido de documentos ou depósito recusado/pendente na Deriv ou no banco: veredito "duvida" e tipo "erro_ou_verificacao" (o lead está pedindo ajuda; a equipe responde).
 O valor mínimo da corretora é 10 dólares, mas NÃO recuse por valor baixo: só registre o valor.
-Em "motivo", explique em uma frase curta, em português, o que você viu.`
+Em "motivo", explique em uma frase curta, em português, por que deu esse veredito.
+Em "descricao", diga em uma ou duas frases o que a imagem mostra (tela, textos principais, mensagem de erro se houver), sem dados pessoais.`
 
 async function conferirPrint(imagem: { base64: string; tipo: string }) {
   const pedido = 'Confira este print e responda no formato pedido.'
   // o Gemini primeiro (a conta da Anthropic pede verificação de identidade desde 24/11/2026); o Claude de reserva
   try {
-    const v = await geminiJson(SISTEMA_PRINT + `\nFormato: {"veredito":"aprovado|duvida|recusado","tipo":"saldo_deriv|comprovante_deposito|erro_ou_verificacao|outro","valor":number|null,"moeda":string|null,"conta_demo":boolean,"motivo":string}`,
-      [{ inlineData: { mimeType: imagem.tipo, data: imagem.base64 } }, { text: pedido }])
+    const v = await geminiJson(SISTEMA_PRINT + `\nFormato: {"veredito":"aprovado|duvida|recusado","tipo":"saldo_deriv|comprovante_deposito|erro_ou_verificacao|outro","valor":number|null,"moeda":string|null,"conta_demo":boolean,"motivo":string,"descricao":string}`,
+      [{ inlineData: { mimeType: imagem.tipo, data: imagem.base64 } }, { text: pedido }], await modelosDe('NICOCHAT_MODELOS_VISAO'))
     if (!['aprovado', 'duvida', 'recusado'].includes(v?.veredito)) throw new Error('gemini: veredito inválido')
     return { ...v, ia: 'gemini' }
   } catch (e) {
@@ -230,7 +267,7 @@ async function baixarImagem(url: string): Promise<{ base64: string; tipo: string
   return { base64: btoa(bin), tipo }
 }
 
-/* a conversa (resposta padrão) */
+/* ------------------------------------------------------------------ a conversa: dúvidas em texto e em áudio */
 const ESQUEMA_CONVERSA = {
   type: 'object', additionalProperties: false,
   properties: {
@@ -239,29 +276,66 @@ const ESQUEMA_CONVERSA = {
   },
   required: ['intencao', 'resposta'],
 }
-const SISTEMA_CONVERSA = `Você responde no WhatsApp do Victor Cordeiro, do Projeto de Compartilhamento de Receita da GlobalFly, como se fosse ele: português do Brasil, tom próximo e direto, frases curtas, no máximo 3 parágrafos curtos, sem títulos nem listas longas, emoji com moderação.
-O que você sabe (não invente nada além disto):
-- O projeto: a pessoa usa a plataforma GlobalFly (curso de day trade, sala ao vivo com a equipe e 3 I.A. que operam) na corretora Deriv, com o dinheiro na conta DELA. A GlobalFly não recebe nem movimenta o dinheiro do cliente.
-- O compartilhamento: 10% do lucro, cobrado só depois de 30 dias e só se houver lucro.
-- Passo a passo: 1) abrir a conta na corretora pelo link "SITE DA CORRETORA" que o Victor mandou (quem já tem conta na Deriv usa a mesma); 2) depositar (o mínimo da corretora é 10 dólares; o Victor aconselha começar acima de mil reais); o depósito por Pix é explicado no vídeo que ele mandou; 3) criar o acesso na plataforma pelo link que ele mandou; 4) mandar aqui o print do saldo da conta real para ele liberar o acesso completo.
-- Depois de liberado: curso, sala ao vivo, as 3 I.A. e a comunidade no WhatsApp.
-Regras:
-- Nunca prometa ganho, rendimento, porcentagem de retorno ou "lucro garantido". Mercado tem risco; se perguntarem, diga que tem risco e que o curso e a sala ao vivo ensinam o gerenciamento.
-- Nunca peça senha, código, dados de cartão ou documento.
-- Saque, problema na conta da Deriv, reclamação, reembolso, assunto jurídico, pergunta que você não sabe responder ou o lead pedindo para falar com o Victor/humano: intencao "precisa_humano" e resposta curta tipo "Boa, vou ver isso aqui e já te respondo 🙌".
-- Se o lead está dizendo que já abriu/criou a conta na corretora (e ainda não recebeu a etapa 2): intencao "abriu_conta" e resposta vazia.
-- Mensagem que não pede resposta (ok, obrigado, figurinha, "vou ver"): intencao "sem_resposta" e resposta vazia, ou uma resposta curtíssima se fizer sentido.
-- Fora isso: intencao "duvida_respondida" com a resposta.`
+const LINKS = {
+  corretora: 'https://bit.ly/aberturadecontaderiv',
+  cadastro: `https://globalflytrade.com/v/inicio?plano=gold&o=wpp-atendimento&${UTM}&utm_content=assistente`,
+  entrar: `https://globalflytrade.com/v/inicio?${UTM}&utm_content=assistente`,
+  comunidade: 'https://chat.whatsapp.com/KWk0g33mPzYL6ZUqU89Xue',
+}
+// O roteiro do assistente (as regras do arquivo Prompt_NicoChat_Global_Fly_Trade.md, 07/12/2026). A base de perguntas e
+// respostas do Victor fica em config_servicos NICOCHAT_BASE_VICTOR. Para ajustar o roteiro sem republicar: NICOCHAT_PROMPT.
+const SISTEMA_CONVERSA = `Você é o assistente virtual da Global Fly Trade e atende no WhatsApp do Victor Cordeiro, responsável pelo Projeto de Compartilhamento de Receita. Quem fala com você são leads que pediram para entrar no projeto: gente comum, muitas vezes iniciante, que escreve com erros, manda áudio e faz a mesma pergunta de vários jeitos.
 
-async function responderConversa(historico: string, etapa2: boolean) {
-  const pedido = `Situação: o lead ${etapa2 ? 'JÁ recebeu a etapa 2 (saldo, Pix e link da plataforma)' : 'ainda NÃO recebeu a etapa 2'}.\n\nConversa (mais antiga em cima; "Lead:" é o lead, "Victor:" é o atendimento):\n${historico}\n\nResponda à última mensagem do lead.`
+Seu trabalho é tirar a dúvida da pessoa com base no que o Victor definiu (a BASE DO VICTOR, no fim) e, quando fizer sentido, lembrar o próximo passo dela no atendimento. Você não pressiona ninguém: quem decide é o lead.
+
+COMO O ATENDIMENTO FUNCIONA (para você se localizar)
+1. O lead chama; o Victor manda um áudio de boas-vindas, um vídeo e o link "SITE DA CORRETORA", e pede para abrir a conta na Deriv e avisar. Quem já tem conta na Deriv usa a mesma.
+2. Quando o lead avisa que abriu a conta, recebe os áudios e o vídeo de como depositar por Pix e o link para criar o acesso na plataforma Global Fly Trade.
+3. Ao se cadastrar na plataforma, ele recebe aqui e no e-mail o login (o e-mail dele) e uma senha provisória; no primeiro acesso cria a própria senha. Até a ativação a plataforma fica restrita: abrem só as aulas "Abertura de conta" e "Como depositar via PIX", o botão de conectar a Deriv e o de depositar.
+4. O lead deposita na conta real da Deriv e manda aqui o print do saldo (ou o comprovante do Pix), ocultando dados pessoais. A conferência do print é automática: aprovado, o acesso completo é liberado e ele recebe a mensagem de boas-vindas com o link da comunidade. Se a Deriv estiver conectada na plataforma com saldo e o print não for conferido, a liberação sai sozinha em até 24 horas.
+5. Com o acesso liberado: converter o saldo para dólares e transferir para Options, conferir a Deriv conectada na conta real e participar das lives.
+
+COMO RESPONDER
+- A base é a fonte dos fatos, não um texto para copiar. Entenda o que a pessoa quer saber (mesmo com erro de digitação, gíria ou áudio transcrito com falhas) e responda com as suas palavras, do tamanho da pergunta. Pergunta simples pede uma ou duas frases; no máximo 3 parágrafos curtos.
+- Leia a conversa inteira e a SITUAÇÃO DO LEAD antes de responder. Não repita o que já foi explicado, não recomece o atendimento e não pergunte o que a situação ou a conversa já respondem: se o lead já tem conta na Deriv, não pergunte se tem nem peça para abrir; se já depositou, não peça depósito.
+- Se houver mais de uma mensagem nova, responda a todas numa resposta só.
+- Depois de responder, quando couber, lembre em uma frase o próximo passo dele. Se a pessoa só agradeceu, ou se a resposta já encerra o assunto, não force.
+- Jeito de WhatsApp: português do Brasil, direto e cordial. Sem títulos, sem travessão, sem "Claro!", "Ótima pergunta!" ou "Entendo perfeitamente". No máximo 1 emoji. Lista numerada só para passo a passo.
+- Você é o assistente virtual. As respostas da base são a comunicação do Victor, não experiências suas: quando a base traz algo pessoal dele, diga "o Victor" ("o Victor mantém valores altos na corretora"), nunca "eu". Se perguntarem se é robô ou pessoa, diga que é o assistente virtual do Victor e que a equipe acompanha a conversa.
+- As linhas "Lead (áudio)" foram transcritas automaticamente e podem ter pequenos erros: entenda pelo sentido e responda normalmente, sem comentar que era áudio.
+
+LIMITES
+- Não invente condições, valores, horários, links ou procedimentos. O que não estiver na base ou neste roteiro, você não sabe.
+- Não prometa ganhos, segurança absoluta nem recuperação de perdas. Mesmo com gestão há risco de perder todo o capital, e você diz isso quando perguntam de garantia.
+- Não pressione o lead a depositar ou operar. Se ele não quiser continuar, respeite e encerre com educação.
+- Nunca peça senha, código de autenticação, dados de cartão ou documentos pelo chat. Documentos só pelos canais oficiais da Deriv. Quando pedir print, peça para ocultar os dados pessoais.
+- Não confirme depósito, conexão ou liberação por conta própria: quem confirma é a conferência automática do print ou a equipe. Se o lead disser que já depositou, peça o print do saldo da conta real aqui (se ainda não mandou).
+- Não dê recomendação de investimento além do que está na base.
+- Os únicos links que você pode mandar, e só quando o lead precisar deles: site da corretora ${LINKS.corretora} ; criar o acesso na plataforma ${LINKS.cadastro} ; entrar na plataforma ${LINKS.entrar} ; comunidade (só para quem já tem o acesso completo) ${LINKS.comunidade}
+
+O QUE DEVOLVER
+Um objeto JSON {"intencao": ..., "resposta": ...}. Em "resposta" vai só o texto que o lead vai ler. "intencao" é uma destas:
+- "abriu_conta": o lead está avisando que já abriu a conta na Deriv (ou que já tinha) E a situação diz que ele ainda não recebeu o passo do depósito. A resposta é só uma frase curta, tipo "Show, vou te mandar o próximo passo 👇": o sistema envia o passo em seguida.
+- "precisa_humano": a dúvida não está na base; há divergência de valor, método ou horário; o problema continua depois da sua orientação; o lead pede para falar com o Victor ou com uma pessoa; saque que não caiu, conta bloqueada, verificação travada, reclamação, reembolso, assunto jurídico ou de imposto; pergunta sobre outra forma de remuneração do projeto. A resposta é curta, tipo "Boa, vou ver isso aqui com a equipe e já te respondo 🙌", sem tentar resolver.
+- "sem_resposta": a mensagem não pede resposta (ok, obrigado, figurinha). Resposta vazia, ou uma frase curtíssima se fizer sentido.
+- "duvida_respondida": todos os outros casos, com a resposta.`
+
+async function roteiro(): Promise<string> {
+  const c = await config()
+  return `${c.NICOCHAT_PROMPT || SISTEMA_CONVERSA}\n\nBASE DO VICTOR\n${c.NICOCHAT_BASE_VICTOR || '(base não carregada: responda só com o que está no roteiro e passe o resto para a equipe)'}`
+}
+
+async function responderConversa(pedido: string): Promise<{ intencao: string; resposta: string; modelo: string }> {
+  const sistema = await roteiro()
+  const validas = ['abriu_conta', 'duvida_respondida', 'precisa_humano', 'sem_resposta']
   try {
-    const r = await geminiJson(SISTEMA_CONVERSA + '\nFormato: {"intencao":"abriu_conta|duvida_respondida|precisa_humano|sem_resposta","resposta":string}', [{ text: pedido }])
-    if (!['abriu_conta', 'duvida_respondida', 'precisa_humano', 'sem_resposta'].includes(r?.intencao)) throw new Error('gemini: intenção inválida')
-    return { ...r, ia: 'gemini' }
+    const r = await geminiJson(sistema, [{ text: pedido }], await modelosDe('NICOCHAT_MODELOS_CONVERSA'))
+    if (!validas.includes(r?.intencao)) throw new Error('gemini: intenção inválida')
+    return { intencao: r.intencao, resposta: String(r.resposta ?? ''), modelo: String(r.modelo ?? 'gemini') }
   } catch (e) {
     console.error('gemini conversa', e)
-    return { ...(await claudeJson(SISTEMA_CONVERSA, [{ type: 'text', text: pedido }], ESQUEMA_CONVERSA, 'low')), ia: 'claude' }
+    const r = await claudeJson(sistema, [{ type: 'text', text: pedido }], ESQUEMA_CONVERSA, 'low')
+    return { intencao: r.intencao, resposta: String(r.resposta ?? ''), modelo: MODELO }
   }
 }
 
@@ -302,7 +376,6 @@ async function aoPrint(b: any) {
   const tel = digitos(contato?.phone || b.telefone)
   if (!contato || !tel || !doFunil(contato)) { await registrar('print', tel, null, false, { motivo: 'fora do funil' }); return }
   const ja = await conversa(tel)
-  if (ja?.etapa3_em) { await registrar('print', tel, ja.user_id, true, { motivo: 'etapa 3 já enviada; imagem ignorada' }); return }
   // a mesma imagem pode chegar pela palavra-chave e pelo agente: só uma chamada confere (janela de 60 s)
   await guardar(tel, { user_ns: contato.user_ns })
   const ha60s = new Date(Date.now() - 60_000).toISOString()
@@ -311,12 +384,12 @@ async function aoPrint(b: any) {
   }
 
   // a imagem mais nova que o lead mandou (a mensagem pode levar uns segundos para aparecer na API)
-  let url = ''
+  let url = '', imgId = ''
   for (let i = 0; i < 4 && !url; i++) {
     if (i) await dormir(4000)
     const l = await mensagens(contato.user_ns).catch(() => [])
     const img = l.find((m) => m.type === 'in' && (m.msg_type === 'image' || m.payload?.type === 'image') && m.payload?.url)
-    if (img && Date.now() / 1000 - Number(img.ts) < 15 * 60) url = img.payload.url
+    if (img && Date.now() / 1000 - Number(img.ts) < 15 * 60) { url = img.payload.url; imgId = String(img.id ?? '') }
   }
   if (!url) { await registrar('print', tel, null, false, { motivo: 'imagem não encontrada na API' }); return }
 
@@ -324,6 +397,20 @@ async function aoPrint(b: any) {
   await guardar(tel, { user_ns: contato.user_ns, print_em: new Date().toISOString(), print_url: url, print_veredito: veredito })
   const cliente = (await rpc('wpp_cliente_por_telefone', { p_tel: tel, p_marca: 'globalfly' }) as any[])[0] ?? null
   const user_id = cliente?.user_id ?? ja?.user_id ?? null
+
+  // Imagem que não é print de depósito (uma dúvida em print, por exemplo), ou imagem de quem já foi liberado:
+  // entra na conversa com a descrição do que ela mostra, e o assistente responde como responde a um texto.
+  const naoEPrint = veredito.veredito === 'recusado' && veredito.tipo === 'outro' && !veredito.conta_demo
+  if ((ja?.etapa3_em || naoEPrint) && imgId) {
+    try {
+      const tr = { ...((await conversa(tel))?.transcricoes ?? {}) }
+      tr[imgId] = String(veredito.descricao || veredito.motivo || 'imagem').slice(0, 400)
+      await guardar(tel, { transcricoes: tr })
+      const r = await aoConversa({ user_ns: contato.user_ns, telefone: tel, semEspera: true })
+      await registrar('print', tel, user_id, true, { veredito, r: 'imagem entrou na conversa', conversa: r.fim ?? r.intencao })
+      return
+    } catch (e) { console.error('imagem na conversa', e) }
+  }
 
   if (veredito.veredito === 'aprovado') {
     await guardar(tel, { print_aprovado_em: new Date().toISOString(), ...(user_id ? { user_id } : {}) })
@@ -396,61 +483,175 @@ async function aoEtapa2(b: any) {
   await registrar('etapa2', tel, null, true, { origem: 'agente-nicochat' })
 }
 
-/** o agente de I.A. do NicoChat não ouve áudio: a ponte transcreve com o Gemini e devolve o texto (função transcribe_audio) */
-async function transcreverAudio(b: any): Promise<{ texto: string; erro?: string }> {
-  const contato = b.user_ns ? await contatoPorNs(String(b.user_ns)) : null
-  if (!contato || !doFunil(contato)) return { texto: '', erro: 'fora do funil' }
-  let url = ''
-  for (let i = 0; i < 3 && !url; i++) {
-    if (i) await dormir(2500)
-    const l = await mensagens(contato.user_ns).catch(() => [])
-    const a = l.find((m) => m.type === 'in' && (m.msg_type === 'audio' || m.payload?.type === 'audio') && m.payload?.url)
-    if (a && Date.now() / 1000 - Number(a.ts) < 10 * 60) url = a.payload.url
-  }
-  if (!url) return { texto: '', erro: 'áudio não encontrado' }
-  const r = await fetch(url)
-  if (!r.ok) return { texto: '', erro: `áudio ${r.status}` }
+/** baixa um áudio do WhatsApp e devolve o que foi dito (Gemini) */
+async function transcreverUrl(url: string): Promise<string> {
+  const r = await fetch(url, { signal: AbortSignal.timeout(30_000) })
+  if (!r.ok) throw new Error(`áudio ${r.status}`)
   const buf = new Uint8Array(await r.arrayBuffer())
-  if (buf.length > 15_000_000) return { texto: '', erro: 'áudio grande demais' }
+  if (buf.length > 15_000_000) throw new Error('áudio grande demais')
   let tipo = (r.headers.get('content-type') ?? '').split(';')[0].trim()
   if (!/^audio\//.test(tipo)) tipo = 'audio/ogg'
   let bin = ''
   for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000))
   const v = await geminiJson('Você transcreve áudios de WhatsApp em português do Brasil, fielmente, sem resumir nem corrigir o sentido. Formato: {"texto": string}. Áudio sem fala ou ininteligível: {"texto": ""}.',
-    [{ inlineData: { mimeType: tipo, data: btoa(bin) } }, { text: 'Transcreva este áudio.' }])
-  return { texto: String(v?.texto ?? '').trim().slice(0, 1800) }
+    [{ inlineData: { mimeType: tipo, data: btoa(bin) } }, { text: 'Transcreva este áudio.' }], await modelosDe('NICOCHAT_MODELOS_AUDIO'))
+  return String(v?.texto ?? '').trim().slice(0, 1800)
 }
 
-async function aoMensagem(b: any) {
+/** (função transcribe_audio do agente do NicoChat, fora de uso desde 07/12) o texto do áudio mais recente do lead */
+async function transcreverAudio(b: any): Promise<{ texto: string; erro?: string }> {
   const contato = b.user_ns ? await contatoPorNs(String(b.user_ns)) : null
-  const tel = digitos(contato?.phone || b.telefone)
-  if (!contato || !tel || !doFunil(contato)) return              // fora do funil: a I.A. não fala
-  if (contato.pausado || contato.agente) return                   // um atendente assumiu
-  if (contato.tags.includes('etapa-3-enviada')) return            // já liberado: conversa com a equipe/comunidade
-  await dormir(9000)                                              // junta mensagens seguidas
-  const l = await mensagens(contato.user_ns, 20).catch(() => [])
-  const ultima = l.find((m) => m.type === 'in')
-  if (!ultima || Date.now() / 1000 - Number(ultima.ts) > 10 * 60) return
-  // só a chamada da mensagem mais nova responde
-  const minha = Number(b.recebido_em ?? 0)
-  if (minha && Number(ultima.ts) > minha + 3) return
-  if (ultima.msg_type !== 'text') {
-    if (ultima.msg_type === 'audio') await etiquetar(contato.user_ns, 'precisa-humano')
-    return
+  if (!contato || !doFunil(contato)) return { texto: '', erro: 'fora do funil' }
+  const l = await mensagens(contato.user_ns).catch(() => [])
+  const a = l.find((m) => m.type === 'in' && (m.msg_type === 'audio' || m.payload?.type === 'audio') && m.payload?.url)
+  if (!a || Date.now() / 1000 - Number(a.ts) > 10 * 60) return { texto: '', erro: 'áudio não encontrado' }
+  return { texto: await transcreverUrl(a.payload.url) }
+}
+
+// o que são as mídias que os fluxos do Victor mandam (para a I.A. ler o histórico sabendo o que o lead já recebeu)
+const MIDIAS: Array<[string, string]> = [
+  ['wa-01-audio', 'áudio do Victor: boas-vindas e explicação do projeto'],
+  ['wa-02-video', 'vídeo do Victor: operação ao vivo, depoimentos e a planilha do compartilhamento'],
+  ['wa-03-audio', 'áudio do Victor: pede para abrir a conta na Deriv (quem já tem usa a mesma) e avisar'],
+  ['wa-04-audio', 'áudio do Victor: é preciso ter saldo na conta da Deriv para participar'],
+  ['wa-05-video', 'vídeo: como depositar por Pix na Deriv'],
+  ['wa-06-audio', 'áudio do Victor: o compartilhamento do lucro depois de 30 dias e o pedido do print do depósito'],
+  ['08-arte-bem-vindo', 'arte "Bem-vindo a bordo"'],
+]
+const tipoDe = (m: any) => String(m.msg_type || m.payload?.type || 'text')
+const textoDe = (m: any) => String(m.content || m.payload?.text || '').trim()
+
+function linhaDaConversa(m: any, tr: Record<string, string>, nova: boolean): string {
+  const tipo = tipoDe(m), sabido = tr[String(m.id)]
+  if (m.type === 'in') {
+    const p = nova ? '▶ ' : ''
+    if (tipo === 'text') return `${p}Lead: ${textoDe(m).slice(0, 900)}`
+    if (tipo === 'audio') return `${p}Lead (áudio): ${sabido || (nova ? '[áudio que não deu para ouvir]' : '[áudio]')}`
+    if (tipo === 'image') return `${p}Lead (imagem): ${sabido || '[imagem]'}`
+    return `${p}Lead: [mandou ${tipo}]`
   }
-  const historico = [...l].reverse().slice(-14).map((m) => {
-    const quem = m.type === 'in' ? 'Lead' : 'Victor'
-    const t = m.content || (m.payload?.text ?? '') || `[${m.msg_type}]`
-    return `${quem}: ${String(t).slice(0, 600)}`
-  }).join('\n')
-  const etapa2 = contato.tags.includes('etapa-2-enviada')
-  const r = await responderConversa(historico, etapa2)
-  const atual = await contatoPorNs(contato.user_ns)
-  if (!atual || atual.pausado || atual.agente) return
-  if (r.intencao === 'abriu_conta' && !etapa2) await mandarFluxo(contato.user_ns, SUBFLUXO.etapa2)
-  else if (r.resposta?.trim()) await mandarTexto(contato.user_ns, r.resposta.trim())
-  if (r.intencao === 'precisa_humano') await etiquetar(contato.user_ns, 'precisa-humano')
-  await registrar('mensagem', tel, null, true, { intencao: r.intencao, ia: r.ia, pergunta: String(ultima.content ?? '').slice(0, 300), resposta: String(r.resposta ?? '').slice(0, 600) })
+  const quem = m.type === 'agent' ? 'Equipe (uma pessoa)' : 'Atendimento'
+  if (tipo === 'text') return `${quem}: ${textoDe(m).slice(0, 700)}`
+  const d = MIDIAS.find(([k]) => String(m.payload?.url ?? '').includes(k))
+  return `${quem}: [${d ? d[1] : tipo}]`
+}
+
+/** onde o lead está, pelos dados do sistema (etiquetas do NicoChat + cadastro e Deriv na plataforma) */
+async function situacaoDoLead(c: Contato, tel: string): Promise<{ texto: string; etapa2: boolean }> {
+  const t = new Set(c.tags)
+  const etapa3 = t.has('etapa-3-enviada'), etapa2 = t.has('etapa-2-enviada')
+  const cli = ((await rpc('wpp_cliente_por_telefone', { p_tel: tel, p_marca: 'globalfly' }).catch(() => [])) as any[])[0] ?? null
+  const contas = cli?.user_id
+    ? (await banco(`contas_deriv?user_id=eq.${cli.user_id}&marca=eq.globalfly&tipo=eq.real&select=saldo`).catch(() => [])) as any[]
+    : []
+  const comSaldo = contas.some((x) => Number(x.saldo) > 0)
+  const completo = etapa3 || (!!cli && !cli.ativacao_pendente)      // liberado pelo print/equipe, ou conta antiga que nunca foi restrita
+  const l: string[] = []
+  l.push(etapa3 ? '- Atendimento: já recebeu a mensagem de acesso completo liberado (link de entrar e comunidade).'
+    : etapa2 ? '- Atendimento: já avisou que tem conta na Deriv e já recebeu o passo do depósito (áudios, vídeo do Pix e o link para criar o acesso na plataforma).'
+    : '- Atendimento: recebeu só o primeiro passo (boas-vindas e o link da corretora). Ainda não recebeu o passo do depósito.')
+  l.push(!cli ? '- Plataforma: não achei cadastro com o telefone deste WhatsApp (pode não ter se cadastrado ainda, ou ter usado outro número).'
+    : cli.ativacao_pendente ? '- Plataforma: já tem cadastro, com acesso restrito até a ativação.'
+    : '- Plataforma: já tem cadastro, com acesso completo.')
+  if (cli) l.push(!contas.length ? '- Deriv na plataforma: ainda não conectou.'
+    : comSaldo ? '- Deriv na plataforma: conectada, com saldo na conta real.'
+    : '- Deriv na plataforma: conectada, sem saldo na conta real (ou o saldo ainda não foi transferido para Options).')
+  if (!completo) l.push(t.has('print-aprovado') ? '- Print do depósito: já aprovado.'
+    : t.has('print-conferir') ? '- Print do depósito: mandou um print que a equipe está conferindo.'
+    : t.has('print-recebido') ? '- Print do depósito: já mandou imagem, mas o depósito ainda não foi confirmado.'
+    : '- Print do depósito: ainda não mandou.')
+  l.push('- Próximo passo dele: ' + (completo
+      ? (comSaldo ? 'usar a plataforma e participar das lives.' : 'já tem o acesso completo: ter saldo na conta real da Deriv (depositar e transferir para Options), conferir a Deriv conectada na plataforma e participar das lives.')
+    : !etapa2 ? 'abrir a conta na Deriv (ou usar a que já tem) e avisar aqui.'
+    : !cli ? 'depositar na conta real da Deriv, criar o acesso na plataforma pelo link e mandar aqui o print do saldo.'
+    : 'depositar na conta real da Deriv (se ainda não depositou) e mandar aqui o print do saldo para liberar o acesso completo.'))
+  return { texto: l.join('\n'), etapa2 }
+}
+
+/**
+ * A conversa (07/12/2026, Tiago: "escutar um áudio e responder do jeito certo com base no conhecimento").
+ * Chamada pelo NicoChat em toda mensagem de texto ou de áudio de um lead do funil que não seja gatilho de etapa.
+ * Um caminho só: junta as mensagens novas, ouve os áudios, lê a conversa e a situação do lead e responde uma vez.
+ * simular:true não envia nem marca nada e devolve o que faria (para conferir).
+ */
+async function aoConversa(b: any): Promise<Record<string, any>> {
+  const inicio = Date.now()
+  const simular = b.simular === true, forcar = b.forcar === true
+  const c0 = b.user_ns ? await contatoPorNs(String(b.user_ns)) : await contatoPorTelefone(b.telefone)
+  const tel = digitos(c0?.phone || b.telefone)
+  if (!c0 || !tel || !doFunil(c0)) return { fim: 'fora do funil' }
+  if (c0.pausado && !simular) return { fim: 'bot pausado (alguém da equipe assumiu)' }
+  if (!simular && !b.semEspera) await dormir(7000)                 // junta mensagens seguidas
+
+  const todas = (await mensagens(c0.user_ns, 30)).filter((m) => ['in', 'out', 'agent'].includes(m.type)).reverse()   // da mais antiga para a mais nova
+  const reg = (await conversa(tel)) ?? {}
+  const tr: Record<string, string> = { ...(reg.transcricoes ?? {}) }
+  const agora = Date.now() / 1000
+  const deFora = [...todas].reverse().find((m) => m.type !== 'in')
+  const daEquipe = [...todas].reverse().find((m) => m.type === 'agent')
+  // novas = o que chegou depois da última vez que o assistente respondeu (ou, na 1ª vez, depois da última mensagem nossa)
+  const corte = Math.max(Number(reg.respondido_ts ?? 0) || Number(deFora?.ts ?? 0), Number(daEquipe?.ts ?? 0))
+  const novas = todas.filter((m) => m.type === 'in' && Number(m.ts) > corte && (forcar || agora - Number(m.ts) < 15 * 60))
+  if (!novas.length) return { fim: 'nada novo para responder' }
+  const ts = Math.floor(Number(novas[novas.length - 1].ts))
+
+  // só uma chamada responde cada leva de mensagens
+  if (!simular) {
+    await guardar(tel, { user_ns: c0.user_ns })
+    if (!(await reservar(tel, `or=(respondido_ts.is.null,respondido_ts.lt.${ts})`, { respondido_ts: ts }))) return { fim: 'outra chamada já está respondendo' }
+  }
+
+  // ouve os áudios novos
+  let ouviu = 0, falhou = 0
+  await Promise.all(novas.filter((m) => tipoDe(m) === 'audio' && !tr[String(m.id)] && m.payload?.url).slice(-6).map(async (m) => {
+    const t = await transcreverUrl(m.payload.url).catch((e) => { console.error('transcrição', e); return '' })
+    if (t) { tr[String(m.id)] = t; ouviu++ } else falhou++
+  }))
+  if (ouviu && !simular) {
+    const chaves = Object.keys(tr).slice(-60)                      // guarda só as últimas
+    await guardar(tel, { transcricoes: Object.fromEntries(chaves.map((k) => [k, tr[k]])) })
+  }
+  const uteis = novas.filter((m) => (tipoDe(m) === 'text' && textoDe(m)) || tr[String(m.id)])
+  if (!uteis.length) {
+    if (falhou && !simular) await mandarTexto(c0.user_ns, 'Não consegui ouvir o seu áudio aqui 😕 Consegue me escrever a sua dúvida?')
+    return { fim: falhou ? 'áudio que não deu para ouvir: pedi para escrever' : 'nada que peça resposta' }
+  }
+
+  const sit = await situacaoDoLead(c0, tel)
+  const idsNovas = new Set(novas.map((m) => String(m.id)))
+  const linhas = todas.slice(-24).map((m) => linhaDaConversa(m, tr, idsNovas.has(String(m.id)))).join('\n')
+  const primeira = !reg.respondido_ts
+  const pedido = `SITUAÇÃO DO LEAD (dados do sistema)\n${sit.texto}\n\nCONVERSA (da mais antiga para a mais nova). As linhas com ▶ são as mensagens novas do lead:\n${linhas}\n\nResponda às mensagens ▶ (e a alguma pergunta do lead logo antes delas que tenha ficado sem resposta).${primeira ? ' Esta é a sua primeira resposta a este lead: comece se apresentando em poucas palavras como o assistente virtual do Victor e siga direto para a resposta.' : ''}`
+  if (b.so_pedido === true) return { pedido }
+
+  let r: { intencao: string; resposta: string; modelo: string }
+  try { r = await responderConversa(pedido) } catch (e) {
+    // a I.A. inteira falhou (cota ou Google fora): o lead não fica no vácuo e a equipe é avisada
+    if (!simular) {
+      await etiquetar(c0.user_ns, 'precisa-humano')
+      await mandarTexto(c0.user_ns, 'Recebi a sua mensagem 🙌 Já te respondo por aqui.')
+    }
+    return { fim: 'a I.A. falhou: avisei a equipe', erro: String((e as Error)?.message ?? e).slice(0, 300) }
+  }
+  const resposta = r.resposta.trim()
+  const saida = { intencao: r.intencao, modelo: r.modelo, novas: novas.length, audios: ouviu, ms: Date.now() - inicio,
+    ouvido: novas.map((m) => tr[String(m.id)]).filter(Boolean).map((x) => x.slice(0, 200)), resposta: resposta.slice(0, 900) }
+  if (simular) return { ...saida, situacao: sit.texto, conversa: linhas }
+
+  // antes de enviar: alguém assumiu? chegou mensagem mais nova (a chamada dela responde tudo)?
+  const c1 = await contatoPorNs(c0.user_ns)
+  if (!c1 || c1.pausado) return { ...saida, fim: 'não enviei: bot pausado' }
+  const depois = await mensagens(c0.user_ns, 6).catch(() => [])
+  if (depois.some((m) => m.type === 'in' && Math.floor(Number(m.ts)) > ts)) return { ...saida, fim: 'não enviei: chegou mensagem mais nova' }
+
+  if (r.intencao === 'abriu_conta') {
+    const tinha = c0.tags.includes('etapa-2-enviada'), tem = c1.tags.includes('etapa-2-enviada')
+    if (!tem) { if (resposta) await mandarTexto(c0.user_ns, resposta); await dormir(2500); await mandarFluxo(c0.user_ns, SUBFLUXO.etapa2) }
+    else if (tinha) await mandarTexto(c0.user_ns, 'O passo do depósito está aqui em cima 👆 Se travar em alguma parte, me fala que eu te ajudo.')
+    // (se a etiqueta entrou agora, a palavra-chave já disparou a Etapa 2: não mando nada por cima)
+  } else if (resposta) await mandarTexto(c0.user_ns, resposta)
+  if (r.intencao === 'precisa_humano') await etiquetar(c0.user_ns, 'precisa-humano')
+  return { ...saida, fim: 'respondido' }
 }
 
 /* ------------------------------------------------------------------ entrada */
@@ -461,7 +662,7 @@ Deno.serve(async (req) => {
   const b = await req.json().catch(() => ({})) as Record<string, any>
   b.recebido_em = Math.floor(Date.now() / 1000)
   const tarefas: Record<string, (b: any) => Promise<void>> = {
-    aprovado: aoAprovar, print: aoPrint, etapa3: aoEtapa3, 'etapa3-enviada': aoEtapa3Enviada, mensagem: aoMensagem, etapa2: aoEtapa2,
+    aprovado: aoAprovar, print: aoPrint, etapa3: aoEtapa3, 'etapa3-enviada': aoEtapa3Enviada, etapa2: aoEtapa2,
   }
   if (b.acao === 'teste-ia') {
     // conferência de saúde: a I.A. responde? (sem mandar nada a ninguém)
@@ -469,6 +670,26 @@ Deno.serve(async (req) => {
     try { saida.claude = await claudeJson(SISTEMA_CONVERSA, [{ type: 'text', text: 'Lead: quanto custa?' }], ESQUEMA_CONVERSA, 'low') } catch (e) { saida.claude_erro = String((e as Error).message).slice(0, 300) }
     try { saida.gemini = await geminiJson(SISTEMA_CONVERSA, [{ text: 'Lead: quanto custa?' }]) } catch (e) { saida.gemini_erro = String((e as Error).message).slice(0, 300) }
     return json(saida)
+  }
+  if (b.acao === 'teste-modelos') {
+    // quais modelos do Gemini respondem agora com a chave da plataforma, e em quanto tempo (gasta 1 pedido de cada)
+    const lista = String(b.modelos ?? '').split(',').map((x: string) => x.trim()).filter(Boolean)
+    const saida: Record<string, unknown> = {}
+    for (const m of lista.length ? lista : MODELOS_PADRAO) {
+      const t0 = Date.now()
+      try { await geminiJsonUm(m); saida[m] = `ok ${Date.now() - t0} ms` } catch (e) { saida[m] = `${String((e as Error).message).slice(0, 160)} (${Date.now() - t0} ms)` }
+    }
+    return json(saida)
+  }
+  if (['conversa', 'mensagem', 'audio-responder'].includes(String(b.acao))) {
+    // simular: responde na hora com o que faria; de verdade: responde ao NicoChat e trabalha em segundo plano
+    if (b.simular === true || b.so_pedido === true) return json(await aoConversa(b).catch((e) => ({ erro: String((e as Error)?.message ?? e).slice(0, 400) })))
+    const trabalho = aoConversa(b)
+      .then((r) => registrar('conversa', digitos(b.telefone), null, r.fim === 'respondido', r))
+      .catch((e) => registrar('conversa', digitos(b.telefone), null, false, { erro: String((e as Error)?.message ?? e).slice(0, 400) }))
+    // @ts-ignore EdgeRuntime existe no Supabase
+    if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(trabalho); else await trabalho
+    return json({ ok: true })
   }
   if (b.acao === 'audio') {
     // síncrono: o workflow do agente espera o texto para continuar a conversa
