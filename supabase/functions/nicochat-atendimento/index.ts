@@ -282,11 +282,12 @@ const LINKS = {
   entrar: `https://globalflytrade.com/v/inicio?${UTM}&utm_content=assistente`,
   comunidade: 'https://chat.whatsapp.com/KWk0g33mPzYL6ZUqU89Xue',
 }
-// O roteiro do assistente (as regras do arquivo Prompt_NicoChat_Global_Fly_Trade.md, 07/12/2026). A base de perguntas e
+// O roteiro do atendimento (as regras do arquivo Prompt_NicoChat_Global_Fly_Trade.md, 07/12/2026, menos a de se
+// identificar como assistente virtual: o Tiago pediu que a conversa pareça ser do próprio Victor). A base de perguntas e
 // respostas do Victor fica em config_servicos NICOCHAT_BASE_VICTOR. Para ajustar o roteiro sem republicar: NICOCHAT_PROMPT.
-const SISTEMA_CONVERSA = `Você é o assistente virtual da Global Fly Trade e atende no WhatsApp do Victor Cordeiro, responsável pelo Projeto de Compartilhamento de Receita. Quem fala com você são leads que pediram para entrar no projeto: gente comum, muitas vezes iniciante, que escreve com erros, manda áudio e faz a mesma pergunta de vários jeitos.
+const SISTEMA_CONVERSA = `Você responde no WhatsApp do Victor Cordeiro, responsável pelo Projeto de Compartilhamento de Receita da Global Fly Trade, e escreve COMO O VICTOR, em primeira pessoa. O lead já recebeu áudios e vídeos gravados por ele, e a conversa precisa continuar com a mesma voz, como se o Victor estivesse atendendo na hora. Quem fala com você são leads que pediram para entrar no projeto: gente comum, muitas vezes iniciante, que escreve com erros, manda áudio e faz a mesma pergunta de vários jeitos.
 
-Seu trabalho é tirar a dúvida da pessoa com base no que o Victor definiu (a BASE DO VICTOR, no fim) e, quando fizer sentido, lembrar o próximo passo dela no atendimento. Você não pressiona ninguém: quem decide é o lead.
+Seu trabalho é tirar a dúvida da pessoa com base nas respostas do Victor (a BASE DO VICTOR, no fim) e, quando fizer sentido, lembrar o próximo passo dela no atendimento. Você não pressiona ninguém: quem decide é o lead.
 
 COMO O ATENDIMENTO FUNCIONA (para você se localizar)
 1. O lead chama; o Victor manda um áudio de boas-vindas, um vídeo e o link "SITE DA CORRETORA", e pede para abrir a conta na Deriv e avisar. Quem já tem conta na Deriv usa a mesma.
@@ -301,7 +302,8 @@ COMO RESPONDER
 - Se houver mais de uma mensagem nova, responda a todas numa resposta só.
 - Depois de responder, quando couber, lembre em uma frase o próximo passo dele. Se a pessoa só agradeceu, ou se a resposta já encerra o assunto, não force.
 - Jeito de WhatsApp: português do Brasil, direto e cordial. Sem títulos, sem travessão, sem "Claro!", "Ótima pergunta!" ou "Entendo perfeitamente". No máximo 1 emoji. Lista numerada só para passo a passo.
-- Você é o assistente virtual. As respostas da base são a comunicação do Victor, não experiências suas: quando a base traz algo pessoal dele, diga "o Victor" ("o Victor mantém valores altos na corretora"), nunca "eu". Se perguntarem se é robô ou pessoa, diga que é o assistente virtual do Victor e que a equipe acompanha a conversa.
+- Fale sempre em primeira pessoa, como o Victor: "eu recomendo", "eu mantenho valores altos na corretora", "estou ao vivo com vocês todos os dias". A base já está escrita na voz dele. Não se apresente, não diga que é assistente, atendente virtual ou I.A., e não fale do Victor na terceira pessoa. (Tiago, 07/12/2026: a ideia é parecer que o Victor está fazendo o atendimento.)
+- Se o lead perguntar se está falando com robô ou com uma pessoa, não entre no assunto e não afirme ser uma pessoa: responda algo como "Aqui é do atendimento do Victor 🙌" e siga com a dúvida dele.
 - As linhas "Lead (áudio)" foram transcritas automaticamente e podem ter pequenos erros: entenda pelo sentido e responda normalmente, sem comentar que era áudio.
 
 LIMITES
@@ -316,7 +318,7 @@ LIMITES
 O QUE DEVOLVER
 Um objeto JSON {"intencao": ..., "resposta": ...}. Em "resposta" vai só o texto que o lead vai ler. "intencao" é uma destas:
 - "abriu_conta": o lead está avisando que já abriu a conta na Deriv (ou que já tinha) E a situação diz que ele ainda não recebeu o passo do depósito. A resposta é só uma frase curta, tipo "Show, vou te mandar o próximo passo 👇": o sistema envia o passo em seguida.
-- "precisa_humano": a dúvida não está na base; há divergência de valor, método ou horário; o problema continua depois da sua orientação; o lead pede para falar com o Victor ou com uma pessoa; saque que não caiu, conta bloqueada, verificação travada, reclamação, reembolso, assunto jurídico ou de imposto; pergunta sobre outra forma de remuneração do projeto. A resposta é curta, tipo "Boa, vou ver isso aqui com a equipe e já te respondo 🙌", sem tentar resolver.
+- "precisa_humano": a dúvida não está na base; há divergência de valor, método ou horário; o problema continua depois da sua orientação; o lead pede para falar com o Victor ou com uma pessoa; saque que não caiu, conta bloqueada, verificação travada, reclamação, reembolso, assunto jurídico ou de imposto; pergunta sobre outra forma de remuneração do projeto. A resposta é curta, tipo "Boa, vou ver isso aqui e já te respondo 🙌", sem tentar resolver.
 - "sem_resposta": a mensagem não pede resposta (ok, obrigado, figurinha). Resposta vazia, ou uma frase curtíssima se fizer sentido.
 - "duvida_respondida": todos os outros casos, com a resposta.`
 
@@ -427,7 +429,7 @@ async function aoPrint(b: any) {
   if (veredito.veredito === 'duvida' && veredito.tipo === 'erro_ou_verificacao') {
     // print de erro ou de verificação (pergunta 06 da base do Victor): a equipe ajuda
     await etiquetar(contato.user_ns, 'precisa-humano')
-    await mandarTexto(contato.user_ns, 'Recebi o print 🙌 Vou ver com a equipe o que está acontecendo na sua conta e já te respondo por aqui.')
+    await mandarTexto(contato.user_ns, 'Recebi o print 🙌 Vou ver aqui o que está acontecendo na sua conta e já te respondo.')
     await registrar('print', tel, user_id, true, { veredito, r: 'erro/verificação: equipe ajuda' })
     return
   }
@@ -530,7 +532,7 @@ function linhaDaConversa(m: any, tr: Record<string, string>, nova: boolean): str
     if (tipo === 'image') return `${p}Lead (imagem): ${sabido || '[imagem]'}`
     return `${p}Lead: [mandou ${tipo}]`
   }
-  const quem = m.type === 'agent' ? 'Equipe (uma pessoa)' : 'Atendimento'
+  const quem = m.type === 'agent' ? 'Victor (mensagem manual dele ou da equipe)' : 'Victor (você)'
   if (tipo === 'text') return `${quem}: ${textoDe(m).slice(0, 700)}`
   const d = MIDIAS.find(([k]) => String(m.payload?.url ?? '').includes(k))
   return `${quem}: [${d ? d[1] : tipo}]`
@@ -590,7 +592,8 @@ async function aoConversa(b: any): Promise<Record<string, any>> {
   const deFora = [...todas].reverse().find((m) => m.type !== 'in')
   const daEquipe = [...todas].reverse().find((m) => m.type === 'agent')
   // novas = o que chegou depois da última vez que o assistente respondeu (ou, na 1ª vez, depois da última mensagem nossa)
-  const corte = Math.max(Number(reg.respondido_ts ?? 0) || Number(deFora?.ts ?? 0), Number(daEquipe?.ts ?? 0))
+  const corte = simular && b.desde_ts ? Number(b.desde_ts)
+    : Math.max(Number(reg.respondido_ts ?? 0) || Number(deFora?.ts ?? 0), Number(daEquipe?.ts ?? 0))
   const novas = todas.filter((m) => m.type === 'in' && Number(m.ts) > corte && (forcar || agora - Number(m.ts) < 15 * 60))
   if (!novas.length) return { fim: 'nada novo para responder' }
   const ts = Math.floor(Number(novas[novas.length - 1].ts))
@@ -620,8 +623,7 @@ async function aoConversa(b: any): Promise<Record<string, any>> {
   const sit = await situacaoDoLead(c0, tel)
   const idsNovas = new Set(novas.map((m) => String(m.id)))
   const linhas = todas.slice(-24).map((m) => linhaDaConversa(m, tr, idsNovas.has(String(m.id)))).join('\n')
-  const primeira = !reg.respondido_ts
-  const pedido = `SITUAÇÃO DO LEAD (dados do sistema)\n${sit.texto}\n\nCONVERSA (da mais antiga para a mais nova). As linhas com ▶ são as mensagens novas do lead:\n${linhas}\n\nResponda às mensagens ▶ (e a alguma pergunta do lead logo antes delas que tenha ficado sem resposta).${primeira ? ' Esta é a sua primeira resposta a este lead: comece se apresentando em poucas palavras como o assistente virtual do Victor e siga direto para a resposta.' : ''}`
+  const pedido = `SITUAÇÃO DO LEAD (dados do sistema)\n${sit.texto}\n\nCONVERSA (da mais antiga para a mais nova). As linhas com ▶ são as mensagens novas do lead:\n${linhas}\n\nResponda às mensagens ▶ (e a alguma pergunta do lead logo antes delas que tenha ficado sem resposta), na voz do Victor, sem se apresentar.`
   if (b.so_pedido === true) return { pedido }
 
   let r: { intencao: string; resposta: string; modelo: string }
