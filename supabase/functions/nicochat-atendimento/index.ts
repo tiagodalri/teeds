@@ -17,6 +17,13 @@
 //     e ficava mudo quando o Gemini dava cota/sobrecarga (não tem plano B). Por isso quem responde é esta função;
 //     o agente "Victor" continua configurado no NicoChat, fora do caminho.
 //
+// ORDEM DO FUNIL (Tiago, 07/12/2026 à tarde): primeiro a conta na Deriv e o depósito. O lead manda o PRINT do saldo e
+// o E-MAIL que usou na corretora (escrito). Com os dois certos, esta função registra o cadastro (leads_capturados, como
+// a página de cadastro faz) e o caminho de sempre da plataforma cria a conta com a senha provisória, manda o e-mail e
+// chama de volta a ação "aprovado", que entrega o login e as boas-vindas no WhatsApp. O lead NÃO se cadastra sozinho.
+//   - a equipe, pelo fluxo "Equipe · aprovar o print" no Live Chat:   { acao:'aprovar-print', user_ns, telefone }
+//   - o banco (pg_cron), acesso pedido há 10 min e nada entregue:      { acao:'cadastro-atrasado', telefone }
+//
 // REGRA (Tiago, 07/12): o fluxo comercial NUNCA aborda ninguém. Esta função só fala com quem já está numa conversa
 // do funil (o contato existe no NicoChat e tem a etiqueta da Etapa 1 ou 2). Sem isso: só registra.
 //
@@ -38,7 +45,6 @@ const SUBFLUXO = {
 }
 const ETIQUETAS_DO_FUNIL = ['etapa-1-enviada', 'etapa-2-enviada']
 const UTM = 'utm_source=whatsapp&utm_medium=atendimento&utm_campaign=atendimento-victor'
-const LINK_CADASTRO = `https://globalflytrade.com/v/inicio?plano=gold&o=wpp-atendimento&${UTM}&utm_content=print-sem-conta`
 // /v/inicio (sem plano) é a tela de entrar; /v/ abre o cadastro
 const LINK_ENTRAR = (c: string) => `https://globalflytrade.com/v/inicio?${UTM}&utm_content=${c}`
 
@@ -288,7 +294,6 @@ const ESQUEMA_CONVERSA = {
 }
 const LINKS = {
   corretora: 'https://bit.ly/aberturadecontaderiv',
-  cadastro: `https://globalflytrade.com/v/inicio?plano=gold&o=wpp-atendimento&${UTM}&utm_content=assistente`,
   entrar: `https://globalflytrade.com/v/inicio?${UTM}&utm_content=assistente`,
   comunidade: 'https://chat.whatsapp.com/KWk0g33mPzYL6ZUqU89Xue',
 }
@@ -300,11 +305,17 @@ const SISTEMA_CONVERSA = `Você responde no WhatsApp do Victor Cordeiro, respons
 Seu trabalho é tirar a dúvida da pessoa com base nas respostas do Victor (a BASE DO VICTOR, no fim) e, quando fizer sentido, lembrar o próximo passo dela no atendimento. Você não pressiona ninguém: quem decide é o lead.
 
 COMO O ATENDIMENTO FUNCIONA (para você se localizar)
-1. O lead chama; o Victor manda um áudio de boas-vindas, um vídeo e o link "SITE DA CORRETORA", e pede para abrir a conta na Deriv e avisar. Quem já tem conta na Deriv usa a mesma.
-2. Quando o lead avisa que abriu a conta, recebe os áudios e o vídeo de como depositar por Pix e o link para criar o acesso na plataforma Global Fly Trade.
-3. Ao se cadastrar na plataforma, ele recebe aqui e no e-mail o login (o e-mail dele) e uma senha provisória; no primeiro acesso cria a própria senha. Até a ativação a plataforma fica restrita: abrem só as aulas "Abertura de conta" e "Como depositar via PIX", o botão de conectar a Deriv e o de depositar.
-4. O lead deposita na conta real da Deriv e manda aqui o print do saldo (ou o comprovante do Pix), ocultando dados pessoais. A conferência do print é automática: aprovado, o acesso completo é liberado e ele recebe a mensagem de boas-vindas com o link da comunidade. Se a Deriv estiver conectada na plataforma com saldo e o print não for conferido, a liberação sai sozinha em até 24 horas.
-5. Com o acesso liberado: converter o saldo para dólares e transferir para Options, conferir a Deriv conectada na conta real e participar das lives.
+1. O lead chama; você (Victor) manda um áudio de boas-vindas, um vídeo e o link "SITE DA CORRETORA", e pede para ele abrir a conta na Deriv e avisar. Quem já tem conta na Deriv usa a mesma.
+2. Quando ele avisa que abriu a conta, recebe os áudios e o vídeo de como depositar por Pix e o pedido de DUAS coisas: o print do saldo da conta real na corretora e o e-mail que ele usou para abrir a conta na corretora, escrito aqui na conversa.
+3. A conferência do print é automática. Com o print aprovado e o e-mail informado, o acesso dele à plataforma Global Fly Trade é criado automaticamente com esse mesmo e-mail. O lead não se cadastra sozinho e não existe link de cadastro: quem cria o acesso é o sistema.
+4. Criado o acesso, ele recebe aqui e também por e-mail: o link de entrar, o login (o e-mail dele) e uma senha provisória. No primeiro acesso ele coloca o e-mail e a senha provisória, marca as caixinhas dos termos e entra; a plataforma já abre pedindo para criar a senha definitiva (a provisória só vale nesse primeiro acesso). Em seguida chega a mensagem de boas-vindas com o link da comunidade.
+5. Com o acesso: conectar a conta da Deriv na plataforma (conta real), converter o saldo para dólares e transferir para Options se precisar, e participar das lives.
+
+SOBRE O PRINT E O E-MAIL
+- Se o lead ainda não mandou o print ou o e-mail, lembre só do que falta (a SITUAÇÃO DO LEAD diz o que já chegou).
+- O e-mail precisa vir ESCRITO. Se ele falar o e-mail em áudio, peça para escrever aqui, para não ter erro de letra.
+- Não diga que o acesso foi criado ou liberado: o sistema avisa sozinho quando acontecer. Se ele perguntar, diga que assim que o print e o e-mail estiverem conferidos o login chega aqui na conversa.
+- Não repita a senha provisória: se ele perguntar pela senha, diga que está na mensagem do login que você mandou aqui (e no e-mail), e que no primeiro acesso ele cria a senha dele.
 
 COMO RESPONDER
 - A base é a fonte dos fatos, não um texto para copiar. Entenda o que a pessoa quer saber (mesmo com erro de digitação, gíria ou áudio transcrito com falhas) e responda com as suas palavras, do tamanho da pergunta. Pergunta simples pede uma ou duas frases; no máximo 3 parágrafos curtos.
@@ -324,7 +335,7 @@ LIMITES
 - Nunca peça senha, código de autenticação, dados de cartão ou documentos pelo chat. Documentos só pelos canais oficiais da Deriv. Quando pedir print, peça para ocultar os dados pessoais.
 - Não confirme depósito, conexão ou liberação por conta própria: quem confirma é a conferência automática do print ou a equipe. Se o lead disser que já depositou, peça o print do saldo da conta real aqui (se ainda não mandou).
 - Não dê recomendação de investimento além do que está na base.
-- Os únicos links que você pode mandar, e só quando o lead precisar deles: site da corretora ${LINKS.corretora} ; criar o acesso na plataforma ${LINKS.cadastro} ; entrar na plataforma ${LINKS.entrar} ; comunidade (só para quem já tem o acesso completo) ${LINKS.comunidade}
+- Os únicos links que você pode mandar, e só quando o lead precisar deles: site da corretora ${LINKS.corretora} ; entrar na plataforma (só para quem já recebeu o login) ${LINKS.entrar} ; comunidade (só para quem já tem o acesso completo) ${LINKS.comunidade}
 
 O QUE DEVOLVER
 Um objeto JSON {"intencao": ..., "resposta": ...}. Em "resposta" vai só o texto que o lead vai ler. "intencao" é uma destas:
@@ -438,15 +449,8 @@ async function aoPrint(b: any) {
   }
 
   if (veredito.veredito === 'aprovado') {
-    await guardar(tel, { print_aprovado_em: new Date().toISOString(), ...(user_id ? { user_id } : {}) })
-    await etiquetar(contato.user_ns, 'print-aprovado')
-    if (user_id) {
-      const r = await liberarEMandarEtapa3(contato, user_id, 'print-ia', tel)
-      await registrar('print', tel, user_id, true, { veredito, r })
-    } else {
-      await mandarTexto(contato.user_ns, `Print recebido e conferido ✅\n\nAgora falta só criar o seu acesso na plataforma por este link:\n${LINK_CADASTRO}\n\nAssim que você se cadastrar, eu te mando aqui o seu login e já libero tudo.`)
-      await registrar('print', tel, null, true, { veredito, r: 'sem conta ainda' })
-    }
+    const r = await comPrintAprovado(contato, tel, 'print-ia')
+    await registrar('print', tel, user_id, true, { veredito, r })
     return
   }
   if (veredito.veredito === 'duvida' && veredito.tipo === 'erro_ou_verificacao') {
@@ -494,6 +498,23 @@ async function aoEtapa3Enviada(b: any) {
   if (user_id) await rpc('gf_ativar_conta', { p_user: user_id, p_marca: 'globalfly', p_por: 'etapa3-nicochat' })
   await guardar(tel, { etapa3_em: ja?.etapa3_em ?? new Date().toISOString(), ...(contato ? { user_ns: contato.user_ns } : {}), ...(user_id ? { user_id } : {}) })
   await registrar('etapa3-enviada', tel, user_id, true, { liberou: !!user_id })
+}
+
+/** a equipe conferiu o print no Live Chat e disparou o fluxo "Equipe · aprovar o print": segue como print aprovado */
+async function aoAprovarPrint(b: any) {
+  const contato = b.user_ns ? await contatoPorNs(String(b.user_ns)) : null
+  const tel = digitos(contato?.phone || b.telefone)
+  if (!contato || !tel || !doFunil(contato)) { await registrar('aprovar-print', tel, null, false, { motivo: 'fora do funil' }); return }
+  const r = await comPrintAprovado(contato, tel, 'print-equipe')
+  await registrar('aprovar-print', tel, null, true, { r })
+}
+
+/** o acesso foi pedido há mais de 10 min e o login não saiu: a equipe é avisada (o cron chama uma vez por lead) */
+async function aoCadastroAtrasado(b: any) {
+  const tel = digitos(b.telefone)
+  const contato = tel ? await contatoPorTelefone(tel) : null
+  if (contato) await etiquetar(contato.user_ns, 'precisa-humano')
+  await registrar('cadastro-atrasado', tel, null, !!contato, { aviso: 'acesso pedido há mais de 10 min sem login entregue: conferir Admin › Clientes' })
 }
 
 /** o agente de I.A. do NicoChat entendeu que o lead abriu a conta na corretora: manda a Etapa 2 (uma vez só) */
@@ -578,35 +599,118 @@ function linhaDaConversa(m: any, tr: Record<string, string>, nova: boolean): str
   return `${quem}: [${d ? d[1] : tipo}]`
 }
 
+const POPULARES = ['gmail.com', 'hotmail.com', 'outlook.com', 'yahoo.com', 'yahoo.com.br', 'icloud.com', 'live.com', 'uol.com.br', 'bol.com.br', 'terra.com.br', 'outlook.com.br', 'hotmail.com.br', 'msn.com']
+function distancia(a: string, b: string): number {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)])
+  for (let j = 1; j <= b.length; j++) d[0][j] = j
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+  return d[a.length][b.length]
+}
+/** o e-mail que o lead ESCREVEU (o falado em áudio não vale: letra errada cria a conta no e-mail errado) */
+function emailNoTexto(t: string): string {
+  const m = t.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/)
+  return m ? m[0].toLowerCase().replace(/\.+$/, '') : ''
+}
+/** e-mail com cara de erro de digitação: domínio quase igual a um dos mais usados (gmail.con, gmial.com, hotmal.com) */
+function emailSuspeito(email: string): boolean {
+  const dominio = email.split('@')[1] ?? ''
+  if (POPULARES.includes(dominio)) return false
+  return POPULARES.some((p) => distancia(dominio, p) <= 2)
+}
+
+/**
+ * Print aprovado + e-mail informado = cria o acesso do lead na plataforma (uma vez só).
+ * Quem cria a conta é o caminho de sempre da plataforma: aqui só entra o cadastro em leads_capturados, igual ao da página
+ * de cadastro; o gatilho abre o pedido, o servidor cria a conta com a senha provisória e manda o e-mail, o cadastro é
+ * aprovado e o banco chama de volta a ação "aprovado", que entrega o login e as boas-vindas no WhatsApp.
+ */
+async function criarAcesso(contato: Contato, tel: string): Promise<string> {
+  const reg = (await conversa(tel)) ?? {}
+  const email = String(reg.email_informado ?? '')
+  if (!reg.print_aprovado_em || !email) return 'falta print ou e-mail'
+  if (!(await reservar(tel, 'cadastro_pedido_em=is.null', { cadastro_pedido_em: new Date().toISOString() }))) return 'acesso já pedido'
+  try {
+    // o e-mail já tem conta na plataforma: não cria outra; libera (se estava restrita) e dá as boas-vindas
+    const ja = (await banco(`clientes?marca=eq.globalfly&email=ilike.${encodeURIComponent(email.replace(/[%_*]/g, (c) => '\\' + c))}&select=user_id&limit=1`) as any[])[0]
+    if (ja?.user_id) {
+      await mandarTexto(contato.user_ns, `Tudo conferido! Vi aqui que o e-mail ${email} já tem acesso na plataforma, então é só entrar com ele e a sua senha. Se não lembrar da senha, toque em "Esqueci a senha" na tela de entrar.`)
+      return `e-mail já tinha conta: ${await liberarEMandarEtapa3(contato, ja.user_id, 'print-ia', tel)}`
+    }
+    const parceiro = String(reg.parceiro || 'v')
+    const nome = (contato.name || '').replace(/\s+/g, ' ').trim()
+    await banco('leads_capturados?on_conflict=marca,email_normalizado', 'POST', {
+      marca: 'globalfly', nome: nome.length >= 3 ? nome.slice(0, 120) : email.split('@')[0], email, telefone: `+${tel}`,
+      email_normalizado: email, telefone_normalizado: tel, parceiro,
+      origem: 'whatsapp', meio: 'atendimento', campanha: `atendimento-${parceiro === 'n' ? 'naor' : 'victor'}`, conteudo: 'print-e-email',
+      pagina: `https://globalflytrade.com/${parceiro}/inicio?parceiro=${parceiro}&o=wpp-atendimento&${UTM}&utm_content=print-e-email`,
+      tempo_na_pagina: 0, profundidade: 0, visitas: 1, pontuacao: 95, temperatura: 'quente', consentiu_contato: false,
+      atualizado_em: new Date().toISOString(), inscricao_recebida_em: new Date().toISOString(),
+    }, { Prefer: 'resolution=merge-duplicates,return=minimal' })
+    await mandarTexto(contato.user_ns, `Tudo conferido! Estou criando o seu acesso na plataforma com o e-mail ${email}. Em instantes eu te mando aqui o login.`)
+    return 'cadastro registrado'
+  } catch (e) {
+    // não deu para registrar: desfaz a reserva e a equipe assume
+    await banco(`wpp_atendimento?telefone=eq.${tel}`, 'PATCH', { cadastro_pedido_em: null }).catch(() => null)
+    await etiquetar(contato.user_ns, 'precisa-humano')
+    await mandarTexto(contato.user_ns, 'Recebi tudo certinho. Deixa eu finalizar o seu acesso aqui e já te mando o login.')
+    throw e
+  }
+}
+
+/** o print foi aprovado (pela I.A. ou pela equipe): com o e-mail em mãos cria o acesso; sem ele, pede o e-mail */
+async function comPrintAprovado(contato: Contato, tel: string, por: string): Promise<string> {
+  const reg = (await conversa(tel)) ?? {}
+  await guardar(tel, { user_ns: contato.user_ns, ...(reg.print_aprovado_em ? {} : { print_aprovado_em: new Date().toISOString() }) })
+  await etiquetar(contato.user_ns, 'print-aprovado')
+  // o telefone deste WhatsApp já é de um cliente da plataforma: não precisa de conta nova
+  const cliente = reg.teste_sem_conta ? null : ((await rpc('wpp_cliente_por_telefone', { p_tel: tel, p_marca: 'globalfly' }) as any[])[0] ?? null)
+  if (cliente?.user_id) {
+    await guardar(tel, { user_id: cliente.user_id })
+    return `já era cliente: ${await liberarEMandarEtapa3(contato, cliente.user_id, por, tel)}`
+  }
+  if (reg.email_informado) return criarAcesso(contato, tel)
+  await mandarTexto(contato.user_ns, 'Print conferido ✅ Agora só falta o e-mail que você usou pra abrir a conta na corretora. Escreve ele aqui pra mim que eu já libero o seu acesso.')
+  return 'pedi o e-mail'
+}
+
 /** onde o lead está, pelos dados do sistema (etiquetas do NicoChat + cadastro e Deriv na plataforma) */
 async function situacaoDoLead(c: Contato, tel: string): Promise<{ texto: string; etapa2: boolean }> {
   const t = new Set(c.tags)
   const etapa3 = t.has('etapa-3-enviada'), etapa2 = t.has('etapa-2-enviada')
-  const cli = ((await rpc('wpp_cliente_por_telefone', { p_tel: tel, p_marca: 'globalfly' }).catch(() => [])) as any[])[0] ?? null
+  const reg = (await conversa(tel)) ?? {}
+  const cli = reg.teste_sem_conta && !reg.cadastro_pedido_em ? null
+    : ((await rpc('wpp_cliente_por_telefone', { p_tel: tel, p_marca: 'globalfly' }).catch(() => [])) as any[])[0] ?? null
   const contas = cli?.user_id
     ? (await banco(`contas_deriv?user_id=eq.${cli.user_id}&marca=eq.globalfly&tipo=eq.real&select=saldo`).catch(() => [])) as any[]
     : []
   const comSaldo = contas.some((x) => Number(x.saldo) > 0)
-  const completo = etapa3 || (!!cli && !cli.ativacao_pendente)      // liberado pelo print/equipe, ou conta antiga que nunca foi restrita
+  const temAcesso = etapa3 || !!cli                       // já recebeu as boas-vindas, ou o telefone já é de um cliente
+  const print = !!reg.print_aprovado_em || t.has('print-aprovado'), email = String(reg.email_informado ?? '')
   const l: string[] = []
-  l.push(etapa3 ? '- Atendimento: já recebeu a mensagem de acesso completo liberado (link de entrar e comunidade).'
-    : etapa2 ? '- Atendimento: já avisou que tem conta na Deriv e já recebeu o passo do depósito (áudios, vídeo do Pix e o link para criar o acesso na plataforma).'
+  l.push(etapa3 ? '- Atendimento: já recebeu o login e a mensagem de boas-vindas (acesso liberado e link da comunidade).'
+    : etapa2 ? '- Atendimento: já avisou que tem conta na Deriv e já recebeu o passo do depósito (áudios, vídeo do Pix) com o pedido do print do saldo e do e-mail usado na corretora.'
     : '- Atendimento: recebeu só o primeiro passo (boas-vindas e o link da corretora). Ainda não recebeu o passo do depósito.')
-  l.push(!cli ? '- Plataforma: não achei cadastro com o telefone deste WhatsApp (pode não ter se cadastrado ainda, ou ter usado outro número).'
-    : cli.ativacao_pendente ? '- Plataforma: já tem cadastro, com acesso restrito até a ativação.'
-    : '- Plataforma: já tem cadastro, com acesso completo.')
-  if (cli) l.push(!contas.length ? '- Deriv na plataforma: ainda não conectou.'
-    : comSaldo ? '- Deriv na plataforma: conectada, com saldo na conta real.'
-    : '- Deriv na plataforma: conectada, sem saldo na conta real (ou o saldo ainda não foi transferido para Options).')
-  if (!completo) l.push(t.has('print-aprovado') ? '- Print do depósito: já aprovado.'
-    : t.has('print-conferir') ? '- Print do depósito: mandou um print que a equipe está conferindo.'
-    : t.has('print-recebido') ? '- Print do depósito: já mandou imagem, mas o depósito ainda não foi confirmado.'
-    : '- Print do depósito: ainda não mandou.')
-  l.push('- Próximo passo dele: ' + (completo
-      ? (comSaldo ? 'usar a plataforma e participar das lives.' : 'já tem o acesso completo: ter saldo na conta real da Deriv (depositar e transferir para Options), conferir a Deriv conectada na plataforma e participar das lives.')
+  if (!temAcesso) {
+    l.push(print ? '- Print do saldo: já mandou e foi aprovado.'
+      : t.has('print-conferir') ? '- Print do saldo: mandou um print que está em conferência.'
+      : t.has('print-recebido') ? '- Print do saldo: mandou imagem, mas o depósito ainda não foi confirmado por ela.'
+      : '- Print do saldo: ainda não mandou.')
+    l.push(email ? `- E-mail da corretora: já informou (${email}).` : '- E-mail da corretora: ainda não informou (precisa escrever aqui na conversa).')
+    l.push(reg.cadastro_pedido_em ? '- Acesso à plataforma: está sendo criado pelo sistema; o login chega aqui na conversa em instantes.'
+      : '- Acesso à plataforma: ainda não foi criado (só é criado depois do print aprovado e do e-mail informado).')
+  } else {
+    l.push('- Acesso à plataforma: já tem.')
+    l.push(!contas.length ? '- Deriv na plataforma: ainda não conectou.'
+      : comSaldo ? '- Deriv na plataforma: conectada, com saldo na conta real.'
+      : '- Deriv na plataforma: conectada, sem saldo na conta real (ou o saldo ainda não foi transferido para Options).')
+  }
+  l.push('- Próximo passo dele: ' + (temAcesso
+      ? (comSaldo ? 'usar a plataforma e participar das lives.' : 'entrar na plataforma, conectar a conta da Deriv (conta real, com saldo transferido para Options) e participar das lives.')
     : !etapa2 ? 'abrir a conta na Deriv (ou usar a que já tem) e avisar aqui.'
-    : !cli ? 'depositar na conta real da Deriv, criar o acesso na plataforma pelo link e mandar aqui o print do saldo.'
-    : 'depositar na conta real da Deriv (se ainda não depositou) e mandar aqui o print do saldo para liberar o acesso completo.'))
+    : reg.cadastro_pedido_em ? 'aguardar o login, que chega aqui em instantes.'
+    : !print && !email ? 'depositar na conta real da Deriv e mandar aqui o print do saldo e o e-mail que usou na corretora.'
+    : !print ? 'mandar aqui o print do saldo da conta real (o e-mail já chegou).'
+    : 'escrever aqui o e-mail que usou na corretora (o print já foi aprovado).'))
   return { texto: l.join('\n'), etapa2 }
 }
 
@@ -658,6 +762,20 @@ async function aoConversa(b: any): Promise<Record<string, any>> {
   if (!uteis.length) {
     if (falhou && !simular) await mandarTexto(c0.user_ns, 'Não consegui ouvir o seu áudio aqui 😕 Consegue me escrever a sua dúvida?')
     return { fim: falhou ? 'áudio que não deu para ouvir: pedi para escrever' : 'nada que peça resposta' }
+  }
+
+  // o lead escreveu um e-mail: é o da corretora (enquanto o acesso dele não foi criado)
+  const emailNovo = novas.filter((m) => tipoDe(m) === 'text').map((m) => emailNoTexto(textoDe(m))).filter(Boolean).pop() ?? ''
+  if (emailNovo && !reg.cadastro_pedido_em && !c0.tags.includes('etapa-3-enviada')) {
+    if (simular) return { fim: 'simulação: e-mail detectado', email: emailNovo, suspeito: emailSuspeito(emailNovo), print_aprovado: !!reg.print_aprovado_em }
+    if (emailSuspeito(emailNovo) && reg.email_duvida !== emailNovo) {
+      await guardar(tel, { email_duvida: emailNovo })
+      await mandarTexto(c0.user_ns, `Só pra eu não errar: o seu e-mail é ${emailNovo} mesmo? Se tiver alguma letra trocada, me manda ele certinho. Se estiver certo, é só mandar de novo.`)
+      return { fim: 'e-mail com cara de erro: pedi para confirmar', email: emailNovo }
+    }
+    await guardar(tel, { email_informado: emailNovo, email_em: new Date().toISOString(), email_duvida: null })
+    if (reg.print_aprovado_em) return { fim: `e-mail recebido: ${await criarAcesso(c0, tel)}`, email: emailNovo }
+    // sem o print ainda: segue para a resposta normal, que agradece o e-mail e pede o print
   }
 
   const sit = await situacaoDoLead(c0, tel)
@@ -715,7 +833,7 @@ Deno.serve(async (req) => {
   const b = await req.json().catch(() => ({})) as Record<string, any>
   b.recebido_em = Math.floor(Date.now() / 1000)
   const tarefas: Record<string, (b: any) => Promise<void>> = {
-    aprovado: aoAprovar, print: aoPrint, etapa3: aoEtapa3, 'etapa3-enviada': aoEtapa3Enviada, etapa2: aoEtapa2,
+    aprovado: aoAprovar, print: aoPrint, etapa3: aoEtapa3, 'etapa3-enviada': aoEtapa3Enviada, etapa2: aoEtapa2, 'aprovar-print': aoAprovarPrint, 'cadastro-atrasado': aoCadastroAtrasado,
   }
   if (b.acao === 'teste-ia') {
     // conferência de saúde: a I.A. responde? (sem mandar nada a ninguém)
