@@ -177,7 +177,7 @@ const ESQUEMA_PRINT = {
   type: 'object', additionalProperties: false,
   properties: {
     veredito: { type: 'string', enum: ['aprovado', 'duvida', 'recusado'] },
-    tipo: { type: 'string', enum: ['saldo_deriv', 'comprovante_deposito', 'outro'] },
+    tipo: { type: 'string', enum: ['saldo_deriv', 'comprovante_deposito', 'erro_ou_verificacao', 'outro'] },
     valor: { type: ['number', 'null'] },
     moeda: { type: ['string', 'null'] },
     conta_demo: { type: 'boolean' },
@@ -193,6 +193,7 @@ Regras:
 - "aprovado": a imagem mostra claramente uma das duas coisas acima, em conta REAL, com valor maior que zero.
 - "recusado": conta DEMO/virtual (ex.: "Demo", "Virtual", saldo 10.000,00 USD de demonstração), saldo zero, ou imagem que não tem relação com depósito (selfie, figurinha, meme, outra tela).
 - "duvida": parece depósito mas está ilegível, cortado, sem destino claro, com sinais de edição ou qualquer incerteza. Na dúvida, "duvida" (a equipe confere).
+- Tela de ERRO, aviso de verificação, pedido de documentos ou depósito recusado/pendente na Deriv ou no banco: veredito "duvida" e tipo "erro_ou_verificacao" (o lead está pedindo ajuda; a equipe responde).
 O valor mínimo da corretora é 10 dólares, mas NÃO recuse por valor baixo: só registre o valor.
 Em "motivo", explique em uma frase curta, em português, o que você viu.`
 
@@ -200,7 +201,7 @@ async function conferirPrint(imagem: { base64: string; tipo: string }) {
   const pedido = 'Confira este print e responda no formato pedido.'
   // o Gemini primeiro (a conta da Anthropic pede verificação de identidade desde 24/11/2026); o Claude de reserva
   try {
-    const v = await geminiJson(SISTEMA_PRINT + `\nFormato: {"veredito":"aprovado|duvida|recusado","tipo":"saldo_deriv|comprovante_deposito|outro","valor":number|null,"moeda":string|null,"conta_demo":boolean,"motivo":string}`,
+    const v = await geminiJson(SISTEMA_PRINT + `\nFormato: {"veredito":"aprovado|duvida|recusado","tipo":"saldo_deriv|comprovante_deposito|erro_ou_verificacao|outro","valor":number|null,"moeda":string|null,"conta_demo":boolean,"motivo":string}`,
       [{ inlineData: { mimeType: imagem.tipo, data: imagem.base64 } }, { text: pedido }])
     if (!['aprovado', 'duvida', 'recusado'].includes(v?.veredito)) throw new Error('gemini: veredito inválido')
     return { ...v, ia: 'gemini' }
@@ -333,6 +334,13 @@ async function aoPrint(b: any) {
       await mandarTexto(contato.user_ns, `Print recebido e conferido ✅\n\nAgora falta só criar o seu acesso na plataforma por este link:\n${LINK_CADASTRO}\n\nAssim que você se cadastrar, eu te mando aqui o seu login e já libero tudo.`)
       await registrar('print', tel, null, true, { veredito, r: 'sem conta ainda' })
     }
+    return
+  }
+  if (veredito.veredito === 'duvida' && veredito.tipo === 'erro_ou_verificacao') {
+    // print de erro ou de verificação (pergunta 06 da base do Victor): a equipe ajuda
+    await etiquetar(contato.user_ns, 'precisa-humano')
+    await mandarTexto(contato.user_ns, 'Recebi o print 🙌 Vou ver com a equipe o que está acontecendo na sua conta e já te respondo por aqui.')
+    await registrar('print', tel, user_id, true, { veredito, r: 'erro/verificação: equipe ajuda' })
     return
   }
   if (veredito.veredito === 'duvida') {
