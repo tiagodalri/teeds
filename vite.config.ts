@@ -477,6 +477,13 @@ export default defineConfig({
               .replace(/<script src="(?:\.\.\/)+captura\.js"><\/script>/, () => `<script>${comum}</script>`))
           }
           rmSync(join(destinoSuperLive, 'superlive.css'), { force: true })
+          // 08/12/2026 (Tiago: "pq ainda tem gente se cadastrando nessa super live? ja foi"): a live foi em 29/11.
+          // /superlive, /v/superlive e /n/superlive (e os curtos /v/sl-stories...) passam a abrir o cadastro normal
+          // do parceiro. O ?o= segue (Central de rastreio) e as marcações dizem que veio da Super Live encerrada.
+          // Como o caminho deixa de ser /superlive, a ficha não vira "Super Live" (teeds_lead_pendente) e o e-mail
+          // "sua vaga está garantida, domingo 29/11" não sai mais. A página original fica em superlive-globalfly/.
+          const encerrada = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex"><meta name="theme-color" content="#030A15"><title>${NOME_CURTO[MARCA.id] ?? MARCA.nome}</title><script>(function(){var q=new URLSearchParams(location.search),m=location.pathname.match(/^\\/([a-z0-9]{1,20})\\/superlive(\\/|$)/),o=(q.get('o')||'').toLowerCase(),c=o.replace(/^sl-[a-z]+-/,'')||'direto',d={utm_source:'superlive',utm_medium:c,utm_campaign:'superlive-encerrada'};for(var k in d)if(!q.has(k))q.set(k,d[k]);q.set('cadastro','1');if(m&&!q.has('parceiro'))q.set('parceiro',m[1]);location.replace('/?'+q.toString()+location.hash)})()</script><noscript><meta http-equiv="refresh" content="0; url=/?cadastro=1"></noscript><style>html,body{margin:0;min-height:100%;background:#030A15}</style></head><body></body></html>`
+          for (const pagina of ['index.html', 'obrigado/index.html']) writeFileSync(join(destinoSuperLive, pagina), encerrada)
         }
         // Funil do webinário (30/11/2026, Tiago + Naor): 7 páginas em /n/<página>/ e /v/<página>/
         // (aula → horario → confirmado → sala → planos → ativar → pronto). Estilo e scripts embutidos
