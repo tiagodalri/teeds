@@ -1101,37 +1101,44 @@ async function aoConversa(b: any): Promise<Record<string, any>> {
  */
 const ESPERA_DA_EQUIPE = 120
 async function aoRonda(): Promise<Record<string, unknown>> {
-  const desde = Math.floor(Date.now() / 1000) - 6 * 3600
-  const linhas = (await banco(`wpp_atendimento?etapa3_em=is.null&user_ns=not.is.null&respondido_ts=gt.${desde}&select=telefone,user_ns,print_em&order=respondido_ts.desc&limit=40`).catch(() => [])) as any[]
+  // UMA chamada por ronda: a API do NicoChat dá 1.000 chamadas por hora para o canal inteiro (atendimento incluído), e
+  // olhar contato por contato de minuto em minuto comeria esse teto. A lista já traz pausa, etiquetas e quem falou por último.
+  const d = await nico('subscribers?limit=100&is_last_message_in_last_24h=yes')
+  const lista = ((d?.data ?? []) as any[]).filter((x) => Number(x.paused_diff_seconds ?? 0) > 0 && x.last_message_type === 'in')
   const retomados: string[] = []
-  for (const l of linhas) {
+  for (const x of lista) {
     if (retomados.length >= 3) break                                                        // o resto fica para a ronda do minuto seguinte
+    const tags = ((x.tags ?? []) as any[]).map((t) => String(t?.name ?? ''))
+    const tel = digitos(x.phone), user_ns = String(x.user_ns ?? '')
+    if (!tel || !user_ns || !tags.some((t) => ETIQUETAS_DO_FUNIL.includes(t)) || tags.includes('precisa-humano')) continue
+    // filtro grosso pela hora da lista (horário de Brasília), para não gastar chamada com quem acabou de escrever nem com
+    // conversa velha; se a hora vier estranha (no futuro), não filtra e deixa a conferência fina decidir
+    const idade = Date.now() / 1000 - Date.parse(String(x.last_message_at ?? '').replace(' ', 'T') + '-03:00') / 1000
+    if (Number.isFinite(idade) && idade > -60 && (idade < ESPERA_DA_EQUIPE - 15 || idade > 6 * 3600 + 600)) continue
     try {
-      const c = await contatoPorNs(String(l.user_ns))
-      if (!c || !c.pausado || !doFunil(c) || c.tags.includes('precisa-humano')) continue
-      const ms = await mensagens(c.user_ns, 12)
+      const ms = await mensagens(user_ns, 12)
       const deNos = ms.find((m) => m.type === 'agent' || m.type === 'out')                 // a nossa mensagem mais nova
       const doLead = ms.filter((m) => m.type === 'in' && Number(m.ts) > Number(deNos?.ts ?? 0))
       if (!doLead.length) continue                                                          // a equipe falou por último: espera o lead
       const maisNova = Math.max(...doLead.map((m) => Number(m.ts))), agora = Date.now() / 1000
       if (agora - maisNova < ESPERA_DA_EQUIPE || agora - maisNova > 6 * 3600) continue      // dá tempo de a equipe responder; mensagem velha demais fica com a equipe
-      await nico('subscriber/resume-bot', 'POST', { user_ns: c.user_ns })
+      await nico('subscriber/resume-bot', 'POST', { user_ns })
       const midia = doLead.some((m) => ['image', 'file'].includes(tipoDe(m)))
-      await registrar('retomada', String(l.telefone), null, true, { motivo: 'o lead respondeu a uma mensagem manual e ficou sem retorno', mensagens: doLead.length, midia })
+      await registrar('retomada', tel, null, true, { motivo: 'o lead respondeu a uma mensagem manual e ficou sem retorno', mensagens: doLead.length, midia })
       if (midia) {
         // print ou comprovante mandado durante a pausa: a conferência responde (e marca essas mensagens como atendidas)
-        await aoPrint({ user_ns: c.user_ns, forcar: true })
-        await guardar(String(l.telefone), { respondido_ts: Math.floor(maisNova) })
+        await aoPrint({ user_ns, forcar: true })
+        await guardar(tel, { respondido_ts: Math.floor(maisNova) })
       } else {
-        const r = await aoConversa({ user_ns: c.user_ns, forcar: true, semEspera: true })
-        await registrar('conversa', String(l.telefone), null, r.fim === 'respondido', { ...r, origem: 'ronda' })
+        const r = await aoConversa({ user_ns, forcar: true, semEspera: true })
+        await registrar('conversa', tel, null, r.fim === 'respondido', { ...r, origem: 'ronda' })
       }
-      retomados.push(String(l.telefone))
+      retomados.push(tel)
     } catch (e) {
-      await registrar('retomada', String(l.telefone), null, false, { erro: String((e as Error)?.message ?? e).slice(0, 300) })
+      await registrar('retomada', tel, null, false, { erro: String((e as Error)?.message ?? e).slice(0, 300) })
     }
   }
-  return { vistos: linhas.length, retomados }
+  return { vistos: ((d?.data ?? []) as any[]).length, pausados_esperando: lista.length, retomados }
 }
 
 /* ------------------------------------------------------------------ entrada */
