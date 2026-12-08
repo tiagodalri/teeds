@@ -56,7 +56,6 @@ function comRastreio(texto: string, user_ns: string): string {
   const c = codigoDoLead(user_ns)
   let t = texto
     .replace(/https?:\/\/bit\.ly\/aberturadecontaderiv/gi, CURTO('corretora'))
-    .replace(/https?:\/\/chat\.whatsapp\.com\/KWk0g33mPzYL6ZUqU89Xue/g, CURTO('grupo'))
     .replace(/https?:\/\/globalflytrade\.com\/v\/inicio[^\s)]*/gi, CURTO('plataforma'))
   if (c) t = t.replace(new RegExp(`(https://globalflytrade\\.com/v/(?:${CURTOS.join('|')}))(?![A-Za-z0-9_/?-])`, 'g'), `$1?${c}`)
   return t
@@ -310,7 +309,9 @@ const ESQUEMA_CONVERSA = {
 const LINKS = {
   corretora: CURTO('corretora'),
   entrar: CURTO('plataforma'),
-  comunidade: CURTO('grupo'),
+  // o convite do grupo vai direto (08/12/2026): pelo link curto o lead sairia do WhatsApp e tocaria mais duas vezes
+  // para entrar. A página /v/grupo já existe: para rastrear esse clique, trocar por CURTO('grupo').
+  comunidade: 'https://chat.whatsapp.com/KWk0g33mPzYL6ZUqU89Xue',
 }
 // O roteiro do atendimento (as regras do arquivo Prompt_NicoChat_Global_Fly_Trade.md, 07/12/2026, menos a de se
 // identificar como assistente virtual: o Tiago pediu que a conversa pareça ser do próprio Victor). A base de perguntas e
