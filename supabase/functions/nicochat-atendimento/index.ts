@@ -29,6 +29,9 @@
 //
 // A I.A.: o Gemini (GEMINI_API_KEY de config_servicos) primeiro; de reserva o Claude (claude-opus-5-5, ANTHROPIC_API_KEY),
 // que hoje pede verificação de identidade na conta da Anthropic.
+// OpenAI paga (08/12/2026, Tiago: "quero ir pro pago da OpenAI... troque apenas depois que eu assinar"): só entra quando
+// config_servicos tem NICOCHAT_IA = openai E a chave OPENAI_API_KEY. Ligada, ela responde primeiro (conversa, print e
+// áudio) e o Gemini vira a reserva; desligada ou sem chave, tudo segue como antes. Volta-se atrás apagando NICOCHAT_IA.
 // Nenhuma chave volta na resposta. O que acontece fica em wpp_atendimento e wpp_atendimento_log.
 
 import Anthropic from 'npm:@anthropic-ai/sdk'
@@ -87,7 +90,7 @@ let configEm = 0
 async function config(): Promise<Record<string, string>> {
   // vale 60 s: dá para trocar a base, o roteiro ou a ordem dos modelos em config_servicos sem republicar
   if (configCache && Date.now() - configEm < 60_000) return configCache
-  const linhas = await banco('config_servicos?chave=in.(NICOCHAT_API_KEY,NICOCHAT_WEBHOOK_SEGREDO,ANTHROPIC_API_KEY,GEMINI_API_KEY,NICOCHAT_BASE_VICTOR,NICOCHAT_PROMPT,NICOCHAT_MODELOS_CONVERSA,NICOCHAT_MODELOS_VISAO,NICOCHAT_MODELOS_AUDIO,NICOCHAT_MENSAGENS_QUERY,NICOCHAT_PROIBIDAS)&select=chave,valor') as Array<{ chave: string; valor: string }>
+  const linhas = await banco('config_servicos?chave=in.(NICOCHAT_API_KEY,NICOCHAT_WEBHOOK_SEGREDO,ANTHROPIC_API_KEY,GEMINI_API_KEY,NICOCHAT_BASE_VICTOR,NICOCHAT_PROMPT,NICOCHAT_MODELOS_CONVERSA,NICOCHAT_MODELOS_VISAO,NICOCHAT_MODELOS_AUDIO,NICOCHAT_MENSAGENS_QUERY,NICOCHAT_PROIBIDAS,OPENAI_API_KEY,NICOCHAT_IA,NICOCHAT_OPENAI_MODELO,NICOCHAT_OPENAI_MODELO_VISAO,NICOCHAT_OPENAI_MODELO_AUDIO,NICOCHAT_OPENAI_ESFORCO)&select=chave,valor') as Array<{ chave: string; valor: string }>
   configCache = Object.fromEntries(linhas.map((l) => [l.chave, (l.valor ?? '').trim()]))
   configEm = Date.now()
   if (!configCache.ANTHROPIC_API_KEY) configCache.ANTHROPIC_API_KEY = Deno.env.get('ANTHROPIC_API_KEY') ?? ''
@@ -195,6 +198,64 @@ async function claudeJson(sistema: string, conteudo: any[], esquema: Record<stri
   return JSON.parse(texto)
 }
 
+/*
+  OpenAI (paga). Chamadas diretas à API Responses, sem biblioteca. Modelos trocáveis em config_servicos sem republicar:
+  NICOCHAT_OPENAI_MODELO (conversa), NICOCHAT_OPENAI_MODELO_VISAO (print), NICOCHAT_OPENAI_MODELO_AUDIO (transcrição),
+  NICOCHAT_OPENAI_ESFORCO (raciocínio: low por padrão, para responder rápido).
+*/
+const OPENAI_MODELO = 'gpt-6.2-sol'
+const OPENAI_MODELO_AUDIO = 'gpt-transcribe'
+/** true só com a chave guardada E a troca ligada (NICOCHAT_IA = openai) */
+async function usaOpenAI(): Promise<boolean> {
+  const c = await config()
+  return (c.NICOCHAT_IA ?? '').toLowerCase() === 'openai' && !!c.OPENAI_API_KEY
+}
+/** a saída estruturada da OpenAI exige todos os campos em "required": completa a lista com o que faltar */
+function esquemaEstrito(esquema: Record<string, any>): Record<string, any> {
+  return { ...esquema, additionalProperties: false, required: Object.keys(esquema.properties ?? {}) }
+}
+async function openaiJson(sistema: string, conteudo: any[], esquema: Record<string, any>, nome: string, modelo: string): Promise<any> {
+  const { OPENAI_API_KEY, NICOCHAT_OPENAI_ESFORCO } = await config()
+  if (!OPENAI_API_KEY) throw new Error('sem OPENAI_API_KEY')
+  const r = await fetch('https://api.openai.com/v1/responses', {
+    method: 'POST', signal: AbortSignal.timeout(40_000),
+    headers: { Authorization: `Bearer ${OPENAI_API_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: modelo,
+      input: [{ role: 'system', content: sistema }, { role: 'user', content: conteudo }],
+      text: { format: { type: 'json_schema', name: nome, schema: esquemaEstrito(esquema), strict: true } },
+      reasoning: { effort: NICOCHAT_OPENAI_ESFORCO || 'low' },
+      max_output_tokens: 4096,
+    }),
+  })
+  if (!r.ok) throw new Error(`openai ${modelo} ${r.status} ${(await r.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 160)}`)
+  const d = await r.json().catch(() => null)
+  const pecas = ((d?.output ?? []) as any[]).filter((o) => o?.type === 'message').flatMap((o) => (o.content ?? []) as any[])
+  if (pecas.some((c) => c?.type === 'refusal')) throw new Error('openai recusou')
+  const texto = pecas.filter((c) => c?.type === 'output_text').map((c) => String(c.text ?? '')).join('')
+  if (!texto) throw new Error(`openai ${modelo}: resposta sem texto (${String(d?.status ?? '')} ${String(d?.incomplete_details?.reason ?? '')})`)
+  const o = JSON.parse(texto)
+  if (!o || typeof o !== 'object' || Array.isArray(o)) throw new Error('openai: formato')
+  o.modelo = modelo
+  return o
+}
+/** transcrição de áudio pela OpenAI (arquivo completo; o OGG do WhatsApp entra direto) */
+async function openaiTranscrever(buf: Uint8Array, tipo: string): Promise<string> {
+  const { OPENAI_API_KEY, NICOCHAT_OPENAI_MODELO_AUDIO } = await config()
+  if (!OPENAI_API_KEY) throw new Error('sem OPENAI_API_KEY')
+  const ext = /mpeg|mp3/.test(tipo) ? 'mp3' : /mp4|m4a|aac/.test(tipo) ? 'm4a' : /wav/.test(tipo) ? 'wav' : /webm/.test(tipo) ? 'webm' : 'ogg'
+  const corpo = new FormData()
+  corpo.append('file', new Blob([buf as unknown as BlobPart], { type: tipo }), `audio.${ext}`)
+  corpo.append('model', NICOCHAT_OPENAI_MODELO_AUDIO || OPENAI_MODELO_AUDIO)
+  corpo.append('languages[]', 'pt')
+  const r = await fetch('https://api.openai.com/v1/audio/transcriptions', {
+    method: 'POST', signal: AbortSignal.timeout(40_000), headers: { Authorization: `Bearer ${OPENAI_API_KEY}` }, body: corpo,
+  })
+  if (!r.ok) throw new Error(`openai áudio ${r.status} ${(await r.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 160)}`)
+  const d = await r.json().catch(() => null)
+  return String(d?.text ?? '').trim()
+}
+
 // A ordem dos modelos do Gemini. Cada modelo tem a sua cota gratuita por dia: sem cota (429), sobrecarregado (503),
 // fora (404) ou lento demais: tenta o seguinte; se todos falharem, espera um pouco e dá mais uma volta.
 const MODELOS_PADRAO = ['gemini-3.5-flash', 'gemini-flash-lite-latest', 'gemini-3.5-flash-lite', 'gemini-3.8-flash']
@@ -271,12 +332,25 @@ Em "descricao", diga em uma ou duas frases o que a imagem mostra (tela, textos p
 
 async function conferirPrint(imagem: { base64: string; tipo: string }) {
   const pedido = 'Confira este print e responda no formato pedido.'
+  // a OpenAI primeiro, quando ligada; se falhar, segue a fila de sempre (Gemini e, de reserva, o Claude)
+  let erroOpenai = ''
+  if (await usaOpenAI()) {
+    try {
+      const c = await config()
+      const v = await openaiJson(SISTEMA_PRINT, [
+        { type: 'input_text', text: pedido },
+        { type: 'input_image', image_url: `data:${imagem.tipo};base64,${imagem.base64}`, detail: 'high' },
+      ], ESQUEMA_PRINT, 'print', c.NICOCHAT_OPENAI_MODELO_VISAO || c.NICOCHAT_OPENAI_MODELO || OPENAI_MODELO)
+      if (!['aprovado', 'duvida', 'recusado'].includes(v?.veredito)) throw new Error('openai: veredito inválido')
+      return { ...v, ia: 'openai' }
+    } catch (e) { console.error('openai print', e); erroOpenai = String((e as Error)?.message ?? e).slice(0, 160) }
+  }
   // o Gemini primeiro (a conta da Anthropic pede verificação de identidade desde 24/11/2026); o Claude de reserva
   try {
     const v = await geminiJson(SISTEMA_PRINT + `\nFormato: {"veredito":"aprovado|duvida|recusado","tipo":"saldo_deriv|comprovante_deposito|erro_ou_verificacao|outro","valor":number|null,"moeda":string|null,"conta_demo":boolean,"motivo":string,"descricao":string}`,
       [{ inlineData: { mimeType: imagem.tipo, data: imagem.base64 } }, { text: pedido }], await modelosDe('NICOCHAT_MODELOS_VISAO'))
     if (!['aprovado', 'duvida', 'recusado'].includes(v?.veredito)) throw new Error('gemini: veredito inválido')
-    return { ...v, ia: 'gemini' }
+    return { ...v, ia: 'gemini', ...(erroOpenai ? { erro_openai: erroOpenai } : {}) }
   } catch (e) {
     console.error('gemini print', e)
     const v = await claudeJson(SISTEMA_PRINT, [
@@ -386,6 +460,14 @@ async function proibidosEm(texto: string): Promise<string[]> {
 async function responderConversa(pedido: string): Promise<{ intencao: string; resposta: string; modelo: string; nome?: string }> {
   const sistema = await roteiro()
   const validas = ['abriu_conta', 'duvida_respondida', 'precisa_humano', 'sem_resposta']
+  // a OpenAI primeiro, quando ligada; se falhar, o lead não fica sem resposta: segue a fila de sempre
+  if (await usaOpenAI()) {
+    try {
+      const r = await openaiJson(sistema, [{ type: 'input_text', text: pedido }], ESQUEMA_CONVERSA, 'conversa', (await config()).NICOCHAT_OPENAI_MODELO || OPENAI_MODELO)
+      if (!validas.includes(r?.intencao)) throw new Error('openai: intenção inválida')
+      return { intencao: r.intencao, resposta: String(r.resposta ?? ''), modelo: String(r.modelo ?? 'openai'), nome: String(r.nome ?? '') }
+    } catch (e) { console.error('openai conversa', e) }
+  }
   try {
     const r = await geminiJson(sistema, [{ text: pedido }], await modelosDe('NICOCHAT_MODELOS_CONVERSA'))
     if (!validas.includes(r?.intencao)) throw new Error('gemini: intenção inválida')
@@ -590,6 +672,10 @@ async function transcreverUrl(url: string): Promise<string> {
   if (buf.length > 15_000_000) throw new Error('áudio grande demais')
   let tipo = (r.headers.get('content-type') ?? '').split(';')[0].trim()
   if (!/^audio\//.test(tipo)) tipo = 'audio/ogg'
+  // a OpenAI primeiro, quando ligada; se falhar ou vier vazio, o Gemini transcreve
+  if (await usaOpenAI()) {
+    try { const t = await openaiTranscrever(buf, tipo); if (t) return t.slice(0, 1800) } catch (e) { console.error('openai áudio', e) }
+  }
   let bin = ''
   for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000))
   const v = await geminiJson('Você transcreve áudios de WhatsApp em português do Brasil, fielmente, sem resumir nem corrigir o sentido. Formato: {"texto": string}. Áudio sem fala ou ininteligível: {"texto": ""}.',
@@ -964,6 +1050,14 @@ Deno.serve(async (req) => {
     const saida: Record<string, unknown> = {}
     try { saida.claude = await claudeJson(SISTEMA_CONVERSA, [{ type: 'text', text: 'Lead: quanto custa?' }], ESQUEMA_CONVERSA, 'low') } catch (e) { saida.claude_erro = String((e as Error).message).slice(0, 300) }
     try { saida.gemini = await geminiJson(SISTEMA_CONVERSA, [{ text: 'Lead: quanto custa?' }]) } catch (e) { saida.gemini_erro = String((e as Error).message).slice(0, 300) }
+    // a OpenAI é testada sempre que a chave existir, mesmo com a troca desligada: é assim que se confere a chave ANTES de ligar
+    const c = await config()
+    saida.openai_ligada = await usaOpenAI()
+    saida.openai_tem_chave = !!c.OPENAI_API_KEY
+    if (c.OPENAI_API_KEY) {
+      const t0 = Date.now()
+      try { saida.openai = await openaiJson(await roteiro(), [{ type: 'input_text', text: 'Lead: quanto custa?' }], ESQUEMA_CONVERSA, 'conversa', c.NICOCHAT_OPENAI_MODELO || OPENAI_MODELO); saida.openai_ms = Date.now() - t0 } catch (e) { saida.openai_erro = String((e as Error).message).slice(0, 300) }
+    }
     return json(saida)
   }
   if (b.acao === 'teste-modelos') {
