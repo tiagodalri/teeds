@@ -21,6 +21,14 @@ import { vitrine } from './parceiro'
 const PIXELS: Partial<Record<string, Record<string, string>>> = {
   globalfly: { n: '1625935188283999', v: '1104312792216322' },
 }
+/**
+ * Pixels a mais do parceiro, só no navegador (08/12/2026, Tiago: anúncios do /v na conta Benz Motors,
+ * BM Victor Cordeiro): o Pixel - Cordeiro VELOC recebe os mesmos eventos (PageView, Contact do
+ * "Garantir minha vaga" etc.) para otimizar os anúncios dessa conta. O servidor segue só no principal.
+ */
+const PIXELS_EXTRAS: Partial<Record<string, Record<string, string[]>>> = {
+  globalfly: { v: ['1196194908529846'] },
+}
 /** O número do pixel do parceiro nesta plataforma, se ele tiver um. */
 export const pixelDoParceiro = (marca: string, codigo: string): string | null => PIXELS[marca]?.[codigo] ?? null
 const PADRAO = new Set(['PageView', 'ViewContent', 'Lead', 'CompleteRegistration', 'Contact', 'Schedule', 'Subscribe', 'InitiateCheckout', 'AddToCart', 'CustomizeProduct', 'StartTrial', 'AddPaymentInfo', 'Purchase', 'Search', 'AddToWishlist', 'SubmitApplication'])
@@ -64,7 +72,10 @@ function carregar(): boolean {
     const s = document.createElement('script'); s.async = true; s.src = 'https://connect.facebook.net/en_US/fbevents.js'
     document.head.appendChild(s)
   }
-  window.fbq('init', id, dadosDoPixel())
+  const dados = dadosDoPixel()
+  window.fbq('init', id, dados)
+  // o track sem id vai para todos os pixels iniciados, então os extras recebem os mesmos eventos
+  for (const extra of PIXELS_EXTRAS[MARCA.id]?.[vitrine()] ?? []) window.fbq('init', extra, dados)
   window.fbq('track', 'PageView')
   pronto = true
   return true
