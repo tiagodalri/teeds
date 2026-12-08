@@ -327,11 +327,13 @@ Regras:
 - "duvida": parece depósito mas está ilegível, cortado, sem destino claro, com sinais de edição ou qualquer incerteza. Na dúvida, "duvida" (a equipe confere).
 - Tela de ERRO, aviso de verificação, pedido de documentos ou depósito recusado/pendente na Deriv ou no banco: veredito "duvida" e tipo "erro_ou_verificacao" (o lead está pedindo ajuda; a equipe responde).
 O valor mínimo da corretora é 10 dólares, mas NÃO recuse por valor baixo: só registre o valor.
+O comprovante pode chegar como imagem ou como arquivo PDF (o que o banco ou a corretora geram): vale igual. Onde este texto diz "imagem", leia "imagem ou PDF".
 Em "motivo", explique em uma frase curta, em português, por que deu esse veredito.
 Em "descricao", diga em uma ou duas frases o que a imagem mostra (tela, textos principais, mensagem de erro se houver), sem dados pessoais.`
 
 async function conferirPrint(imagem: { base64: string; tipo: string }) {
-  const pedido = 'Confira este print e responda no formato pedido.'
+  const pdf = imagem.tipo === 'application/pdf'
+  const pedido = pdf ? 'Confira este comprovante em PDF e responda no formato pedido.' : 'Confira este print e responda no formato pedido.'
   // a OpenAI primeiro, quando ligada; se falhar, segue a fila de sempre (Gemini e, de reserva, o Claude)
   let erroOpenai = ''
   if (await usaOpenAI()) {
@@ -339,7 +341,8 @@ async function conferirPrint(imagem: { base64: string; tipo: string }) {
       const c = await config()
       const v = await openaiJson(SISTEMA_PRINT, [
         { type: 'input_text', text: pedido },
-        { type: 'input_image', image_url: `data:${imagem.tipo};base64,${imagem.base64}`, detail: 'high' },
+        pdf ? { type: 'input_file', filename: 'comprovante.pdf', file_data: `data:application/pdf;base64,${imagem.base64}` }
+          : { type: 'input_image', image_url: `data:${imagem.tipo};base64,${imagem.base64}`, detail: 'high' },
       ], ESQUEMA_PRINT, 'print', c.NICOCHAT_OPENAI_MODELO_VISAO || c.NICOCHAT_OPENAI_MODELO || OPENAI_MODELO)
       if (!['aprovado', 'duvida', 'recusado'].includes(v?.veredito)) throw new Error('openai: veredito inválido')
       return { ...v, ia: 'openai' }
@@ -354,20 +357,28 @@ async function conferirPrint(imagem: { base64: string; tipo: string }) {
   } catch (e) {
     console.error('gemini print', e)
     const v = await claudeJson(SISTEMA_PRINT, [
-      { type: 'image', source: { type: 'base64', media_type: imagem.tipo, data: imagem.base64 } },
+      pdf ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: imagem.base64 } }
+        : { type: 'image', source: { type: 'base64', media_type: imagem.tipo, data: imagem.base64 } },
       { type: 'text', text: pedido },
     ], ESQUEMA_PRINT, 'medium')
     return { ...v, ia: 'claude', erro_gemini: String((e as Error)?.message ?? e).slice(0, 160) }
   }
 }
 
-async function baixarImagem(url: string): Promise<{ base64: string; tipo: string }> {
+const TIPO_NAO_ACEITO = 'arquivo que não é imagem nem PDF'
+/** Baixa o print (imagem) ou o comprovante em PDF (08/12/2026: lead que manda o PDF do banco em vez da foto da tela).
+ *  arquivo = a mensagem veio como arquivo: só serve se for PDF ou imagem de verdade (confere pelos primeiros bytes). */
+async function baixarImagem(url: string, arquivo = false): Promise<{ base64: string; tipo: string }> {
   const r = await fetch(url)
   if (!r.ok) throw new Error(`imagem ${r.status}`)
   const buf = new Uint8Array(await r.arrayBuffer())
   if (buf.length > 4_800_000) throw new Error('imagem grande demais')
   let tipo = (r.headers.get('content-type') ?? '').split(';')[0].trim()
-  if (!/^image\/(jpeg|png|gif|webp)$/.test(tipo)) {
+  const ePdf = buf[0] === 0x25 && buf[1] === 0x50 && buf[2] === 0x44 && buf[3] === 0x46               // "%PDF"
+  const eImagem = (buf[0] === 0xff && buf[1] === 0xd8) || (buf[0] === 0x89 && buf[1] === 0x50) || (buf[0] === 0x47 && buf[1] === 0x49) || (buf[0] === 0x52 && buf[1] === 0x49)
+  if (ePdf) tipo = 'application/pdf'
+  else if (arquivo && !eImagem) throw new Error(TIPO_NAO_ACEITO)
+  else if (!/^image\/(jpeg|png|gif|webp)$/.test(tipo)) {
     tipo = buf[0] === 0x89 ? 'image/png' : buf[0] === 0x52 ? 'image/webp' : buf[0] === 0x47 ? 'image/gif' : 'image/jpeg'
   }
   let bin = ''
@@ -524,14 +535,18 @@ async function aoPrint(b: any) {
   }
 
   // a imagem mais nova que o lead mandou (a mensagem pode levar uns segundos para aparecer na API)
-  let url = '', imgId = '', legenda = ''
+  // (vale também o comprovante mandado como ARQUIVO, em geral o PDF do banco; forcar = reprocessar um mais antigo)
+  let url = '', imgId = '', legenda = '', arquivo = false
   for (let i = 0; i < 4 && !url; i++) {
     if (i) await dormir(4000)
     const l = await mensagens(contato.user_ns).catch(() => [])
-    const img = l.find((m) => m.type === 'in' && (m.msg_type === 'image' || m.payload?.type === 'image') && m.payload?.url && Number(m.ts) > Number(ja?.reinicio_ts ?? 0))
-    if (img && Date.now() / 1000 - Number(img.ts) < 15 * 60) { url = img.payload.url; imgId = String(img.id ?? ''); legenda = legendaDe(img) }
+    const img = l.find((m) => m.type === 'in' && ['image', 'file'].includes(String(m.msg_type || m.payload?.type)) && m.payload?.url && Number(m.ts) > Number(ja?.reinicio_ts ?? 0))
+    if (img && (b.forcar === true || Date.now() / 1000 - Number(img.ts) < 15 * 60)) {
+      url = img.payload.url; imgId = String(img.id ?? ''); arquivo = String(img.msg_type || img.payload?.type) === 'file'; legenda = arquivo ? '' : legendaDe(img)
+    }
   }
   if (!url) { await registrar('print', tel, null, false, { motivo: 'imagem não encontrada na API' }); return }
+  const oque = arquivo ? 'comprovante' : 'print'
 
   // o lead pode mandar o nome e o e-mail na legenda do print
   if (legenda && !ja?.cadastro_pedido_em) {
@@ -541,13 +556,29 @@ async function aoPrint(b: any) {
   }
 
   let veredito: any
-  try { veredito = await conferirPrint(await baixarImagem(url)) } catch (e) {
+  try { veredito = await conferirPrint(await baixarImagem(url, arquivo)) } catch (e) {
+    if (String((e as Error)?.message ?? e) === TIPO_NAO_ACEITO) {
+      // arquivo que não é imagem nem PDF (planilha, documento de texto...): pede do jeito que dá para conferir
+      await mandarTexto(contato.user_ns, 'Recebi o seu arquivo! Só que por aqui eu consigo conferir imagem ou PDF.\n\nMe manda um print (a foto da tela) do saldo da sua conta real na corretora, ou o comprovante do depósito em PDF?')
+      await guardar(tel, { print_veredito: { veredito: 'recusado', tipo: 'outro', motivo: TIPO_NAO_ACEITO } })
+      await registrar('print', tel, ja?.user_id ?? null, true, { r: 'arquivo que não é imagem nem PDF: pedi o print' })
+      return
+    }
     // a conferência inteira falhou (I.A. fora do ar ou imagem que não baixou): o lead não fica sem resposta e a equipe confere
     await guardar(tel, { print_veredito: { veredito: 'duvida', tipo: 'outro', motivo: `conferência falhou: ${String((e as Error)?.message ?? e).slice(0, 160)}` } })
     await etiquetar(contato.user_ns, 'print-conferir')
-    await mandarTexto(contato.user_ns, 'Recebi o seu print! Vou conferir aqui e já te dou retorno.')
+    await mandarTexto(contato.user_ns, `Recebi o seu ${oque}! Vou conferir aqui e já te dou retorno.`)
     await registrar('print', tel, ja?.user_id ?? null, false, { r: 'conferência falhou: equipe confere', erro: String((e as Error)?.message ?? e).slice(0, 300) })
     return
+  }
+  if (arquivo) veredito = { ...veredito, arquivo: 'pdf' }
+  // Quem já mandou comprovante de depósito não precisa do passo que ensina a depositar (08/12/2026: um lead mandou o PDF
+  // e, quando avisou "já está feito", recebeu o vídeo do Pix). O comprovante que parece depósito (aprovado ou em
+  // conferência) marca a Etapa 2 como resolvida: nem a palavra-chave, nem a I.A., nem o lembrete de 2 h mandam mais.
+  const pareceDeposito = veredito.veredito === 'aprovado' || (veredito.veredito === 'duvida' && ['saldo_deriv', 'comprovante_deposito'].includes(veredito.tipo))
+  if (pareceDeposito && !ja?.etapa3_em && !contato.tags.includes('etapa-2-enviada')) {
+    veredito = { ...veredito, sem_tutorial: true }
+    await etiquetar(contato.user_ns, 'etapa-2-enviada')
   }
   await guardar(tel, { user_ns: contato.user_ns, print_em: new Date().toISOString(), print_url: url, print_veredito: veredito })
   const cliente = (await rpc('wpp_cliente_por_telefone', { p_tel: tel, p_marca: 'globalfly' }) as any[])[0] ?? null
@@ -568,7 +599,7 @@ async function aoPrint(b: any) {
   }
 
   if (veredito.veredito === 'aprovado') {
-    const r = await comPrintAprovado(contato, tel, 'print-ia')
+    const r = await comPrintAprovado(contato, tel, 'print-ia', arquivo ? 'Comprovante' : 'Print')
     await registrar('print', tel, user_id, true, { veredito, r })
     return
   }
@@ -581,7 +612,7 @@ async function aoPrint(b: any) {
   }
   if (veredito.veredito === 'duvida') {
     await etiquetar(contato.user_ns, 'print-conferir')
-    await mandarTexto(contato.user_ns, 'Recebi o seu print! Vou conferir aqui e já te dou retorno.')
+    await mandarTexto(contato.user_ns, `Recebi o seu ${oque}! Vou conferir aqui e já te dou retorno.`)
     await registrar('print', tel, user_id, true, { veredito, r: 'equipe confere' })
     return
   }
@@ -589,7 +620,7 @@ async function aoPrint(b: any) {
   const recusas = Number(ja?.print_veredito?.recusas ?? 0) + 1
   await guardar(tel, { print_veredito: { ...veredito, recusas } })
   if (recusas <= 2) {
-    await mandarTexto(contato.user_ns, `Não consegui confirmar o depósito por essa imagem 🤔\n\nMe manda o print do *saldo da sua conta REAL* dentro da Deriv (o valor aparece no topo da tela), ou o comprovante do Pix para a Deriv.${veredito.conta_demo ? '\n\nObs.: essa parece ser a conta *demo*. Troca para a conta real antes de tirar o print.' : ''}`)
+    await mandarTexto(contato.user_ns, `Não consegui confirmar o depósito por ${arquivo ? 'esse arquivo' : 'essa imagem'} 🤔\n\nMe manda o print do *saldo da sua conta REAL* dentro da Deriv (o valor aparece no topo da tela), ou o comprovante do Pix para a Deriv.${veredito.conta_demo ? '\n\nObs.: essa parece ser a conta *demo*. Troca para a conta real antes de tirar o print.' : ''}`)
   } else {
     await etiquetar(contato.user_ns, 'print-conferir')
   }
@@ -660,6 +691,7 @@ async function aoEtapa2(b: any) {
   await dormir(4000)                                              // a resposta do agente sai antes (e a palavra-chave, se pegou, já marcou)
   const agora = await contatoPorNs(contato.user_ns)
   if (!agora || agora.tags.includes('etapa-2-enviada')) { await registrar('etapa2', tel, null, true, { motivo: 'já tinha recebido' }); return }
+  if (agora.tags.includes('print-aprovado') || agora.tags.includes('print-conferir')) { await registrar('etapa2', tel, null, true, { motivo: 'já mandou comprovante: passo do depósito dispensado' }); return }
   await mandarFluxo(contato.user_ns, SUBFLUXO.etapa2)
   await registrar('etapa2', tel, null, true, { origem: 'agente-nicochat' })
 }
@@ -734,6 +766,7 @@ function linhaDaConversa(m: any, tr: Record<string, string>, nova: boolean): str
     if (tipo === 'text') return `${p}Lead: ${textoDe(m).slice(0, 900)}`
     if (tipo === 'audio') return `${p}Lead (áudio): ${sabido || (nova ? '[áudio que não deu para ouvir]' : '[áudio]')}`
     if (tipo === 'image') return `${p}Lead (imagem${legendaDe(m) ? `, com a legenda "${legendaDe(m).slice(0, 300)}"` : ''}): ${sabido || '[imagem]'}`
+    if (tipo === 'file') return `${p}Lead (arquivo, em geral o comprovante em PDF): ${sabido || '[arquivo]'}`
     return `${p}Lead: [mandou ${tipo}]`
   }
   const quem = m.type === 'agent' ? 'Victor (mensagem manual dele ou da equipe)' : 'Victor (você)'
@@ -835,7 +868,7 @@ async function criarAcesso(contato: Contato, tel: string): Promise<string> {
 }
 
 /** o print foi aprovado (pela I.A. ou pela equipe): com o e-mail em mãos cria o acesso; sem ele, pede o e-mail */
-async function comPrintAprovado(contato: Contato, tel: string, por: string): Promise<string> {
+async function comPrintAprovado(contato: Contato, tel: string, por: string, oque = 'Print'): Promise<string> {
   const reg = (await conversa(tel)) ?? {}
   await guardar(tel, { user_ns: contato.user_ns, ...(reg.print_aprovado_em ? {} : { print_aprovado_em: new Date().toISOString() }) })
   await etiquetar(contato.user_ns, 'print-aprovado')
@@ -849,8 +882,8 @@ async function comPrintAprovado(contato: Contato, tel: string, por: string): Pro
   if (!atual.email_informado) { await dormir(6000); atual = (await conversa(tel)) ?? {} }      // o e-mail pode estar chegando na mensagem seguinte
   if (atual.email_informado) return criarAcesso(contato, tel)
   await mandarTexto(contato.user_ns, atual.nome_informado
-    ? 'Print conferido ✅ Agora só falta o seu e-mail (o mesmo que você usou na corretora). Escreve ele aqui pra mim que eu já libero o seu acesso.'
-    : 'Print conferido ✅ Agora só falta o seu nome completo e o seu e-mail (o mesmo que você usou na corretora). Escreve aqui pra mim que eu já libero o seu acesso.')
+    ? `${oque} conferido ✅ Agora só falta o seu e-mail (o mesmo que você usou na corretora). Escreve ele aqui pra mim que eu já libero o seu acesso.`
+    : `${oque} conferido ✅ Agora só falta o seu nome completo e o seu e-mail (o mesmo que você usou na corretora). Escreve aqui pra mim que eu já libero o seu acesso.`)
   return 'pedi o e-mail'
 }
 
@@ -869,6 +902,7 @@ async function situacaoDoLead(c: Contato, tel: string): Promise<{ texto: string;
   const print = !!reg.print_aprovado_em || t.has('print-aprovado'), email = String(reg.email_informado ?? '')
   const l: string[] = []
   l.push(etapa3 ? '- Atendimento: já recebeu o login e a mensagem de boas-vindas (acesso liberado e link da comunidade).'
+    : etapa2 && reg.print_veredito?.sem_tutorial ? '- Atendimento: mandou o comprovante do depósito antes de receber o passo do depósito. Esse passo foi dispensado: ele já depositou, não ensine a depositar nem diga que vai mandar o próximo passo.'
     : etapa2 ? '- Atendimento: já avisou que tem conta na Deriv e já recebeu o passo do depósito (áudios, vídeo do Pix) com o pedido do print do saldo, do nome completo e do e-mail.'
     : '- Atendimento: recebeu só o primeiro passo (boas-vindas e o link da corretora). Ainda não recebeu o passo do depósito.')
   if (!temAcesso) {
@@ -1022,6 +1056,17 @@ async function aoConversa(b: any): Promise<Record<string, any>> {
 
   if (r.intencao === 'abriu_conta') {
     const tinha = c0.tags.includes('etapa-2-enviada'), tem = c1.tags.includes('etapa-2-enviada')
+    // já há comprovante (aprovado, em conferência ou acabando de chegar): o passo que ensina a depositar não sai;
+    // quem responde é a conferência do comprovante
+    const reg1 = (await conversa(tel)) ?? {}
+    const printEm = reg1.print_em ? Date.parse(reg1.print_em) / 1000 : 0
+    const conferindo = !!printEm && !reg1.print_veredito && Date.now() / 1000 - printEm < 180
+    // imagem ou arquivo que acabou de chegar e a conferência ainda não pegou (a que já foi recusada não segura nada)
+    const midia = [...todas].reverse().find((m) => m.type === 'in' && ['image', 'file'].includes(tipoDe(m)) && agora - Number(m.ts) < 180)
+    const naoPega = !!midia && Number(midia.ts) > printEm
+    if (!tem && (reg1.print_aprovado_em || c1.tags.includes('print-aprovado') || c1.tags.includes('print-conferir') || conferindo || naoPega)) {
+      return { ...saida, fim: 'não mandei o passo do depósito: o lead já mandou comprovante' }
+    }
     if (!tem) { if (resposta) await mandarTexto(c0.user_ns, resposta); await dormir(2500); await mandarFluxo(c0.user_ns, SUBFLUXO.etapa2) }
     else if (tinha) await mandarTexto(c0.user_ns, 'O passo do depósito está aqui em cima 👆 Se travar em alguma parte, me fala que eu te ajudo.')
     // (se a etiqueta entrou agora, a palavra-chave já disparou a Etapa 2: não mando nada por cima)
@@ -1044,6 +1089,11 @@ Deno.serve(async (req) => {
     // síncrono: o fluxo do NicoChat guarda o que volta e cola no fim dos links curtos (vazio = link sem código, que funciona igual)
     const c = await codigoDoLead(String(b.user_ns ?? ''))
     return json({ codigo: c, sufixo: c ? `?${c}` : '' })
+  }
+  if (b.acao === 'teste-print') {
+    // conferência de um print ou PDF pelo endereço dele, sem tocar em conversa nenhuma (para testar antes de valer)
+    try { return json(await conferirPrint(await baixarImagem(String(b.url ?? ''), b.arquivo === true))) }
+    catch (e) { return json({ erro: String((e as Error)?.message ?? e).slice(0, 400) }) }
   }
   if (b.acao === 'teste-ia') {
     // conferência de saúde: a I.A. responde? (sem mandar nada a ninguém)
