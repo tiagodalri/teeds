@@ -51,6 +51,28 @@ export function BotaoNovaAba({ classe = 'tema-btn' }: { classe?: string }) {
   )
 }
 
+/** O ícone de cada tela na aba (traço fino, como os do menu). */
+const ICONE_DA_TELA: Partial<Record<WorkspacePage, string>> = {
+  inicio: 'M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z',
+  operar: 'M4 17l5-5 4 3 7-8M15 7h5v5',
+  multiplicadores: 'M4 17l5-5 4 3 7-8M15 7h5v5',
+  robos: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18.5 15.5l.8 2 .7.7-.7.6-.8 2-.8-2-.7-.6.7-.7z',
+  aovivo: 'M12 13.2a1.2 1.2 0 1 0 0-2.4 1.2 1.2 0 0 0 0 2.4M8.2 8.2a5.4 5.4 0 0 0 0 7.6M15.8 8.2a5.4 5.4 0 0 1 0 7.6M5.4 5.4a9.3 9.3 0 0 0 0 13.2M18.6 5.4a9.3 9.3 0 0 1 0 13.2',
+  aulas: 'M9 7.5v9l7-4.5z',
+  gestao: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  monitoramento: 'M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5',
+  insights: 'M5 19V11M10 19V5M15 19v-6M20 19V9',
+  relatorios: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5',
+  noticias: 'M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2M8 9h5M8 13h5',
+  gerenciamento: 'M12 3v18M5 8h14M5 16h14',
+  perfil: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4.5 20a7.5 7.5 0 0 1 15 0',
+}
+const IconeDaTela = ({ tela }: { tela: WorkspacePage }) => (
+  <svg className="abp-icone" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d={ICONE_DA_TELA[tela] ?? 'M5 5h14v14H5z'} />
+  </svg>
+)
+
 const Cadeado = () => <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M6 11h12v9H6zM8 11V7a4 4 0 018 0v4" /></svg>
 
 export function AbasDaPlataforma({ telaPrincipal, fonte }: { telaPrincipal: WorkspacePage; /** Só o laboratório: o endereço de cada quadro. */ fonte?: (id: string, tela: WorkspacePage) => string }) {
@@ -164,6 +186,7 @@ export function AbasDaPlataforma({ telaPrincipal, fonte }: { telaPrincipal: Work
                 <button type="button" role="tab" aria-selected={on} className="abp-rotulo" onClick={() => irPara.current(a.id)}
                   title={prot ? `${nome(a)}: só você vê. Esta aba nunca vai para a transmissão.` : naTransmissao === a.id ? `${nome(a)}: é esta aba que os alunos estão vendo` : nome(a)}>
                   {naTransmissao === a.id && <i className="abp-vivo" aria-label="Na transmissão" />}
+                  <IconeDaTela tela={a.tela} />
                   <span className="abp-nome">{nome(a)}</span>
                   {prot && <span className="abp-cadeado"><Cadeado />Só você vê</span>}
                 </button>

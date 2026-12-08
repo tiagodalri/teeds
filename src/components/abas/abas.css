@@ -1,5 +1,16 @@
-/* Abas da plataforma (08/12/2026), prefixo abp-. A barra só existe com 2 abas ou mais (html.com-abas). */
-:root { --abp-h: 38px; }
+/* Abas da plataforma (08/12/2026), prefixo abp-. A barra só existe com 2 abas ou mais (html.com-abas).
+   09/12/2026 (Tiago: "melhore a estética dessas abas"): barra sempre no marinho da GF (a de antes ficava clara
+   em cima de uma página escura), a aba da frente na mesma cor da página, como se continuasse nela, com um
+   fio de ouro em cima; ícone da tela em cada aba, "Só você vê" junto do nome e o × só onde importa. */
+:root {
+  --abp-h: 40px;
+  --abp-fundo: #02070F;        /* a barra, um tom abaixo da página */
+  --abp-frente: #040D1A;       /* a aba da frente = a página da GF (--bg do escuro) */
+  --abp-linha: #13253C;
+  --abp-texto: #7F93AC;
+  --abp-texto-frente: #F3F0E9;
+  --abp-ouro: #E2B65A;
+}
 
 /* a página desce para dar lugar à barra; o transform faz o menu fixo e as janelas da plataforma
    se medirem a partir de baixo da barra (sem ele, o menu lateral ficaria por baixo da barra) */
@@ -7,40 +18,77 @@ html.com-abas body > #root { height: calc(100% - var(--abp-h)); margin-top: var(
 
 .abp-barra {
   position: fixed; inset: 0 0 auto 0; height: var(--abp-h); z-index: 2147483001;
-  display: flex; align-items: flex-end; gap: 2px; padding: 0 10px; overflow: hidden;
-  background: #030B18; border-bottom: 1px solid rgba(240, 196, 99, .16);
-  font: 500 12.5px/1 Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; color: #93A6BD;
-  user-select: none; -webkit-user-select: none;
+  display: flex; align-items: flex-end; gap: 0; padding: 0 12px 0 10px; overflow: hidden;
+  background: var(--abp-fundo); color: var(--abp-texto);
+  font: 500 12.5px/1 var(--fonte-corpo, Inter), ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  letter-spacing: .005em; user-select: none; -webkit-user-select: none;
 }
-:root[data-tema='claro'] .abp-barra { background: #E9EDF3; border-bottom-color: rgba(10, 26, 48, .12); color: #4A5B70; }
+/* a linha de baixo da barra; a aba da frente passa por cima dela e "abre" para a página */
+.abp-barra::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--abp-linha); }
 
-.abp-aba { position: relative; display: flex; align-items: center; min-width: 120px; max-width: 230px; flex: 0 1 200px; height: 30px; border-radius: 9px 9px 0 0; }
-.abp-aba:hover:not(.on) { background: rgba(255, 255, 255, .045); }
-:root[data-tema='claro'] .abp-aba:hover:not(.on) { background: rgba(10, 26, 48, .05); }
-.abp-aba.on { background: #0A1A30; color: #F3F0E9; box-shadow: inset 0 2px 0 #F0C463; }
-:root[data-tema='claro'] .abp-aba.on { background: #FFFFFF; color: #0A1A30; box-shadow: inset 0 2px 0 #C99A2E; }
-.abp-aba + .abp-aba:not(.on)::before { content: ''; position: absolute; left: -1px; top: 9px; bottom: 9px; width: 1px; background: rgba(255, 255, 255, .08); }
-.abp-aba.on + .abp-aba::before { display: none; }
+.abp-aba {
+  position: relative; z-index: 1; display: flex; align-items: center;
+  flex: 0 1 216px; min-width: 128px; height: 32px; margin-right: 2px;
+  border-radius: 10px 10px 0 0; transition: background-color .14s ease, color .14s ease;
+}
+.abp-aba:hover:not(.on) { background: rgba(147, 166, 189, .07); color: #B5C4D6; }
+/* a aba do painel leva o selo: nunca encolhe a ponto de esconder o nome */
+.abp-aba.protegida { flex-basis: 236px; min-width: 196px; }
+.abp-aba.on {
+  z-index: 2; height: 33px; margin-bottom: -1px; background: var(--abp-frente); color: var(--abp-texto-frente);
+  box-shadow: 0 0 0 1px var(--abp-linha), 0 -6px 16px -10px rgba(0, 0, 0, .8);
+  clip-path: inset(-20px -20px 0 -20px);
+}
+/* o fio de ouro da aba da frente */
+.abp-aba.on::after { content: ''; position: absolute; left: 14px; right: 14px; top: 0; height: 2px; border-radius: 0 0 2px 2px; background: linear-gradient(90deg, transparent, var(--abp-ouro) 18%, var(--abp-ouro) 82%, transparent); }
+/* separador fino entre abas de trás (some ao lado da aba da frente e da que está sob o mouse) */
+.abp-aba:not(.on) + .abp-aba:not(.on)::before { content: ''; position: absolute; left: -2px; top: 10px; bottom: 9px; width: 1px; background: rgba(147, 166, 189, .14); }
+.abp-aba:hover::before, .abp-aba:hover + .abp-aba::before { opacity: 0; }
 
-.abp-rotulo { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 12px; border: 0; background: none; color: inherit; font: inherit; cursor: default; text-align: left; }
-.abp-rotulo:focus-visible { outline: 2px solid #F0C463; outline-offset: -3px; border-radius: 8px; }
-.abp-nome { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.abp-cadeado { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 99px; font-size: 10.5px; font-weight: 600; color: #F0C463; background: rgba(240, 196, 99, .11); border: 1px solid rgba(240, 196, 99, .32); }
-:root[data-tema='claro'] .abp-cadeado { color: #8A6512; background: rgba(201, 154, 46, .12); border-color: rgba(201, 154, 46, .4); }
+.abp-rotulo { position: relative; flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 12px; border: 0; background: none; color: inherit; font: inherit; cursor: default; text-align: left; }
+.abp-rotulo:focus-visible { outline: 2px solid var(--abp-ouro); outline-offset: -4px; border-radius: 8px; }
+.abp-icone { flex: none; opacity: .8; }
+.abp-aba.on .abp-icone { opacity: 1; color: var(--abp-ouro); }
+.abp-nome { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.abp-aba.on .abp-nome { font-weight: 600; }
 
-.abp-vivo { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #FF4D5E; box-shadow: 0 0 0 3px rgba(255, 77, 94, .2); }
+.abp-cadeado {
+  flex: none; display: inline-flex; align-items: center; gap: 4px; height: 18px; padding: 0 7px 0 6px; border-radius: 99px;
+  font-size: 10.5px; font-weight: 600; letter-spacing: .01em; color: var(--abp-ouro);
+  background: rgba(226, 182, 90, .08); box-shadow: inset 0 0 0 1px rgba(226, 182, 90, .28);
+}
+.abp-aba:not(.on) .abp-cadeado { opacity: .8; }
 
-.abp-fechar { flex: none; display: grid; place-items: center; min-width: 22px; height: 22px; margin-right: 5px; padding: 0 4px; border: 0; border-radius: 6px; background: none; color: inherit; opacity: .55; font: 600 11px/1 inherit; cursor: pointer; }
-.abp-fechar:hover, .abp-fechar:focus-visible { opacity: 1; background: rgba(255, 255, 255, .08); outline: none; }
-.abp-fechar.armado { opacity: 1; color: #FF6B74; background: rgba(255, 77, 94, .12); padding: 0 7px; }
+/* a aba que os alunos estão vendo: ponto vermelho no canto do ícone */
+.abp-vivo { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #FF4D5E; box-shadow: 0 0 0 2px var(--abp-fundo); }
+.abp-rotulo .abp-vivo { position: absolute; left: 21px; top: 8px; z-index: 1; }
+.abp-aba.on .abp-rotulo .abp-vivo { box-shadow: 0 0 0 2px var(--abp-frente); }
+@media (prefers-reduced-motion: no-preference) {
+  .abp-vivo { animation: abp-pulso 2.4s ease-in-out infinite; }
+  @keyframes abp-pulso { 50% { box-shadow: 0 0 0 2px var(--abp-fundo), 0 0 0 5px rgba(255, 77, 94, .18); } }
+}
 
-.abp-mais { flex: none; align-self: center; width: 28px; height: 28px; margin-left: 4px; display: grid; place-items: center; border: 1px solid transparent; border-radius: 8px; background: none; color: inherit; cursor: pointer; }
-.abp-mais:hover, .abp-mais:focus-visible { border-color: rgba(240, 196, 99, .4); color: #F0C463; outline: none; }
+/* o × como no Chrome: na aba da frente sempre; nas outras, ao passar o mouse */
+.abp-fechar {
+  flex: none; display: grid; place-items: center; width: 20px; height: 20px; margin: 0 7px 0 auto; padding: 0;
+  border: 0; border-radius: 6px; background: none; color: inherit; cursor: pointer;
+  opacity: 0; transition: opacity .12s ease, background-color .12s ease, color .12s ease;
+  font: 600 10.5px/1 var(--fonte-corpo, Inter), system-ui, sans-serif;
+}
+.abp-aba.on .abp-fechar, .abp-aba:hover .abp-fechar, .abp-fechar:focus-visible { opacity: .7; }
+.abp-fechar:hover, .abp-fechar:focus-visible { opacity: 1; background: rgba(147, 166, 189, .14); color: var(--abp-texto-frente); outline: none; }
+.abp-fechar.armado { opacity: 1; width: auto; padding: 0 8px; color: #FF6B74; background: rgba(255, 77, 94, .13); }
 
-.abp-dica { margin-left: auto; align-self: center; display: inline-flex; align-items: center; gap: 8px; padding-left: 12px; white-space: nowrap; font-size: 11.5px; color: #6E829C; }
+.abp-mais {
+  flex: none; align-self: center; width: 28px; height: 28px; margin: 0 0 0 6px; display: grid; place-items: center;
+  border: 0; border-radius: 8px; background: none; color: var(--abp-texto); cursor: pointer; transition: background-color .12s ease, color .12s ease;
+}
+.abp-mais:hover, .abp-mais:focus-visible { background: rgba(226, 182, 90, .1); color: var(--abp-ouro); outline: none; }
+
+.abp-dica { margin-left: auto; align-self: center; display: inline-flex; align-items: center; gap: 8px; padding-left: 14px; white-space: nowrap; font-size: 11.5px; color: #5F7491; }
 
 /* cada aba nova é a plataforma num quadro, logo abaixo da barra */
-.abp-quadro { position: fixed; left: 0; right: 0; top: var(--abp-h); bottom: 0; width: 100%; height: calc(100% - var(--abp-h)); border: 0; background: var(--surface, #050F1E); visibility: hidden; z-index: -1; }
+.abp-quadro { position: fixed; left: 0; right: 0; top: var(--abp-h); bottom: 0; width: 100%; height: calc(100% - var(--abp-h)); border: 0; background: var(--abp-frente); visibility: hidden; z-index: -1; }
 .abp-quadro.on { visibility: visible; z-index: 2147483000; }
 /* a de trás que está transmitindo segue desenhando, escondida atrás da página */
 .abp-quadro.por-baixo { visibility: visible; opacity: 0; pointer-events: none; }
