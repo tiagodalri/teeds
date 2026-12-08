@@ -45,8 +45,22 @@ const SUBFLUXO = {
 }
 const ETIQUETAS_DO_FUNIL = ['etapa-1-enviada', 'etapa-2-enviada']
 const UTM = 'utm_source=whatsapp&utm_medium=atendimento&utm_campaign=atendimento-victor'
-// /v/inicio (sem plano) é a tela de entrar; /v/ abre o cadastro
-const LINK_ENTRAR = (c: string) => `https://globalflytrade.com/v/inicio?${UTM}&utm_content=${c}`
+// Links curtos do atendimento (08/12/2026, Tiago: "tudo trackeado e no formato de link mais curto"). Cada um é uma
+// página do site (src/core/teeds/linkCurto.ts, LINKS_DO_ATENDIMENTO) que põe as marcações da mensagem; o que vai
+// depois do "?" é o código do lead no NicoChat (os números do user_ns) e vira utm_term: é assim que se sabe quem clicou.
+const CURTO = (codigo: string) => `https://globalflytrade.com/v/${codigo}`
+const CURTOS = ['corretora', 'entrar', 'acesso', 'grupo', 'plataforma', 'conta']
+const codigoDoLead = (user_ns: string) => (String(user_ns ?? '').split('u')[1] ?? '').replace(/[^0-9]/g, '')
+/** Troca os endereços antigos pelos curtos e põe o código do lead em cada link curto que ainda não tem. */
+function comRastreio(texto: string, user_ns: string): string {
+  const c = codigoDoLead(user_ns)
+  let t = texto
+    .replace(/https?:\/\/bit\.ly\/aberturadecontaderiv/gi, CURTO('corretora'))
+    .replace(/https?:\/\/chat\.whatsapp\.com\/KWk0g33mPzYL6ZUqU89Xue/g, CURTO('grupo'))
+    .replace(/https?:\/\/globalflytrade\.com\/v\/inicio[^\s)]*/gi, CURTO('plataforma'))
+  if (c) t = t.replace(new RegExp(`(https://globalflytrade\\.com/v/(?:${CURTOS.join('|')}))(?![A-Za-z0-9_/?-])`, 'g'), `$1?${c}`)
+  return t
+}
 
 const json = (corpo: unknown, status = 200) => new Response(JSON.stringify(corpo), { status, headers: { 'Content-Type': 'application/json' } })
 const dormir = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -147,7 +161,7 @@ const campo = (user_ns: string, field_name: string, value: string) => nico('subs
  * do contato por 30 minutos; o lead fica sem resposta nenhuma até a pausa acabar (07/12/2026, teste do Tiago).
  */
 async function mandarTexto(user_ns: string, content: string) {
-  await campo(user_ns, 'resposta_ia', content.slice(0, 1900))
+  await campo(user_ns, 'resposta_ia', comRastreio(content, user_ns).slice(0, 1900))
   await mandarFluxo(user_ns, SUBFLUXO.resposta)
   await dormir(1200)               // o fluxo lê o campo: dá tempo antes de um próximo texto regravar
 }
@@ -294,9 +308,9 @@ const ESQUEMA_CONVERSA = {
   required: ['intencao', 'resposta'],
 }
 const LINKS = {
-  corretora: 'https://bit.ly/aberturadecontaderiv',
-  entrar: `https://globalflytrade.com/v/inicio?${UTM}&utm_content=assistente`,
-  comunidade: 'https://chat.whatsapp.com/KWk0g33mPzYL6ZUqU89Xue',
+  corretora: CURTO('corretora'),
+  entrar: CURTO('plataforma'),
+  comunidade: CURTO('grupo'),
 }
 // O roteiro do atendimento (as regras do arquivo Prompt_NicoChat_Global_Fly_Trade.md, 07/12/2026, menos a de se
 // identificar como assistente virtual: o Tiago pediu que a conversa pareça ser do próprio Victor). A base de perguntas e
@@ -402,7 +416,7 @@ async function aoAprovar(b: any) {
     await mandarFluxo(contato.user_ns, SUBFLUXO.credenciais)
     await guardar(tel, { credenciais_em: new Date().toISOString() })
   } else {
-    await mandarTexto(contato.user_ns, `Vi aqui que você já tem conta na GlobalFly com o e-mail ${b.email} ✅\n\nÉ só entrar com o seu e-mail e a sua senha:\n${LINK_ENTRAR('conta-existente')}`)
+    await mandarTexto(contato.user_ns, `Vi aqui que você já tem conta na GlobalFly com o e-mail ${b.email} ✅\n\nÉ só entrar com o seu e-mail e a sua senha:\n${CURTO('conta')}`)
   }
   let etapa3 = ''
   if (b.print_ja_aprovado) { await dormir(8000); etapa3 = await liberarEMandarEtapa3(contato, b.user_id, 'print-antes-da-conta', tel) }
