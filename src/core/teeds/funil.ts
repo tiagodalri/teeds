@@ -48,7 +48,8 @@ export interface Bloco {
 }
 export interface Ligacao { id: string; mapaId: string; de: string; para: string; rotulo: string }
 /** `fonte` (04/12/2026): a fonte de tráfego em que o funil se baseia (instagram, tiktok, google…), ver funil/fontes.ts. */
-export interface Mapa { id: string; nome: string; descricao: string; parceiro: string | null; fonte: string; atualizadoEm: string }
+/** `metricasDesde` (08/12/2026): os números do funil só contam a partir deste dia (AAAA-MM-DD), para começar do zero com campanhas novas. */
+export interface Mapa { id: string; nome: string; descricao: string; parceiro: string | null; fonte: string; atualizadoEm: string; metricasDesde?: string | null }
 
 export type MudancaDoFunil =
   | { tipo: 'bloco'; acao: 'salvou'; item: Bloco } | { tipo: 'bloco'; acao: 'apagou'; id: string }
@@ -147,7 +148,7 @@ const paraBloco = (b: Partial<NovoBloco>) => {
   return o
 }
 const daLigacao = (r: any): Ligacao => ({ id: r.id, mapaId: r.mapa_id, de: r.de, para: r.para, rotulo: r.rotulo ?? '' })
-const doMapa = (r: any): Mapa => ({ id: r.id, nome: r.nome, descricao: r.descricao ?? '', parceiro: r.parceiro ?? null, fonte: r.fonte ?? 'instagram', atualizadoEm: r.atualizado_em ?? '' })
+const doMapa = (r: any): Mapa => ({ id: r.id, nome: r.nome, descricao: r.descricao ?? '', parceiro: r.parceiro ?? null, fonte: r.fonte ?? 'instagram', atualizadoEm: r.atualizado_em ?? '', metricasDesde: r.metricas_desde ?? null })
 
 export function funilDoBanco(sessao: SessaoTeeds, marca: string = MARCA.id): FunilApi {
   const rest = async <T>(caminho: string, init: RequestInit = {}): Promise<T> => {

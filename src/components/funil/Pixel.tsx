@@ -18,17 +18,22 @@ export type PixelDoBloco =
   | { tipo: 'pagina'; caminho: string; p: NumerosDaPagina }
   | { tipo: 'mensagem'; codigo: string; pessoas: number }
 
-const codigoDoAnuncio = (t: string) => {
-  const m = /^\s*([A-Za-z]{2,4})\s*-?\s*(\d{1,3})\b/.exec(t)
+const semEspaco = (t: string) => t.toUpperCase().replace(/[\s_-]+/g, '')
+/** O código que liga o cartão aos anúncios da Meta. 08/12/2026: o cartão pode dizer o código no conteúdo
+ *  (`codigo`: "FOFOCA-4", "REACTY"), para nomes com mais de 4 letras ou sem número; sem ele, vale o começo
+ *  do título (NB1, IRL 2, FOFOCA-4). */
+const codigoDoAnuncio = (b: Bloco) => {
+  const dito = txt(b.conteudo, 'codigo').trim()
+  if (dito) return semEspaco(dito).replace(/[^A-Z0-9]/g, '')
+  const m = /^\s*([A-Za-z]{2,8})\s*-?\s*(\d{1,3})\b/.exec(b.titulo)
   return m ? `${m[1].toUpperCase()}${m[2]}` : ''
 }
-const semEspaco = (t: string) => t.toUpperCase().replace(/[\s_-]+/g, '')
 
 /** O pedaço dos números detalhados que é deste cartão (ou null quando não tem). */
 export function pixelDoBloco(b: Bloco, d: DetalhesDoFunil | null, parceiro: string): PixelDoBloco | null {
   if (!d) return null
   if (b.tipo === 'anuncio') {
-    const cod = codigoDoAnuncio(b.titulo)
+    const cod = codigoDoAnuncio(b)
     if (!cod) return null
     const re = new RegExp(`(^|[^A-Z0-9])${cod}($|[^0-9])`)
     const achados = d.anuncios.filter((a) => re.test(semEspaco(a.nome)))
@@ -75,14 +80,15 @@ function Retencao({ base, marcos, rotulo }: { base: number; marcos: Array<[strin
 export const PixelDoCartao = memo(function PixelDoCartao({ d }: { d: PixelDoBloco }) {
   if (d.tipo === 'mensagem') return <div className="fnp fnp-msg"><span className="fnp-dot" /><b>{num(d.pessoas)}</b><span>{d.pessoas === 1 ? 'pessoa abriu o link' : 'pessoas abriram o link'}</span></div>
   if (d.tipo === 'anuncio') {
-    const m = d.m, v3 = m.video3s || 0
+    // 08/12/2026: a ponte da Meta não traz as views de 3 s; aí a base da curva são os plays do vídeo
+    const m = d.m, v3 = m.video3s || m.videoPlay || 0, rotuloV = m.video3s ? 'views' : 'plays'
     return <div className="fnp">
       <div className="fnp-linha">
         <span><b><Conta v={m.impressoes || 0} fmt={num} /></b><small>impressões</small></span>
         <span><b>{(m.ctrLink || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%</b><small>CTR</small></span>
         <span><b><Conta v={m.cadastros || 0} fmt={num} /></b><small>{m.cadastros ? `${reais((m.gasto || 0) / m.cadastros)} cada` : 'cadastros'}</small></span>
       </div>
-      {v3 > 0 && <><div className="fnp-video"><span>▶ <b>{num(v3)}</b> views</span><span><b>{pc(m.thruplay || 0, v3)}%</b> ThruPlay</span></div>
+      {v3 > 0 && <><div className="fnp-video"><span>▶ <b>{num(v3)}</b> {rotuloV}</span><span><b>{pc(m.thruplay || 0, v3)}%</b> ThruPlay</span></div>
         <Retencao base={v3} rotulo="Quanto do vídeo do anúncio foi visto" marcos={[['25%', m.p25 || 0], ['50%', m.p50 || 0], ['75%', m.p75 || 0], ['95%', m.p95 || 0], ['100%', m.p100 || 0]]} /></>}
     </div>
   }
@@ -116,7 +122,8 @@ export function PixelDetalhado({ d, pixelMeta }: { d: PixelDoBloco; pixelMeta: A
     <div className="fnp-grande"><b>{num(d.pessoas)}</b><span>{d.pessoas === 1 ? 'pessoa' : 'pessoas'}</span></div>
   </section>
   if (d.tipo === 'anuncio') {
-    const m = d.m, v3 = m.video3s || 0
+    // 08/12/2026: a ponte da Meta não traz as views de 3 s; aí a base da curva são os plays do vídeo
+    const m = d.m, v3 = m.video3s || m.videoPlay || 0, rotuloV = m.video3s ? 'views' : 'plays'
     return <section className="fnp-det">
       <h4>Na Meta</h4>
       <p className="fnp-det-nota">{d.nomes.length === 1 ? d.nomes[0] : `${d.nomes.length} anúncios com este código, somados`}</p>
@@ -132,7 +139,7 @@ export function PixelDetalhado({ d, pixelMeta }: { d: PixelDoBloco; pixelMeta: A
       </div>
       {v3 > 0 && <>
         <h4>Vídeo</h4>
-        <Degrau rotulo="Views de 3 s" v={v3} base={m.impressoes || 0} dica="% das impressões" />
+        <Degrau rotulo={m.video3s ? 'Views de 3 s' : 'Plays do vídeo'} v={v3} base={m.impressoes || 0} dica="% das impressões" />
         <Degrau rotulo="ThruPlay (15 s ou o fim)" v={m.thruplay || 0} base={v3} />
         <Degrau rotulo="Viu 25%" v={m.p25 || 0} base={v3} />
         <Degrau rotulo="Viu 50%" v={m.p50 || 0} base={v3} />

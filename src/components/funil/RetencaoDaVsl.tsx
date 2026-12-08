@@ -143,7 +143,7 @@ function Faixas({ f, rotulo }: { f: { p0: number; p25: number; p50: number; p75:
   </div>
 }
 
-export function RetencaoDaVsl({ api, parceiro, periodo }: { api: FunilApi; parceiro: string; periodo: number }) {
+export function RetencaoDaVsl({ api, parceiro, periodo, desde }: { api: FunilApi; parceiro: string; periodo: number; desde?: string | null }) {
   const lista = useMemo(() => videosDoParceiro(parceiro), [parceiro])
   const [r, setR] = useState<RetencaoDaVsl | null>(null)
   const [erro, setErro] = useState('')
@@ -160,7 +160,8 @@ export function RetencaoDaVsl({ api, parceiro, periodo }: { api: FunilApi; parce
     let vivo = true, t = 0
     // trocou de parceiro ou de período: some o número velho e aparece o "lendo"
     setR(null); setErro('')
-    const buscar = () => api.retencao!(parceiro, hojeMenos(periodo - 1), hojeMenos(0))
+    const de = desde && desde > hojeMenos(periodo - 1) ? desde : hojeMenos(periodo - 1)
+    const buscar = () => api.retencao!(parceiro, de, hojeMenos(0))
       .then((x) => { if (vivo) { setR(x); setErro('') } })
       .catch((e) => {
         if (!vivo) return
@@ -171,7 +172,7 @@ export function RetencaoDaVsl({ api, parceiro, periodo }: { api: FunilApi; parce
     void buscar()
     t = window.setInterval(buscar, 60_000)
     return () => { vivo = false; window.clearInterval(t) }
-  }, [api, parceiro, periodo])
+  }, [api, parceiro, periodo, desde])
   useEffect(() => {
     for (const v of lista) {
       if (v.chave in dados) continue

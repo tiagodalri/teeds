@@ -325,12 +325,15 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   // o parceiro dos números: quando a lista chega (ou o guardado não existe), o primeiro dela
   useEffect(() => { if (parceiros.length && !parceiros.some((p) => p.codigo === parceiro)) setParceiro(parceiros[0].codigo) }, [parceiros, parceiro])
 
+  // 08/12/2026: o funil pode começar do zero num dia (metricasDesde): o período nunca volta antes dele
+  const desdeDoMapa = mapas.find((m) => m.id === mapaId)?.metricasDesde ?? null
+  const inicio = desdeDoMapa && desdeDoMapa > hojeMenos(periodo - 1) ? desdeDoMapa : hojeMenos(periodo - 1)
   // números do período, ao vivo: buscam de novo a cada 30 s; o que subiu acende por uns segundos
   useEffect(() => {
     gravar('funil-periodo', String(periodo)); if (parceiro) gravar('funil-parceiro', parceiro)
     if (!medida) { anteriores.current = {}; setNumeros({}); setAtualizado(null); return }
     let vivo = true
-    const buscar = () => api.numeros(parceiro, hojeMenos(periodo - 1), hojeMenos(0)).then((n) => {
+    const buscar = () => api.numeros(parceiro, inicio, hojeMenos(0)).then((n) => {
       if (!vivo) return
       const antes = anteriores.current, agora = Date.now(), acendeu: Record<string, number> = {}
       for (const [k, v] of Object.entries(n)) if (typeof v === 'number' && typeof antes[k as keyof Numeros] === 'number' && v > (antes[k as keyof Numeros] as number)) acendeu[k] = agora
@@ -342,18 +345,18 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     void buscar()
     const t = window.setInterval(() => { if (document.visibilityState === 'visible') void buscar() }, 30000)
     return () => { vivo = false; window.clearInterval(t) }
-  }, [api, periodo, parceiro, medida])
+  }, [api, inicio, parceiro, medida])
   // 01/12/2026: os números detalhados de cada cartão (pixel das páginas, vídeo, anúncios), a cada 5 min
   useEffect(() => {
     if (!api.detalhes) return
     let vivo = true
     setDetalhes(null)
     if (!medida) return
-    const buscar = () => api.detalhes!(parceiro, hojeMenos(periodo - 1), hojeMenos(0)).then((d) => { if (vivo) setDetalhes(d) }).catch(() => { /* fica o último */ })
+    const buscar = () => api.detalhes!(parceiro, inicio, hojeMenos(0)).then((d) => { if (vivo) setDetalhes(d) }).catch(() => { /* fica o último */ })
     void buscar()
     const t = window.setInterval(() => { if (document.visibilityState === 'visible') void buscar() }, 300000)
     return () => { vivo = false; window.clearInterval(t) }
-  }, [api, periodo, parceiro, medida])
+  }, [api, inicio, parceiro, medida])
   // a retenção da VSL é da página do parceiro: só aparece nas fontes medidas
   useEffect(() => { if (!medida && visao === 'vsl') setVisao('quadro') }, [medida, visao])
   // quantas etapas e cartões tem cada funil (o cartão do seletor de fontes)
@@ -1046,6 +1049,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
         <select className="fe-sel" value={periodo} onChange={(e) => setPeriodo(Number(e.target.value))} aria-label="Período dos números">
           <option value={1}>Hoje</option><option value={7}>Últimos 7 dias</option><option value={30}>Últimos 30 dias</option><option value={90}>Últimos 90 dias</option>
         </select>
+        {desdeDoMapa && inicio === desdeDoMapa && <span className="fe-desde" title="Este funil começou do zero nesse dia: os números antigos não entram">Contando desde {desdeDoMapa.slice(8, 10)}/{desdeDoMapa.slice(5, 7)}</span>}
         <button className={`fe-btn ${cheia ? 'on' : ''}`} title="Tecla F" onClick={alternarCheia}>{cheia ? '⤡ Sair da tela cheia' : '⤢ Tela cheia'}</button>
         <span className={`fe-salvo ${salvando > 0 ? 'on' : ''}`}>{salvando > 0 ? 'Salvando…' : 'Tudo salvo'}</span>
       </div>
@@ -1062,7 +1066,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
 
     {visao === 'funil' && <VisaoFunil blocos={lista} numeros={numeros} aoAbrir={(b) => { setVisao('quadro'); setSel({ tipo: 'bloco', id: b.id }); window.setTimeout(() => irPara(b), 60) }} />}
     {visao === 'paginas' && <VisaoPaginas blocos={lista} aoAbrir={(b) => { setVisao('quadro'); setSel({ tipo: 'bloco', id: b.id }); setAba('editar'); window.setTimeout(() => irPara(b), 60) }} />}
-    {visao === 'vsl' && api.retencao && <RetencaoDaVsl api={api} parceiro={parceiro} periodo={periodo} />}
+    {visao === 'vsl' && api.retencao && <RetencaoDaVsl api={api} parceiro={parceiro} periodo={periodo} desde={desdeDoMapa} />}
     {visao === 'quadro' && <div className="fe-totais-barra">{medida
       ? <TotaisDoFunil numeros={numeros} blocos={lista} />
       : <div className="fe-sem-numeros" style={{ ['--fc' as string]: fonteDoFunil.cor }}>
