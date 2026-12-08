@@ -177,6 +177,10 @@ button.ps-ia-estado:hover { background: var(--ps-card3); }
 .ps-guia-botao:hover { filter: brightness(1.07); }
 .ps-faixa-aviso { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; border-radius: 10px; background: var(--down-soft); color: #ffd0d2; font-size: 12.5px; }
 .ps-faixa-aviso button { border: 0; background: transparent; color: inherit; }
+/* 08/12/2026: o painel está na frente e a tela compartilhada (esta janela) ficou parada para os alunos */
+.ps-protegido { display: flex; align-items: center; gap: 10px; margin: 0; padding: 9px 13px; border-radius: 10px; border: 1px solid rgba(240, 196, 99, .42); background: rgba(240, 196, 99, .09); color: var(--text); font-size: 12.5px; line-height: 1.45; }
+.ps-protegido svg { flex: none; color: #F0C463; }
+.ps-protegido b { color: #F0C463; }
 
 /* o monitor: exatamente o que os alunos veem.
    04/12/2026 (Tiago: "a prévia ta ficando muito pequena"): sempre 16:9 na largura toda da coluna,

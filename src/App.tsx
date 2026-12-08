@@ -101,6 +101,7 @@ import { conferirVivasAgora, informarContasDaDeriv, pararNoServidor, type Sessao
 import { sinalGFLiberado, tipoNaTela } from './core/deriv/accountAccess'
 import { acompanharFimDasSessoes, contratoManual, entradaManual } from './core/som'
 import { JANELA, TELA_DA_JANELA, irNaPlataforma, useIrPelasJanelas, voltarAPlataforma } from './core/janelaSolta'
+import { AbasDaPlataforma, BotaoNovaAba, useContarTelaDaAba } from './components/abas/AbasDaPlataforma'
 import { BotaoJanelaSolta } from './components/janela/BotaoJanelaSolta'
 import { SeletorDeQuadros } from './components/operar/multitela/SeletorDeQuadros'
 import { comAtivoNaFrente, useMultitela } from './components/operar/multitela/estado'
@@ -358,6 +359,8 @@ export default function App() {
     setTelaEscolhida(t)
   }, [])
   useIrPelasJanelas(setTela)
+  // 08/12/2026: com abas dentro da plataforma, cada aba conta à barra a tela em que está
+  useContarTelaDaAba(tela)
   const telaAgora = useRef(tela)
   telaAgora.current = tela
   // saiu do Manual: na volta ele abre de novo com um ativo só (pedido do Tiago, 10/11/2026: "pra não dar confusão")
@@ -1704,6 +1707,7 @@ export default function App() {
 
   return (
     <div className={`app workspace-app${JANELA ? ` em-janela-solta janela-${JANELA}` : ''}`}>
+      {!JANELA && <AbasDaPlataforma telaPrincipal={tela} />}
       {!JANELA && <WorkspaceNav page={tela} admin={admin === true} aoVivoAgora={aoVivoAgora} mostrarAoVivo={mostrarAoVivo} mostrarInicio={!!MARCA.inicio} mostrarDivulgacao={!!linksDeParceiro} mostrarAssistente={FAMILIA_GF ? admin === true : admin === true || assistenteLiberado} onNavigate={next => {
         setVerPerfil(false)
         if (next === 'assistente') abrirAssistente()
@@ -1776,6 +1780,8 @@ export default function App() {
           {/* conversor de moedas e calculadora (06/11/2026, ideia do Victor): só na GlobalFly */}
           {!JANELA && FAMILIA_GF && <BotoesDeFerramentas />}
 
+          {/* 08/12/2026: nova aba dentro da plataforma (computador; a barra aparece com 2 abas ou mais) */}
+          {!JANELA && <BotaoNovaAba />}
           {!JANELA && <BotaoTelaCheia />}
 
           {!JANELA && <button className="tema-btn" onClick={alternarTema}

@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
+import { igualRaso } from '../../core/live/parte'
 import type { SessaoTeeds } from '../../core/teeds/conta'
 import { apagarBloco, gerarMensagens, listarBlocos, salvarBloco, salvarOrdemDosBlocos, type BlocoDoChat, type DadosDoBloco } from '../../core/live/blocos'
-import { mudarVelocidade, pararBloco, tocarBloco, useSimulacao, type Velocidade } from '../../core/live/simulacao'
+import { mudarVelocidade, pararBloco, tocarBloco, useSimulacaoParte, type Velocidade } from '../../core/live/simulacao'
 import './blocos-do-chat.css'
 
 /**
@@ -31,8 +32,9 @@ const ICONES = {
 
 /** `embutido` (18/11/2026): dentro do cartão "Comentários da I.A." do painel da sala, como "Roteiros prontos". */
 /** `comandando` (19/11/2026): durante a live, só a lista com o play (editar e criar ficam para antes). */
-export function BlocosDoChat({ sessao, embutido = false, comandando = false }: { sessao: SessaoTeeds | null; embutido?: boolean; comandando?: boolean }) {
-  const sim = useSimulacao()
+/** memo + só a parte da simulação que os roteiros usam: o chat que corre ao lado não redesenha a lista (08/12/2026). */
+export const BlocosDoChat = memo(function BlocosDoChat({ sessao, embutido = false, comandando = false }: { sessao: SessaoTeeds | null; embutido?: boolean; comandando?: boolean }) {
+  const sim = useSimulacaoParte((e) => ({ bloco: e.bloco, velocidade: e.velocidade, pausada: e.pausada, chatAberto: e.chatAberto, ativa: e.ativa }), igualRaso)
   const [blocos, setBlocos] = useState<BlocoDoChat[] | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [editando, setEditando] = useState<BlocoDoChat | 'novo' | null>(null)
@@ -161,7 +163,7 @@ export function BlocosDoChat({ sessao, embutido = false, comandando = false }: {
       )}
     </section>
   )
-}
+})
 
 function EditorDoBloco({ sessao, bloco, ordem, aoFechar, aoSalvar }: {
   sessao: SessaoTeeds; bloco: BlocoDoChat | null; ordem: number; aoFechar: () => void; aoSalvar: (b: BlocoDoChat) => void

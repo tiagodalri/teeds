@@ -13,6 +13,7 @@
  * este arquivo nunca chega ao site. Não há rede nem conta envolvida.
  */
 import { MODULOS as MODULOS_DAS_AULAS, todasAsAulas } from './core/teeds/aulas'
+import { AbasDaPlataforma } from './components/abas/AbasDaPlataforma'
 import { UltimasEntradas } from './components/operar/UltimasEntradas'
 import { VisorDaApostila } from './components/apostila/VisorDaApostila'
 import { createPortal } from 'react-dom'
@@ -1117,6 +1118,8 @@ function Laboratorio() {
         {/* ?tela=treino: a sala de treino (público e chat simulados). */}
         {/* ?tela=treino&membros=1: a Central ao vivo com membros de mentira entrando, saindo e escrevendo para a equipe */}
         {qual === 'treino' && <Suspense fallback={null}><LabCentral /></Suspense>}
+        {/* 08/12/2026: &abas = a barra de abas por cima do painel; cada aba nova abre o Manual do laboratório */}
+        {qual === 'treino' && new URLSearchParams(location.search).has('abas') && <AbasDaPlataforma telaPrincipal="aovivo" fonte={(id) => `/laboratorio.html?tela=operar&aba=${id}`} />}
         {/* ?tela=central-extras: quem recebe (plataformas / teste) e o histórico das transmissões */}
         {qual === 'central-extras' && <Suspense fallback={null}><LabCentralExtras /></Suspense>}
         {/* ?tela=treino-membro: o membro do plano assistindo o ensaio do admin. */}

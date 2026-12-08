@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { SUPABASE } from '../../core/teeds/config'
 import { sessaoGuardada } from '../../core/teeds/conta'
 import { MARCA } from '../../marca'
-import { useTreino } from '../../core/live/treino'
+import { treinoAgora } from '../../core/live/treino'
 import { useInicioDaLive } from './MembrosDaLive'
 import './placar-da-live.css'
 
@@ -47,10 +47,9 @@ function guardarMaior(inicio: number, v: number): void {
 }
 
 function usePlacar(inicio: number): Placar {
-  const t = useTreino()
+  // 08/12/2026: quem está na sala é lido na hora de buscar (antes o placar inteiro redesenhava a cada
+  // mudança da sala: mensagem, entrada, público), e os rolos só giram quando o número muda
   const [p, setP] = useState<Placar>(ZERO)
-  const ids = useRef<string[]>([])
-  ids.current = t.membrosNaSala.map((m) => m.id)
   useEffect(() => {
     setP(ZERO)
     if (!inicio) return
@@ -59,11 +58,11 @@ function usePlacar(inicio: number): Placar {
     let maior = maiorGuardado(inicio)
     const ler = async () => {
       try {
-        const novo = await lerPlacar(ids.current, inicio)
+        const novo = await lerPlacar(treinoAgora().membrosNaSala.map((m) => m.id), inicio)
         if (!vivo || !novo) return
         // o markup nunca desce: quem sai da sala não leva o que já gerou
         if (novo.markup > maior) { maior = novo.markup; guardarMaior(inicio, maior) }
-        setP({ ...novo, markup: maior })
+        setP((antes) => { const v = { ...novo, markup: maior }; return (Object.keys(v) as Array<keyof Placar>).every((k) => antes[k] === v[k]) ? antes : v })
       } catch { /* tenta de novo na próxima volta */ } finally {
         if (vivo) timer = window.setTimeout(() => void ler(), document.hidden ? 15000 : 4000)
       }
@@ -79,7 +78,7 @@ function usePlacar(inicio: number): Placar {
 const FITA = Array.from({ length: 30 }, (_, i) => i % 10)
 
 /** Um rolo de caixa registradora: sempre gira para a frente quando o número sobe. */
-function Rolo({ digito, subindo }: { digito: number; subindo: boolean }) {
+const Rolo = memo(function Rolo({ digito, subindo }: { digito: number; subindo: boolean }) {
   const [pos, setPos] = useState(10 + digito)
   const [solto, setSolto] = useState(false)
   const atual = useRef(10 + digito)
@@ -108,9 +107,9 @@ function Rolo({ digito, subindo }: { digito: number; subindo: boolean }) {
       </span>
     </span>
   )
-}
+})
 
-function Roleta({ valor, inteiros = 1, casas = 2, classe = '' }: { valor: number; inteiros?: number; casas?: number; classe?: string }) {
+const Roleta = memo(function Roleta({ valor, inteiros = 1, casas = 2, classe = '' }: { valor: number; inteiros?: number; casas?: number; classe?: string }) {
   const antes = useRef(valor)
   const subindo = valor >= antes.current
   useEffect(() => { antes.current = valor }, [valor])
@@ -138,7 +137,7 @@ function Roleta({ valor, inteiros = 1, casas = 2, classe = '' }: { valor: number
       })}
     </span>
   )
-}
+})
 
 /* ------------------------------------------------------------ os brilhos */
 
@@ -170,7 +169,7 @@ const dolar = (v: number) => v.toLocaleString('pt-BR', { minimumFractionDigits: 
 
 /* ------------------------------------------------------------ o placar */
 
-export function PlacarDaLive() {
+export const PlacarDaLive = memo(function PlacarDaLive() {
   const inicio = useInicioDaLive()
   const noAr = inicio > 0
   const p = usePlacar(inicio)
@@ -223,4 +222,4 @@ export function PlacarDaLive() {
       </div>
     </section>
   )
-}
+})

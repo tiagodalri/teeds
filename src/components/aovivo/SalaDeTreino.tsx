@@ -26,6 +26,7 @@ import { saidaDoEstudio } from '../../core/live/estudio/motor'
 import { listarTransmissoes, plataformasDaMarca, type Transmissao } from '../../core/live/historico'
 
 import { PainelDaSala, telaDeAbertura } from './PainelDaSala'
+import { BotaoNovaAba } from '../abas/AbasDaPlataforma'
 import { colocarNoAr, estudioAgora } from '../../core/live/estudio/motor'
 
 /**
@@ -601,6 +602,8 @@ export function SalaDeTreino({ apresentador, aoSair, sessao = null }: { apresent
               </span>
               : <button type="button" className="ps-encerrar" onClick={() => setConfirmarFim('fim')}><i aria-hidden />Encerrar transmissão</button>}
           {botaoAluno}
+          {/* 08/12/2026: abrir uma aba nova (Manual, I.A.) sem sair do painel */}
+          <BotaoNovaAba classe="ps-ico-topo" />
           <button type="button" className="ps-ico-topo" aria-label={cheia ? 'Sair da tela cheia' : 'Tela cheia'} title={cheia ? 'Sair da tela cheia' : 'Tela cheia'} onClick={alternarTelaCheia}>
             <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={cheia ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'} /></svg>
           </button>

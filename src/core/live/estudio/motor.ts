@@ -13,6 +13,7 @@ import { useSyncExternalStore } from 'react'
 import { apagarArquivo, guardarArquivo, guardarConfigAntiga, idsDosArquivos, lerArquivo, lerConfig, lerConfigAntiga, salvarConfig } from './arquivos'
 import { cenasProntas, montarFontes, telaDoModelo } from './modelo'
 import { criarMisturador, type Misturador } from './stinger'
+import { ID_DA_ABA, abasAgora, aoMudarAbas, estaAbaProtegida, marcaDaJanela, relatarAba, type InfoDaAba } from '../../abas'
 import {
   ALTURA, CANAL_PADRAO, LARGURA, chaveDaCaptura, chaveDoAudio, novoId,
   type CamposDoModelo, type Canal, type Cena, type ConfigDoEstudio, type ConfigDoStinger, type EstiloDeTexto, type Fonte, type Monitoramento, type TipoDeFonte, type TipoDeModelo,
@@ -39,11 +40,13 @@ export interface EstadoDoEstudio {
   /** Muda quando um tamanho real fica conhecido (para a tela redesenhar as alças). */
   tamanhos: number
   aviso: string | null
+  /** A tela compartilhada está parada (o painel do ao vivo está na frente e poderia aparecer na captura). */
+  telaCongelada: boolean
 }
 
 let estado: EstadoDoEstudio = {
   pronto: false, config: null as unknown as ConfigDoEstudio, selecionada: null, capturas: {}, errosDeCaptura: {},
-  transicao: null, testando: false, somBloqueado: false, stinger: { situacao: 'sem-arquivo', info: null }, tamanhos: 0, aviso: null,
+  transicao: null, testando: false, somBloqueado: false, stinger: { situacao: 'sem-arquivo', info: null }, tamanhos: 0, aviso: null, telaCongelada: false,
 }
 const ouvintes = new Set<() => void>()
 const avisar = () => ouvintes.forEach((f) => f())
@@ -174,6 +177,100 @@ function noBastidor(el: HTMLMediaElement) {
   bastidor.appendChild(el)
 }
 
+/* --------------------------------------- o painel do ao vivo nunca vai para a transmissão */
+
+/*
+  08/12/2026 (Tiago: "a única tela que jamais pode ser compartilhada, por engano, é a do ao vivo, onde a gente
+  controla quantas pessoas tem… pode até criar um bloqueio"). Com as abas da plataforma, a tela compartilhada
+  pelo botão Tela pode ser a própria janela. Quando o painel (uma aba protegida) vai para a frente e a captura
+  pode estar mostrando esta janela, a imagem da tela PARA na última imagem de antes e a captura é desligada
+  (track.enabled = false: nem o palco lado a lado recebe). Ao sair do painel, a imagem volta 0,6 s depois,
+  quando a captura já mostra a outra aba. A barra avisa antes de o painel aparecer (abas.ts, "indo").
+  - "propria": a captura é esta janela (o Chrome conta pela marca da janela, Capture Handle);
+  - "janela": uma janela ou a tela inteira (não dá para saber qual): com abas, vale como esta janela;
+  - "outra": outra aba do navegador, que não é esta janela: o painel não aparece nela.
+*/
+let tipoDaTela: InfoDaAba['compartilhando'] = null
+let congelamento: { imagem: HTMLCanvasElement } | null = null
+let timerSoltar = 0
+
+function tipoDaCaptura(t: MediaStreamTrack | undefined): Exclude<InfoDaAba['compartilhando'], null> {
+  if (!t) return 'outra'
+  const s = t.getSettings() as MediaTrackSettings & { displaySurface?: string }
+  if (s.displaySurface === 'browser') {
+    const h = (t as MediaStreamTrack & { getCaptureHandle?: () => { handle?: string } | null }).getCaptureHandle?.()
+    return h?.handle === marcaDaJanela() ? 'propria' : 'outra'
+  }
+  return s.displaySurface === 'window' || s.displaySurface === 'monitor' ? 'janela' : 'outra'
+}
+
+function comecouTela(stream: MediaStream) {
+  const t = stream.getVideoTracks()[0]
+  tipoDaTela = tipoDaCaptura(t)
+  relatarAba({ compartilhando: tipoDaTela })
+  // trocou o que compartilha pela barra do Chrome ("Compartilhar esta aba"): a marca muda e o motor revê
+  t?.addEventListener('capturehandlechange', () => { tipoDaTela = tipoDaCaptura(t); relatarAba({ compartilhando: tipoDaTela }); reavaliarCongelamento() })
+}
+
+function terminouTela() {
+  window.clearTimeout(timerSoltar); timerSoltar = 0
+  congelamento = null
+  tipoDaTela = null
+  relatarAba({ compartilhando: null })
+  if (estado.telaCongelada) mudar({ telaCongelada: false })
+}
+
+function precisaCongelar(): boolean {
+  if (!tipoDaTela || !capturas.has('tela')) return false
+  const a = abasAgora()
+  const painelNaFrente = a.frenteProtegida || (estaAbaProtegida() && (a.indo ?? a.ativa) === ID_DA_ABA)
+  if (!painelNaFrente) return false
+  return tipoDaTela === 'propria' || (tipoDaTela === 'janela' && a.quantas > 1)
+}
+
+/** A imagem de espera, para quando a tela começa com o painel na frente (não há imagem de antes). */
+function imagemDeEspera(w: number, h: number): HTMLCanvasElement {
+  const [c, x] = tela2d(w, h)
+  x.fillStyle = '#050F1E'; x.fillRect(0, 0, w, h)
+  x.textAlign = 'center'; x.textBaseline = 'middle'
+  x.fillStyle = '#F3F0E9'; x.font = `700 ${Math.round(h * 0.075)}px Inter, system-ui, sans-serif`
+  x.fillText('Já voltamos', w / 2, h * 0.46)
+  x.fillStyle = '#93A6BD'; x.font = `500 ${Math.round(h * 0.03)}px Inter, system-ui, sans-serif`
+  x.fillText('A transmissão continua em instantes', w / 2, h * 0.56)
+  return c
+}
+
+function congelar(semFoto: boolean) {
+  const c = capturas.get('tela')
+  const v = c?.video
+  let imagem: HTMLCanvasElement
+  if (!semFoto && v && v.readyState >= 2 && v.videoWidth > 0) {
+    const [cv, x] = tela2d(v.videoWidth, v.videoHeight)
+    x.drawImage(v, 0, 0)
+    imagem = cv
+  } else imagem = imagemDeEspera(v?.videoWidth || LARGURA, v?.videoHeight || ALTURA)
+  congelamento = { imagem }
+  c?.stream.getVideoTracks().forEach((t) => { t.enabled = false })
+  mudar({ telaCongelada: true })
+}
+
+function soltar() {
+  congelamento = null
+  capturas.get('tela')?.stream.getVideoTracks().forEach((t) => { t.enabled = true })
+  mudar({ telaCongelada: false })
+}
+
+/** Revê se a tela compartilhada precisa ficar parada agora. `inicio`: a captura acabou de começar. */
+function reavaliarCongelamento(inicio = false) {
+  if (precisaCongelar()) {
+    window.clearTimeout(timerSoltar); timerSoltar = 0
+    if (!congelamento) congelar(inicio)
+    return
+  }
+  if (congelamento && !timerSoltar) timerSoltar = window.setTimeout(() => { timerSoltar = 0; if (!precisaCongelar() && congelamento) soltar() }, 600)
+}
+if (typeof window !== 'undefined') aoMudarAbas(() => reavaliarCongelamento())
+
 function marcarCaptura(chave: string, s: SituacaoDaCaptura, erro?: string) {
   const errosDeCaptura = { ...estado.errosDeCaptura }
   if (erro) errosDeCaptura[chave] = erro; else delete errosDeCaptura[chave]
@@ -194,10 +291,13 @@ export async function ligarCaptura(f: Fonte): Promise<void> {
     let stream: MediaStream
     if (f.tipo === 'tela') {
       const comSom = todasAsFontes().some((x) => x.tipo === 'tela' && x.audioDaTela)
+      // 08/12/2026: com abas na janela, o que se compartilha é a própria janela (o Chrome já sugere "esta aba")
+      const comAbas = abasAgora().quantas > 1
       stream = await md.getDisplayMedia({
         video: { frameRate: { ideal: 30, max: 30 }, width: { ideal: 1920 }, height: { ideal: 1080 } },
         audio: comSom ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false } : false,
-        selfBrowserSurface: 'exclude', surfaceSwitching: 'include', systemAudio: comSom ? 'include' : 'exclude',
+        selfBrowserSurface: comAbas ? 'include' : 'exclude', surfaceSwitching: 'include', systemAudio: comSom ? 'include' : 'exclude',
+        ...(comAbas ? { preferCurrentTab: true } : {}),
       } as DisplayMediaStreamOptions)
     } else if (f.tipo === 'camera') {
       stream = await md.getUserMedia({ video: { ...aparelho, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 30 } } })
@@ -221,7 +321,10 @@ export async function ligarCaptura(f: Fonte): Promise<void> {
     }
     // parou pela barra do navegador ("Parar compartilhamento"): desliga aqui também
     stream.getTracks().forEach((t) => t.addEventListener('ended', () => { if (capturas.get(chave)?.stream === stream) desligarCaptura(chave) }))
+    if (chave === 'tela') comecouTela(stream)
     capturas.set(chave, { stream, video })
+    // o painel já está na frente (o clique em Tela foi nele): a imagem nasce parada, sem nenhum quadro do painel
+    if (chave === 'tela') reavaliarCongelamento(true)
     marcarCaptura(chave, 'ok')
     if (f.tipo === 'tela' && todasAsFontes().some((x) => x.tipo === 'tela' && x.audioDaTela) && !somDaCaptura.length) {
       mudar({ aviso: 'A tela entrou sem o som do computador. No Mac, o Chrome só leva o som de uma aba; no Windows, marque "Compartilhar áudio do sistema".' })
@@ -239,7 +342,7 @@ export function desligarCaptura(chave: string): void {
   c.stream.getTracks().forEach((t) => t.stop())
   c.video?.remove()
   capturas.delete(chave)
-  if (chave === 'tela') desligarCanal('tela')
+  if (chave === 'tela') { desligarCanal('tela'); terminouTela() }
   if (chave.startsWith('mic:')) desligarCanal(chave)
   marcarCaptura(chave, 'desligada')
 }
@@ -394,6 +497,7 @@ export function tamanhoNatural(f: Fonte): { w: number; h: number } {
 function imagemDa(f: Fonte): HTMLVideoElement | HTMLCanvasElement | ImageBitmap | null {
   switch (f.tipo) {
     case 'tela': case 'camera': {
+      if (f.tipo === 'tela' && congelamento) return congelamento.imagem
       const v = capturas.get(chaveDaCaptura(f)!)?.video
       return v && v.readyState >= 2 ? v : null
     }

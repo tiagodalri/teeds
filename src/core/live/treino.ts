@@ -24,6 +24,7 @@ import {
   type LocalTrackPublication, type TrackPublishOptions,
 } from 'livekit-client'
 import { useSyncExternalStore } from 'react'
+import { useParte } from './parte'
 import { SUPABASE } from '../teeds/config'
 import { sessaoGuardada, type SessaoTeeds } from '../teeds/conta'
 import { MARCA } from '../../marca'
@@ -217,6 +218,11 @@ const erroLegivel = (e: unknown, deNovo: boolean): string => {
   return m
 }
 export const useTreino = () => useSyncExternalStore((f) => { ouvintes.add(f); return () => { ouvintes.delete(f) } }, () => estado, () => estado)
+const assinarTreino = (f: () => void) => { ouvintes.add(f); return () => { ouvintes.delete(f) } }
+/** Só uma parte do estado da sala: o componente não redesenha quando o resto muda (08/12/2026). */
+export const useTreinoParte = <T,>(sel: (e: EstadoDoTreino) => T, igual?: (a: T, b: T) => boolean) => useParte(assinarTreino, () => estado, sel, igual)
+/** O estado da sala agora, sem assinar (para ler dentro de um efeito ou de um temporizador). */
+export const treinoAgora = () => estado
 
 const TOPICO = 'treino'
 /** Um comando do painel que outro administrador manda para o dono executar. */

@@ -17,6 +17,7 @@
  * acompanham o número de pessoas na sala, que sobe e desce.
  */
 import { useSyncExternalStore } from 'react'
+import { useParte } from './parte'
 import { MARCA, PREFIXO_DA_IA } from '../../marca'
 import { mensagemDe, novaPessoa, respostaA, soEmoji, type Categoria, type Pessoa } from './chatSimulado'
 
@@ -72,6 +73,9 @@ let estado: EstadoDaSimulacao = {
 const ouvintes = new Set<() => void>()
 const mudar = (p: Partial<EstadoDaSimulacao>) => { estado = { ...estado, ...p }; ouvintes.forEach((f) => f()) }
 export const useSimulacao = () => useSyncExternalStore((f) => { ouvintes.add(f); return () => { ouvintes.delete(f) } }, () => estado, () => estado)
+const assinarSimulacao = (f: () => void) => { ouvintes.add(f); return () => { ouvintes.delete(f) } }
+/** Só uma parte da simulação (08/12/2026): o chat e o público mudam muito; quem não mostra isso não redesenha. */
+export const useSimulacaoParte = <T,>(sel: (e: EstadoDaSimulacao) => T, igual?: (a: T, b: T) => boolean) => useParte(assinarSimulacao, () => estado, sel, igual)
 /** Fora do React: quem transmite o ensaio para os membros escuta as mudanças por aqui. */
 export const ouvirSimulacao = (f: () => void) => { ouvintes.add(f); return () => { ouvintes.delete(f) } }
 export const simulacaoAgora = () => estado

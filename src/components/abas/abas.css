@@ -1,0 +1,52 @@
+/* Abas da plataforma (08/12/2026), prefixo abp-. A barra só existe com 2 abas ou mais (html.com-abas). */
+:root { --abp-h: 38px; }
+
+/* a página desce para dar lugar à barra; o transform faz o menu fixo e as janelas da plataforma
+   se medirem a partir de baixo da barra (sem ele, o menu lateral ficaria por baixo da barra) */
+html.com-abas body > #root { height: calc(100% - var(--abp-h)); margin-top: var(--abp-h); transform: translateZ(0); }
+
+.abp-barra {
+  position: fixed; inset: 0 0 auto 0; height: var(--abp-h); z-index: 2147483001;
+  display: flex; align-items: flex-end; gap: 2px; padding: 0 10px; overflow: hidden;
+  background: #030B18; border-bottom: 1px solid rgba(240, 196, 99, .16);
+  font: 500 12.5px/1 Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; color: #93A6BD;
+  user-select: none; -webkit-user-select: none;
+}
+:root[data-tema='claro'] .abp-barra { background: #E9EDF3; border-bottom-color: rgba(10, 26, 48, .12); color: #4A5B70; }
+
+.abp-aba { position: relative; display: flex; align-items: center; min-width: 120px; max-width: 230px; flex: 0 1 200px; height: 30px; border-radius: 9px 9px 0 0; }
+.abp-aba:hover:not(.on) { background: rgba(255, 255, 255, .045); }
+:root[data-tema='claro'] .abp-aba:hover:not(.on) { background: rgba(10, 26, 48, .05); }
+.abp-aba.on { background: #0A1A30; color: #F3F0E9; box-shadow: inset 0 2px 0 #F0C463; }
+:root[data-tema='claro'] .abp-aba.on { background: #FFFFFF; color: #0A1A30; box-shadow: inset 0 2px 0 #C99A2E; }
+.abp-aba + .abp-aba:not(.on)::before { content: ''; position: absolute; left: -1px; top: 9px; bottom: 9px; width: 1px; background: rgba(255, 255, 255, .08); }
+.abp-aba.on + .abp-aba::before { display: none; }
+
+.abp-rotulo { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 12px; border: 0; background: none; color: inherit; font: inherit; cursor: default; text-align: left; }
+.abp-rotulo:focus-visible { outline: 2px solid #F0C463; outline-offset: -3px; border-radius: 8px; }
+.abp-nome { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.abp-cadeado { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 99px; font-size: 10.5px; font-weight: 600; color: #F0C463; background: rgba(240, 196, 99, .11); border: 1px solid rgba(240, 196, 99, .32); }
+:root[data-tema='claro'] .abp-cadeado { color: #8A6512; background: rgba(201, 154, 46, .12); border-color: rgba(201, 154, 46, .4); }
+
+.abp-vivo { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #FF4D5E; box-shadow: 0 0 0 3px rgba(255, 77, 94, .2); }
+
+.abp-fechar { flex: none; display: grid; place-items: center; min-width: 22px; height: 22px; margin-right: 5px; padding: 0 4px; border: 0; border-radius: 6px; background: none; color: inherit; opacity: .55; font: 600 11px/1 inherit; cursor: pointer; }
+.abp-fechar:hover, .abp-fechar:focus-visible { opacity: 1; background: rgba(255, 255, 255, .08); outline: none; }
+.abp-fechar.armado { opacity: 1; color: #FF6B74; background: rgba(255, 77, 94, .12); padding: 0 7px; }
+
+.abp-mais { flex: none; align-self: center; width: 28px; height: 28px; margin-left: 4px; display: grid; place-items: center; border: 1px solid transparent; border-radius: 8px; background: none; color: inherit; cursor: pointer; }
+.abp-mais:hover, .abp-mais:focus-visible { border-color: rgba(240, 196, 99, .4); color: #F0C463; outline: none; }
+
+.abp-dica { margin-left: auto; align-self: center; display: inline-flex; align-items: center; gap: 8px; padding-left: 12px; white-space: nowrap; font-size: 11.5px; color: #6E829C; }
+
+/* cada aba nova é a plataforma num quadro, logo abaixo da barra */
+.abp-quadro { position: fixed; left: 0; right: 0; top: var(--abp-h); bottom: 0; width: 100%; height: calc(100% - var(--abp-h)); border: 0; background: var(--surface, #050F1E); visibility: hidden; z-index: -1; }
+.abp-quadro.on { visibility: visible; z-index: 2147483000; }
+/* a de trás que está transmitindo segue desenhando, escondida atrás da página */
+.abp-quadro.por-baixo { visibility: visible; opacity: 0; pointer-events: none; }
+
+/* o painel do ao vivo abriu numa aba que está na captura: um instante sem nada, até a imagem congelar */
+html.abas-protegendo body { visibility: hidden; }
+
+/* o "+" do topo (e o do painel da live) */
+.abp-mais-topo svg { display: block; }

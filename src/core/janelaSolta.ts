@@ -21,6 +21,7 @@
  */
 import { useEffect, useState } from 'react'
 import { MARCA } from '../marca'
+import { EM_ABA } from './abas'
 import type { WorkspacePage } from '../components/WorkspaceNav'
 
 export type QualJanela = 'cabine' | 'manual'
@@ -158,7 +159,8 @@ export function useJanelasAbertas(): ReadonlySet<QualJanela> {
 export function useIrPelasJanelas(ir: (tela: WorkspacePage) => void): void {
   useEffect(() => {
     const c = oCanal()
-    if (!c || JANELA) return
+    // numa aba da barra (quadro), quem abre a tela pedida pela janela solta é a janela de cima
+    if (!c || JANELA || EM_ABA) return
     const ouvir = (e: MessageEvent<Mensagem>) => {
       if (e.data?.tipo === 'ir') { ir(e.data.tela); try { window.focus() } catch { /* o navegador decide */ } }
     }

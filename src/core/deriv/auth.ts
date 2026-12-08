@@ -1,5 +1,6 @@
 import { DERIV } from './config'
 import { vitrine } from '../teeds/parceiro'
+import { irParaFora } from '../abas'
 import { MARCA } from '../../marca'
 import { SERVIDOR } from '../teeds/config'
 import { duranteTroca } from '../trocaEmAndamento'
@@ -318,7 +319,7 @@ export async function startLogin(): Promise<'janela' | 'aba'> {
   guardarPedido({ verifier, state, criadoEm: Date.now(), janela: true, appId })
   if (!mesmaAba && abrirJanelaDeLogin(url)) return 'janela'
   guardarPedido({ verifier, state, criadoEm: Date.now(), appId }, false)
-  window.location.assign(url)
+  irParaFora(url)
   return 'aba'
 }
 
@@ -428,7 +429,7 @@ export async function startLoginPeloServidor(tokenTeeds: string): Promise<void> 
   // O pedido fica marcado como "do servidor": a tela sabe que há um login
   // pendente, e `completeLogin` nunca tenta trocar nada com ele.
   guardarPedido({ verifier: 'servidor', state, criadoEm: Date.now() })
-  window.location.assign(dados.url)
+  irParaFora(dados.url)
 }
 
 /**

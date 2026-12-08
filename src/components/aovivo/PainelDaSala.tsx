@@ -1,4 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { igualRaso } from '../../core/live/parte'
+import { marcarProtegida } from '../../core/abas'
 import {
   alternarAparelho, aplicarModelo, apagarCena, cenaPorId, colocarNoAr as colocarNoArAqui, criarTela, espelharPrograma, faixasDosAparelhos, ouvirEstudio, silenciarRetorno, telaDeConversa, desenharMiniatura, duplicarTela, enviarArquivo,
   estudioAgora, fecharAviso, iniciarEstudio, videoNoAr, liberarSom, microfoneMudo, moverCena, nivelDoCanal, saidaDoEstudio, situacaoDoAparelho, telaAoVivo, useEstudio,
@@ -6,9 +8,9 @@ import {
 } from '../../core/live/estudio/motor'
 import { MODELOS, VIDEOS_PRONTOS, infoDoModelo, quandoTerminar, type VideoPronto } from '../../core/live/estudio/modelo'
 import type { CamposDoModelo, Cena, TipoDeModelo } from '../../core/live/estudio/tipos'
-import { simulacaoAgora, useSimulacao } from '../../core/live/simulacao'
+import { simulacaoAgora, useSimulacaoParte } from '../../core/live/simulacao'
 import {
-  definirFontesDoPalco, informarProgramaDoTreino, informarTelaDoTreino, ligarTelasDoTreino, porTelaNoAr, usarEstudioNoTreino, useTreino,
+  definirFontesDoPalco, informarProgramaDoTreino, informarTelaDoTreino, ligarTelasDoTreino, porTelaNoAr, usarEstudioNoTreino, useTreinoParte,
 } from '../../core/live/treino'
 import { PalcoDoTreino } from './PlayerDoTreino'
 import { enviarArquivoDaLive, ligarSincroniaDasTelas, type EstadoDaNuvem } from '../../core/live/estudio/nuvem'
@@ -121,18 +123,31 @@ function useMiniaturas(ids: string[]) {
 
 /* ------------------------------------------------------------ os aparelhos */
 
+const Cadeado = () => <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 11h12v9H6zM8 11V7a4 4 0 018 0v4" /></svg>
+
 function MedidorDoMic({ ligado }: { ligado: boolean }) {
-  const [nivel, setNivel] = useState(-60)
+  // 08/12/2026: o volume muda 11 vezes por segundo; acende as barras direto na tela, sem redesenhar o painel
+  const caixa = useRef<HTMLSpanElement>(null)
+  const barras = 12
   useEffect(() => {
-    if (!ligado) { setNivel(-60); return }
-    const t = window.setInterval(() => setNivel(nivelDoCanal('mic:padrao')), 90)
+    const el = caixa.current
+    if (!el) return
+    let antes = -1
+    const pintar = (nivel: number) => {
+      const acesas = Math.max(0, Math.min(barras, Math.round(((nivel + 60) / 60) * barras)))
+      if (acesas === antes) return
+      antes = acesas
+      el.querySelectorAll('i').forEach((b, k) => { b.className = k < acesas ? (k >= barras - 2 ? 'alto' : k >= barras - 4 ? 'medio' : 'ok') : '' })
+      el.setAttribute('aria-label', ligado ? `Volume do microfone: ${Math.round(nivel)} dB` : 'Microfone desligado')
+    }
+    pintar(-60)
+    if (!ligado) return
+    const t = window.setInterval(() => pintar(nivelDoCanal('mic:padrao')), 90)
     return () => window.clearInterval(t)
   }, [ligado])
-  const barras = 12
-  const acesas = Math.round(((nivel + 60) / 60) * barras)
   return (
-    <span className="ps-vu" aria-label={ligado ? `Volume do microfone: ${Math.round(nivel)} dB` : 'Microfone desligado'}>
-      {Array.from({ length: barras }, (_, i) => <i key={i} className={i < acesas ? (i >= barras - 2 ? 'alto' : i >= barras - 4 ? 'medio' : 'ok') : ''} />)}
+    <span className="ps-vu" ref={caixa} aria-label={ligado ? 'Volume do microfone' : 'Microfone desligado'}>
+      {Array.from({ length: barras }, (_, k) => <i key={k} />)}
     </span>
   )
 }
@@ -244,7 +259,8 @@ const CANTOS: Array<[string, string]> = [['sup-esq', 'Em cima, à esquerda'], ['
 
 function EditorDaTela({ id, fechar, sessao }: { id: string; fechar: () => void; sessao: SessaoTeeds | null }) {
   const e = useEstudio()
-  const sala = useSimulacao()
+  // 08/12/2026: só o "está no ar" da simulação (o chat e o público mudam o tempo todo e não aparecem aqui)
+  const sala = { ativa: useSimulacaoParte((s) => s.ativa) }
   const cena = cenaPorId(id, e.config)
   const [nome, setNome] = useState(cena?.nome ?? '')
   const [campos, setCampos] = useState<CamposDoModelo>(cena?.modelo?.campos ?? {})
@@ -427,16 +443,19 @@ function useTelasNaNuvem(sessao: SessaoTeeds | null, pronto: boolean, pausar: bo
   return st
 }
 
-export function PainelDaSala({ sessao = null }: { sessao?: SessaoTeeds | null }) {
+/** memo: a sala redesenha a cada mensagem do chat; o painel só quando o que ele mostra muda (08/12/2026). */
+export const PainelDaSala = memo(function PainelDaSala({ sessao = null }: { sessao?: SessaoTeeds | null }) {
   const e = useEstudio()
-  const sala = useSimulacao()
+  // 08/12/2026: só o "está no ar" da simulação (o chat e o público mudam o tempo todo e não aparecem aqui)
+  const sala = { ativa: useSimulacaoParte((s) => s.ativa) }
   const [editando, setEditando] = useState<string | null>(null)
   const [novaAberta, setNovaAberta] = useState(false)
   const nuvem = useTelasNaNuvem(sessao, e.pronto, !!editando || novaAberta)
   // o vídeo da tela no ar: tempo e o que faz no fim (lido 4 vezes por segundo)
   const [videoAgora, setVideoAgora] = useState<ReturnType<typeof videoNoAr>>(null)
   useEffect(() => {
-    const t = window.setInterval(() => setVideoAgora((antes) => { const v = videoNoAr(); return !v && !antes ? antes : v }), 250)
+    // o mesmo vídeo no mesmo segundo não redesenha o painel (antes redesenhava 4 vezes por segundo)
+    const t = window.setInterval(() => setVideoAgora((antes) => { const c = videoNoAr(); const v = c && { ...c, atual: Math.floor(c.atual) }; return igualRaso(antes, v) ? antes : v }), 250)
     return () => window.clearInterval(t)
   }, [])
 
@@ -463,7 +482,10 @@ export function PainelDaSala({ sessao = null }: { sessao?: SessaoTeeds | null })
     const parar = ouvirEstudio(olhar)
     return () => { parar(); ligarTelasDoTreino(null); informarProgramaDoTreino(null); definirFontesDoPalco(null) }
   }, [])
-  const tr = useTreino()
+  // 08/12/2026: esta aba mostra o painel do ao vivo: ela nunca vai para a transmissão (core/abas.ts).
+  // useLayoutEffect: marca antes da pintura, e o motor congela a tela compartilhada antes de o painel aparecer
+  useLayoutEffect(() => { marcarProtegida(true); return () => marcarProtegida(false) }, [])
+  const tr = useTreinoParte((t) => ({ coApresentando: t.coApresentando, noPalco: t.noPalco, grade: t.grade }), igualRaso)
   // na live de outro administrador, o som das telas vem da live (o painel daqui não toca junto)
   useEffect(() => { silenciarRetorno(tr.coApresentando); return () => silenciarRetorno(false) }, [tr.coApresentando])
   // entrou no palco da live de outro administrador: a câmera e o microfone ligam sozinhos (como ao entrar no Meet)
@@ -523,6 +545,11 @@ export function PainelDaSala({ sessao = null }: { sessao?: SessaoTeeds | null })
 
   return (
     <section className="ps" aria-label="Telas da transmissão" onPointerDown={() => { if (e.somBloqueado) void liberarSom() }}>
+      {e.telaCongelada && (
+        <p className="ps-protegido" role="status">
+          <Cadeado /><span><b>Protegido.</b> Este painel nunca vai para a transmissão: os alunos estão vendo a última imagem da tela compartilhada, parada. Ela volta ao vivo quando você sair desta aba.</span>
+        </p>
+      )}
       {e.aviso && <div className="ps-faixa-aviso" role="status"><span>{e.aviso}</span><button type="button" aria-label="Fechar aviso" onClick={fecharAviso}><Icone d={ICONES.x} /></button></div>}
       {falta && (
         <p className="ps-guia ps-guia-alerta" role="alert"><i aria-hidden />A tela <b>{noAr?.nome}</b> usa {falta === 'tela' ? 'a tela compartilhada' : 'a câmera'}, que está desligada{sala.ativa ? ': os alunos estão vendo preto.' : '.'}
@@ -612,4 +639,4 @@ export function PainelDaSala({ sessao = null }: { sessao?: SessaoTeeds | null })
         }} />}
     </section>
   )
-}
+})
