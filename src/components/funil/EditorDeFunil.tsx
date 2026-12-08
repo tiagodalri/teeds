@@ -324,6 +324,10 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
 
   // o parceiro dos números: quando a lista chega (ou o guardado não existe), o primeiro dela
   useEffect(() => { if (parceiros.length && !parceiros.some((p) => p.codigo === parceiro)) setParceiro(parceiros[0].codigo) }, [parceiros, parceiro])
+  // 08/12/2026: funil de um parceiro abre com os números dele (o seletor lembrava o último do navegador e o
+  // funil do Victor aparecia com os números do Naor); dá para trocar depois, e vale até mudar de funil
+  const parceiroDoMapa = mapas.find((m) => m.id === mapaId)?.parceiro ?? null
+  useEffect(() => { if (parceiroDoMapa && parceiros.some((p) => p.codigo === parceiroDoMapa)) setParceiro(parceiroDoMapa) }, [mapaId, parceiroDoMapa, parceiros])
 
   // 08/12/2026: o funil pode começar do zero num dia (metricasDesde): o período nunca volta antes dele
   const desdeDoMapa = mapas.find((m) => m.id === mapaId)?.metricasDesde ?? null
