@@ -625,15 +625,14 @@ export default defineConfig({
             const cabeca = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${NOME_CURTO[MARCA.id] ?? MARCA.nome}</title>`
             for (const l of LINKS_DO_ATENDIMENTO) {
               const utm = marcacoesDoAtendimento(codigo, l)
+              // destino de fora (corretora, grupo) ou a tela de entrar com as marcações; nos dois casos a página
+              // curta anota o clique antes (o app só anota a 1ª visita de cada sessão do navegador)
+              const fora = l.destino === 'corretora' ? atendimento.corretora : l.destino === 'comunidade' ? atendimento.comunidade : ''
+              const dentro = `/${codigo}/inicio?${new URLSearchParams(utm).toString()}`
+              const destino = fora ? `var u=${JSON.stringify(fora)};` : `var u=${JSON.stringify(dentro)}+(t?'&utm_term='+encodeURIComponent(t):'');`
+              const corpo = JSON.stringify({ marca: MARCA.id, origem: utm.utm_source, meio: utm.utm_medium, campanha: utm.utm_campaign, conteudo: utm.utm_content })
               mkdirSync(join(SAIDA, codigo, l.codigo), { recursive: true })
-              if (l.destino === 'plataforma') {
-                const fixo = new URLSearchParams(utm).toString()
-                writeFileSync(join(SAIDA, codigo, l.codigo, 'index.html'), `${cabeca}<script>(function(){${termo}location.replace('/${codigo}/inicio?${fixo}'+(t?'&utm_term='+encodeURIComponent(t):''))})()</script><noscript><meta http-equiv="refresh" content="0; url=/${codigo}/inicio?${fixo.replace(/&/g, '&amp;')}"></noscript>${estilo}</head><body><p>Abrindo…</p></body></html>`)
-              } else {
-                const fora = l.destino === 'corretora' ? atendimento.corretora : atendimento.comunidade
-                const corpo = JSON.stringify({ marca: MARCA.id, origem: utm.utm_source, meio: utm.utm_medium, campanha: utm.utm_campaign, conteudo: utm.utm_content })
-                writeFileSync(join(SAIDA, codigo, l.codigo, 'index.html'), `${cabeca}<script>(function(){var u=${JSON.stringify(fora)},foi=false,ir=function(){if(!foi){foi=true;location.replace(u)}};try{${termo}var k='${MARCA.id}.visitante',v=null;try{v=JSON.parse(localStorage.getItem(k)||'null')}catch(e){}if(!v||v.length<8){v=((window.crypto&&crypto.randomUUID)?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2,12)).replace(/[^a-zA-Z0-9]/g,'').slice(0,32);try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}var c=${corpo},a=navigator.userAgent;c.visitante=v;c.termo=t;c.referencia='';c.dispositivo=/iPad|Tablet/i.test(a)?'tablet':/Mobi|Android|iPhone/i.test(a)?'celular':'computador';c.idioma=navigator.language||'';try{c.fuso=Intl.DateTimeFormat().resolvedOptions().timeZone||''}catch(e){c.fuso=''}c.caminho=location.pathname;fetch(${JSON.stringify(`${motorDaMarca(MARCA.id)}/publico/visita`)},{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(c),keepalive:true}).then(ir,ir)}catch(e){}setTimeout(ir,1200)})()</script><noscript><meta http-equiv="refresh" content="0; url=${fora}"></noscript>${estilo}</head><body><p>Abrindo…</p></body></html>`)
-              }
+              writeFileSync(join(SAIDA, codigo, l.codigo, 'index.html'), `${cabeca}<script>(function(){${termo}${destino}var foi=false,ir=function(){if(!foi){foi=true;location.replace(u)}};try{var k='${MARCA.id}.visitante',v=null;try{v=JSON.parse(localStorage.getItem(k)||'null')}catch(e){}if(!v||v.length<8){v=((window.crypto&&crypto.randomUUID)?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2,12)).replace(/[^a-zA-Z0-9]/g,'').slice(0,32);try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}var c=${corpo},a=navigator.userAgent;c.visitante=v;c.termo=t;c.referencia='';c.dispositivo=/iPad|Tablet/i.test(a)?'tablet':/Mobi|Android|iPhone/i.test(a)?'celular':'computador';c.idioma=navigator.language||'';try{c.fuso=Intl.DateTimeFormat().resolvedOptions().timeZone||''}catch(e){c.fuso=''}c.caminho=location.pathname;fetch(${JSON.stringify(`${motorDaMarca(MARCA.id)}/publico/visita`)},{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(c),keepalive:true}).then(ir,ir)}catch(e){}setTimeout(ir,1200)})()</script><noscript><meta http-equiv="refresh" content="0; url=${(fora || dentro).replace(/&/g, '&amp;')}"></noscript>${estilo}</head><body><p>Abrindo…</p></body></html>`)
             }
           }
         }
