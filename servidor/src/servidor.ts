@@ -46,7 +46,7 @@ import { apagarPelaEquipe, arquivoPelaEquipe, bloquearContato, contatoPelaEquipe
 import { fichaCompleta, talvezSeja } from './ficha-cliente'
 import * as chatDoAssessor from './assessor-chat'
 import { assessorLiberado, assessorLiberadoPara, avisoRecebido, codigoDoPerfil, desligarZapi, desvincularPerfil, estadoDaConexao, estadoDoPerfil, ligarZapi, MARCA_DO_ASSESSOR, segredoConfere } from './zapi'
-import { aplicarNoBanco as aplicarNoBancoCakto, contaDoAviso, guardarOrigem as guardarOrigemCakto, lerAviso as lerAvisoCakto, origemDoAviso as origemDoAvisoCakto, produtoDaCaktoNoBanco, segredosDoGancho } from './cakto'
+import { aplicarNoBanco as aplicarNoBancoCakto, contaDoAviso, guardarLiquido as guardarLiquidoCakto, guardarOrigem as guardarOrigemCakto, lerAviso as lerAvisoCakto, origemDoAviso as origemDoAvisoCakto, produtoDaCaktoNoBanco, segredosDoGancho } from './cakto'
 import { ehFamiliaGF } from '../../src/marca/marcas'
 
 /**
@@ -625,6 +625,11 @@ async function atenderPedido(req: IncomingMessage, res: ServerResponse) {
       if (origem && !r.repetido) {
         const desta = aviso
         void guardarOrigemCakto(desta, origem).catch((e) => console.warn(`[cakto] ${desta.pedido}: origem não guardada — ${(e as Error).message}`))
+      }
+      // 08/12/2026: o que entrou de verdade (sem a taxa e sem os juros do parcelamento), para o Financeiro
+      if (!r.repetido) {
+        const desta = aviso
+        void guardarLiquidoCakto(desta).catch((e) => console.warn(`[cakto] ${desta.pedido}: líquido não guardado — ${(e as Error).message}`))
       }
       res.writeHead(200, tipo); return res.end(JSON.stringify({ ok: true, ...r }))
     } catch (e) {

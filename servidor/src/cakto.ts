@@ -103,8 +103,15 @@ export interface AvisoCakto {
   nome: string | null
   produtoCaktoId: string | null
   produtoNome: string | null
-  /** Já em reais. */
+  /** Já em reais: o que o cliente pagou (com os juros do parcelamento). */
   valor: number | null
+  /**
+   * O que entra para o produtor (08/12/2026, Tiago: "o valor que entrou foi R$ 1.995, desconta uma taxinha"):
+   * a comissão de produtor do aviso ou, sem ela, o preço do plano menos a taxa da Cakto. null = o aviso não trouxe.
+   */
+  liquido: number | null
+  /** Quando a Cakto libera o dinheiro (Pix na hora, cartão D+2). ISO; null = o aviso não trouxe. */
+  liberadoEm: string | null
   /** O `secret` do corpo, para a rede de segurança. */
   segredoNoCorpo: string | null
 }
@@ -152,8 +159,37 @@ export function lerAviso(corpo: unknown): AvisoCakto | null {
     produtoCaktoId: texto(produto.id ?? produto.product_id) || null,
     produtoNome: texto(produto.name ?? produto.short_id) || null,
     valor: Number.isFinite(bruto) && bruto > 0 ? bruto : null,
+    liquido: liquidoDoAviso(d),
+    liberadoEm: dataDoAviso(d.releaseDate ?? d.release_date ?? d.paidAt ?? d.paid_at),
     segredoNoCorpo: texto(raiz.secret) || null,
   }
+}
+
+const numero = (v: unknown): number | null => {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN
+  return Number.isFinite(n) ? n : null
+}
+const centavos = (n: number) => Math.round(n * 100) / 100
+
+/**
+ * O que entra para o produtor. A Cakto manda em `commissions` a parte de cada um (produtor, coprodutor,
+ * afiliado); a nossa é a de produtor. Sem a lista, o preço do plano (baseAmount, sem os juros do parcelamento)
+ * menos a taxa (fees). Confere com a API de pedidos: Pix 1.997,00 − 1,29 = 1.995,71; cartão 12x 997,00 − 57,23.
+ */
+export function liquidoDoAviso(d: Record<string, any>): number | null {
+  const lista = Array.isArray(d.commissions) ? d.commissions as Array<Record<string, unknown>> : []
+  const doProdutor = lista.filter((c) => texto(c.type).toLowerCase() === 'producer').map((c) => numero(c.commissionValue ?? c.value)).filter((v): v is number => v != null)
+  if (doProdutor.length) { const v = centavos(doProdutor.reduce((a, b) => a + b, 0)); return v > 0 ? v : null }
+  const base = numero(d.baseAmount ?? d.base_amount), taxa = numero(d.fees ?? d.fee)
+  if (base != null && taxa != null && base > taxa) return centavos(base - taxa)
+  return null
+}
+
+function dataDoAviso(v: unknown): string | null {
+  const t = texto(v)
+  if (!t) return null
+  const ms = Date.parse(t)
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : null
 }
 
 export interface ResultadoAplicacao {
@@ -215,6 +251,21 @@ export function origemDoAviso(corpo: unknown): Record<string, string> | null {
   }
   andar(corpo, 0)
   return Object.keys(achado).length ? achado : null
+}
+
+/**
+ * Guarda o líquido e a data de liberação na linha da compra (pedido + evento), para o Financeiro lançar o que
+ * entrou de verdade. Só preenche se ainda está vazio. Falha aqui só vai para o log.
+ */
+export async function guardarLiquido(aviso: AvisoCakto): Promise<void> {
+  if (aviso.liquido == null && !aviso.liberadoEm) return
+  const r = await fetch(`${base()}/rest/v1/compras_cakto?pedido=eq.${encodeURIComponent(aviso.pedido)}&evento=eq.${encodeURIComponent(aviso.evento)}&valor_liquido=is.null`, {
+    method: 'PATCH',
+    signal: AbortSignal.timeout(10_000),
+    headers: { apikey: segredoBanco(), Authorization: `Bearer ${segredoBanco()}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+    body: JSON.stringify({ valor_liquido: aviso.liquido, liberado_em: aviso.liberadoEm }),
+  })
+  if (!r.ok) throw new Error(`o banco respondeu ${r.status} ${(await r.text().catch(() => '')).slice(0, 200)}`)
 }
 
 /** Guarda a origem na linha da compra (pedido + evento). Falha aqui só vai para o log. */
