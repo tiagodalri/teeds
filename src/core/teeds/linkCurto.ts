@@ -153,3 +153,40 @@ export const LINKS_DA_REGUA: readonly LinkDaRegua[] = [
 export function marcacoesDaRegua(m: LinkDaRegua): Record<string, string> {
   return { utm_source: m.canal, utm_medium: 'regua', utm_campaign: CAMPANHA_DO_WEBINARIO, utm_content: m.codigo }
 }
+
+/*
+  Atendimento no WhatsApp (08/12/2026, Tiago: "precisa ser tudo trackeado e naquele formato de link mais
+  curto, pra não ficar aquele link gigantesco na conversa"). Cada link que o atendimento do parceiro manda
+  tem o seu endereço curto:
+    globalflytrade.com/v/corretora    abrir a conta na corretora (Etapa 1)
+    globalflytrade.com/v/entrar       login do primeiro acesso
+    globalflytrade.com/v/acesso       boas-vindas (Etapa 3)
+    globalflytrade.com/v/grupo        comunidade do WhatsApp (Etapa 3)
+    globalflytrade.com/v/plataforma   o link que a I.A. manda no meio da conversa
+  Todos levam utm_source=whatsapp, utm_medium=atendimento, utm_campaign=atendimento-<parceiro> e o
+  utm_content da mensagem. O que vier depois do "?" sem nome (/v/corretora?1072324143) é o código do lead
+  no NicoChat e vira utm_term: é assim que se sabe QUEM clicou.
+  Corretora e grupo saem do site: a página curta anota o clique em /publico/visita antes de encaminhar.
+  O build (vite.config.ts) gera uma página por código, só para o parceiro que tem atendimento.
+*/
+export type LinkDoAtendimento = { codigo: string; nome: string; conteudo: string; destino: 'plataforma' | 'corretora' | 'comunidade' }
+
+export const LINKS_DO_ATENDIMENTO: readonly LinkDoAtendimento[] = [
+  { codigo: 'corretora', nome: 'Etapa 1: abrir a conta na corretora', conteudo: 'corretora', destino: 'corretora' },
+  { codigo: 'entrar', nome: 'Login do primeiro acesso', conteudo: 'credenciais', destino: 'plataforma' },
+  { codigo: 'acesso', nome: 'Etapa 3: entrar na plataforma', conteudo: 'etapa-3', destino: 'plataforma' },
+  { codigo: 'grupo', nome: 'Etapa 3: comunidade do WhatsApp', conteudo: 'comunidade', destino: 'comunidade' },
+  { codigo: 'plataforma', nome: 'Link que a I.A. manda na conversa', conteudo: 'assistente', destino: 'plataforma' },
+] as const
+
+/** O que muda de um parceiro para o outro: a campanha e os dois endereços de fora do site. */
+export type AtendimentoDoParceiro = { campanha: string; corretora: string; comunidade: string }
+
+export const ATENDIMENTO_DOS_PARCEIROS: Record<string, AtendimentoDoParceiro> = {
+  v: { campanha: 'atendimento-victor', corretora: 'https://bit.ly/aberturadecontaderiv', comunidade: 'https://chat.whatsapp.com/KWk0g33mPzYL6ZUqU89Xue' },
+}
+
+/** As marcações que o link curto de uma mensagem do atendimento põe no destino. */
+export function marcacoesDoAtendimento(parceiro: string, l: LinkDoAtendimento): Record<string, string> {
+  return { utm_source: 'whatsapp', utm_medium: 'atendimento', utm_campaign: ATENDIMENTO_DOS_PARCEIROS[parceiro]?.campanha ?? `atendimento-${parceiro}`, utm_content: l.conteudo }
+}

@@ -3,10 +3,10 @@ import react from '@vitejs/plugin-react'
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { dirname, join, relative, resolve } from 'node:path'
-import { MARCAS, marcaPorId, familiaDa } from './src/marca/marcas'
+import { MARCAS, marcaPorId, familiaDa, motorDaMarca } from './src/marca/marcas'
 import { paletaDaMarca, traduzir, type Paleta, type Traducao } from './scripts/paleta-da-marca'
 import { paginaDosTermos } from './scripts/pagina-dos-termos'
-import { LINKS_DA_REGUA, linksDaSuperLive, linksDoWebinario, marcacoesDaRegua, todosOsCodigosCurtos } from './src/core/teeds/linkCurto'
+import { ATENDIMENTO_DOS_PARCEIROS, LINKS_DA_REGUA, LINKS_DO_ATENDIMENTO, linksDaSuperLive, linksDoWebinario, marcacoesDaRegua, marcacoesDoAtendimento, todosOsCodigosCurtos } from './src/core/teeds/linkCurto'
 
 /**
  * Qual marca este build monta.
@@ -613,6 +613,28 @@ export default defineConfig({
             }
             for (const l of linksDoWebinario()) curtinha(l.curto, 'aula', l.utm, 'Abrindo a aula…')
             for (const m of LINKS_DA_REGUA) curtinha(`r/${m.codigo}`, m.pagina, marcacoesDaRegua(m), 'Abrindo…')
+          }
+          // 08/12/2026 (Tiago: "tudo trackeado e no formato de link mais curto"): os links do atendimento no
+          // WhatsApp. /v/entrar abre a tela de entrar com as marcações da mensagem; /v/corretora e /v/grupo saem
+          // do site, então a página curta anota o clique (/publico/visita) e só depois encaminha. O que vier
+          // depois do "?" sem nome é o código do lead no NicoChat (vira utm_term: quem clicou).
+          const atendimento = MARCA.id === 'globalfly' ? ATENDIMENTO_DOS_PARCEIROS[codigo] : undefined
+          if (atendimento) {
+            const termo = `var t=(location.search||'').slice(1);t=/^[A-Za-z0-9_-]{3,40}$/.test(t)?t:(new URLSearchParams(location.search).get('utm_term')||'');`
+            const estilo = `<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#030A15;color:#8b9bb0;font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}</style>`
+            const cabeca = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${NOME_CURTO[MARCA.id] ?? MARCA.nome}</title>`
+            for (const l of LINKS_DO_ATENDIMENTO) {
+              const utm = marcacoesDoAtendimento(codigo, l)
+              mkdirSync(join(SAIDA, codigo, l.codigo), { recursive: true })
+              if (l.destino === 'plataforma') {
+                const fixo = new URLSearchParams(utm).toString()
+                writeFileSync(join(SAIDA, codigo, l.codigo, 'index.html'), `${cabeca}<script>(function(){${termo}location.replace('/${codigo}/inicio?${fixo}'+(t?'&utm_term='+encodeURIComponent(t):''))})()</script><noscript><meta http-equiv="refresh" content="0; url=/${codigo}/inicio?${fixo.replace(/&/g, '&amp;')}"></noscript>${estilo}</head><body><p>Abrindo…</p></body></html>`)
+              } else {
+                const fora = l.destino === 'corretora' ? atendimento.corretora : atendimento.comunidade
+                const corpo = JSON.stringify({ marca: MARCA.id, origem: utm.utm_source, meio: utm.utm_medium, campanha: utm.utm_campaign, conteudo: utm.utm_content })
+                writeFileSync(join(SAIDA, codigo, l.codigo, 'index.html'), `${cabeca}<script>(function(){var u=${JSON.stringify(fora)},foi=false,ir=function(){if(!foi){foi=true;location.replace(u)}};try{${termo}var k='${MARCA.id}.visitante',v=null;try{v=JSON.parse(localStorage.getItem(k)||'null')}catch(e){}if(!v||v.length<8){v=((window.crypto&&crypto.randomUUID)?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2,12)).replace(/[^a-zA-Z0-9]/g,'').slice(0,32);try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}var c=${corpo},a=navigator.userAgent;c.visitante=v;c.termo=t;c.referencia='';c.dispositivo=/iPad|Tablet/i.test(a)?'tablet':/Mobi|Android|iPhone/i.test(a)?'celular':'computador';c.idioma=navigator.language||'';try{c.fuso=Intl.DateTimeFormat().resolvedOptions().timeZone||''}catch(e){c.fuso=''}c.caminho=location.pathname;fetch(${JSON.stringify(`${motorDaMarca(MARCA.id)}/publico/visita`)},{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(c),keepalive:true}).then(ir,ir)}catch(e){}setTimeout(ir,1200)})()</script><noscript><meta http-equiv="refresh" content="0; url=${fora}"></noscript>${estilo}</head><body><p>Abrindo…</p></body></html>`)
+              }
+            }
           }
         }
 
