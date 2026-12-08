@@ -27,7 +27,8 @@ from datetime import datetime, timedelta, timezone
 MARCA = 'globalfly'
 CONTAS = {
     'n': {'id': '977357031377237', 'nome': 'CA - NAOR BEZERRA', 'moeda': 'BRL', 'status': 1, 'fuso': 'America/Sao_Paulo'},
-    'v': {'id': '1431777775778359', 'nome': 'GF Victor', 'moeda': 'BRL', 'status': 1, 'fuso': 'America/Sao_Paulo'},
+    # 08/12/2026: o /v anuncia pela Conta 10 - BENNZ MOTORS (BM Victor Cordeiro), conector "Meta ADS - Victor BM"
+    'v': {'id': '1538069457020766', 'nome': 'Conta 10- BENNZ MOTORS', 'moeda': 'BRL', 'status': 1, 'fuso': 'America/Sao_Paulo'},
 }
 PARCEIRO = sys.argv[2] if len(sys.argv) > 2 else 'n'
 if PARCEIRO not in CONTAS:
@@ -92,7 +93,12 @@ def ler_um(caminho):
 
 
 def metricas(linha):
-    return {nosso: numero(linha.get(deles)) for deles, nosso in METRICAS.items()}
+    m = {nosso: numero(linha.get(deles)) for deles, nosso in METRICAS.items()}
+    # 08/12/2026: a campanha do /v otimiza pelo Contato (botão do WhatsApp), que não é cadastro. Quando a linha
+    # traz "results" (o resultado do Gerenciador, o evento que o conjunto otimiza), é ele que vira o resultado do painel.
+    if 'results' in linha:
+        m['cadastros'] = numero(linha.get('results'))
+    return m
 
 
 def publico(t):

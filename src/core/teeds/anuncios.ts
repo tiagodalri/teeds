@@ -158,6 +158,7 @@ export const CONTAS_DE_ANUNCIO: Partial<Record<string, ContaDeAnuncio[]>> = {
     { codigo: 'n', nome: 'Naor', conta: '977357031377237', contaNome: 'CA - NAOR BEZERRA', pixelNome: 'PIXEL - NAOR BEZERRA OFICIAL', negocio: '1170351821880082' },
     // 08/11/2026: conta nova do Victor, GF Victor, no portfólio Multichapas (login da Melissa), com chave própria;
     // a CA Victor Cordeiro Real (854985874324156, BM Regina Fonseca) saiu
-    { codigo: 'v', nome: 'Victor', conta: '1431777775778359', contaNome: 'GF Victor', pixelNome: 'GF Victor - Pixel', negocio: '950280391227050' },
+    // 08/12/2026: o /v anuncia pela Conta 10 - BENNZ MOTORS (BM Victor Cordeiro), com o Pixel - Cordeiro VELOC
+    { codigo: 'v', nome: 'Victor', conta: '1538069457020766', contaNome: 'Conta 10- BENNZ MOTORS', pixelNome: 'Pixel - Cordeiro VELOC', negocio: '112073783887123' },
   ],
 }

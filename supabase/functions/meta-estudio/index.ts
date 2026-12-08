@@ -63,7 +63,8 @@ const CONTAS: Record<string, Record<string, { conta: string; pixel: string; pagi
   globalfly: {
     n: { conta: '977357031377237', pixel: '1625935188283999', pagina: '483727028157678', paginaNome: 'Naor Bezzera', instagram: '17841406873438157', usuario: 'naorbezerra_', link: 'https://globalflytrade.com/n/cadastro/' },
     // Victor: a conta não tem Instagram ligado; o estúdio procura o da página e, sem ele, o anúncio sai com a página
-    v: { conta: '1431777775778359', pixel: '1104312792216322', pagina: '1476829382177343', paginaNome: 'Victor Cordeiro', instagram: '', usuario: '', link: 'https://globalflytrade.com/v/cadastro/' },
+    // 08/12/2026: Conta 10 - BENNZ MOTORS (BM Victor Cordeiro), Pixel - Cordeiro VELOC, página Victor Cordeiro (Mogi das Cruzes) e a VSL /v/trafego
+    v: { conta: '1538069457020766', pixel: '1196194908529846', pagina: '104813325702549', paginaNome: 'Victor Cordeiro', instagram: '', usuario: '', link: 'https://globalflytrade.com/v/trafego/' },
   },
 }
 // 03/11/2026: a conta escolhida em Administração › Anúncios (META_CONTA_<MARCA>_<PARCEIRO>) vale por cima desta
