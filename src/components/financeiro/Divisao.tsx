@@ -48,7 +48,7 @@ export function Divisao({ api, restrito = false, dados, periodo, rotuloPeriodo, 
           <dl className="fin-socio-conta">
             <div><dt>Parte nos projetos desde o início</dt><dd>{reais(l.parteTotal)}</dd></div>
             <div><dt>Colocou no projeto<small>Aportes e despesas pagas do bolso</small></dt><dd className="fin-entra">+ {reais(l.colocou)}</dd></div>
-            <div><dt>Já tirou<small>Retiradas e receitas na conta pessoal</small></dt><dd className="fin-sai">− {reais(l.tirou)}</dd></div>
+            <div><dt>Já tirou<small>Retiradas, reembolsos e receitas na conta pessoal</small></dt><dd className="fin-sai">− {reais(l.tirou)}</dd></div>
           </dl>
           <div className={`fin-socio-saldo ${deve ? 'deve' : recebe ? 'recebe' : 'zerado'}`}>
             <span>{deve ? 'Deve ao projeto' : recebe ? 'Tem a receber' : 'Acerto em dia'}</span>

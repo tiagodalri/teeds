@@ -23,6 +23,7 @@ import { Cadastros } from './Cadastros'
 import { Acessos } from './Acessos'
 import { Historico } from './Historico'
 import { EditorLancamento, type Rascunho } from './EditorLancamento'
+import { Reembolso } from './Reembolso'
 import { Janela } from './ui'
 import './financeiro.css'
 
@@ -56,6 +57,8 @@ export function FinanceiroPainel({ api, pedido = 0, nomeDaPlataforma }: {
   const [de, setDe] = useState(inicioDoMes(hoje()))
   const [ate, setAte] = useState(hoje())
   const [editor, setEditor] = useState<{ l: Lancamento | null; rascunho?: Rascunho } | null>(null)
+  // Reembolso ao sócio (08/12/2026): a janela própria, aberta pelo "Reembolso" do lançamento novo
+  const [reembolso, setReembolso] = useState<{ despesa?: string | null } | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
   const [seguranca, setSeguranca] = useState(false)
   const [trocandoSenha, setTrocandoSenha] = useState(false)
@@ -75,7 +78,7 @@ export function FinanceiroPainel({ api, pedido = 0, nomeDaPlataforma }: {
   // encerra a sessão no banco (se ainda valer) e apaga o token desta aba
   const trancar = useCallback(async (motivo: string | null) => {
     await api.sair().catch(() => undefined)
-    setAberto(false); setDados(null); setEditor(null); setSeguranca(false); setAvisoTrava(motivo)
+    setAberto(false); setDados(null); setEditor(null); setReembolso(null); setSeguranca(false); setAvisoTrava(motivo)
     void lerAcesso()
   }, [api, lerAcesso])
 
@@ -125,7 +128,7 @@ export function FinanceiroPainel({ api, pedido = 0, nomeDaPlataforma }: {
   const rotuloPeriodo = modo === 'mes' ? nomeDoMes(ref.slice(0, 7)) : modo === 'ano' ? ref.slice(0, 4) : modo === 'tudo' ? 'Desde o início' : `${periodo.de.split('-').reverse().join('/')} a ${periodo.ate.split('-').reverse().join('/')}`
   const andar = (n: number) => setRef((r) => modo === 'ano' ? `${Number(r.slice(0, 4)) + n}-06-15` : somarMeses(inicioDoMes(r), n))
 
-  const depoisDeMudar = (mensagem: string) => { setEditor(null); setAviso(mensagem); void ler() }
+  const depoisDeMudar = (mensagem: string) => { setEditor(null); setReembolso(null); setAviso(mensagem); void ler() }
   const pagar = async (l: Lancamento) => {
     try { await api.atualizarLancamento(l.id, { pago_em: hoje() }); setAviso(l.tipo === 'receita' || l.tipo === 'aporte' ? 'Marcado como recebido hoje.' : 'Marcado como pago hoje.'); void ler() }
     catch (x) { if (x instanceof FinTrancado) void trancar('O financeiro foi bloqueado. Digite sua senha de novo.'); else setAviso((x as Error).message) }
@@ -205,7 +208,10 @@ export function FinanceiroPainel({ api, pedido = 0, nomeDaPlataforma }: {
     </>}
 
     {editor && dados && <EditorLancamento key={editor.l?.id ?? 'novo'} api={api} dados={dados} nomeDoCaixa={`Caixa da ${nomeDaPlataforma.replace(/ Trade$/, '')}`} lancamento={editor.l} rascunho={editor.rascunho} podeEditar={podeEditar} limitado={restrito}
+      aoReembolso={restrito ? undefined : () => { setEditor(null); setReembolso({}) }}
       aoFechar={() => setEditor(null)} aoSalvar={depoisDeMudar} />}
+    {reembolso && dados && !restrito && <Reembolso api={api} dados={dados} despesaInicial={reembolso.despesa} aoFechar={() => setReembolso(null)} aoSalvar={depoisDeMudar}
+      aoTrancar={() => void trancar('O financeiro foi bloqueado. Digite sua senha de novo.')} />}
     {trocandoSenha && <TrocarSenha api={api} aoFechar={() => setTrocandoSenha(false)} aoTrocar={() => { setTrocandoSenha(false); setAviso('Senha trocada.') }} />}
     {aviso && <div className="fin-toast" role="status"><Icone nome="certo" />{aviso}</div>}
   </div>

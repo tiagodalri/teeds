@@ -15,7 +15,7 @@ type Repeticao = 'nao' | 'mensal' | 'parcelado'
 
 const novoId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12}).*$/, '$1-$2-$3-$4-$5'))
 
-export function EditorLancamento({ api, dados, lancamento, rascunho, podeEditar, limitado = false, aoFechar, aoSalvar, nomeDoCaixa = 'Caixa da plataforma' }: {
+export function EditorLancamento({ api, dados, lancamento, rascunho, podeEditar, limitado = false, aoFechar, aoSalvar, aoReembolso, nomeDoCaixa = 'Caixa da plataforma' }: {
   api: FinApi; dados: DadosFin
   /** "Caixa da GlobalFly": o nome do caixa na lista de fontes pagadoras */
   nomeDoCaixa?: string
@@ -28,6 +28,8 @@ export function EditorLancamento({ api, dados, lancamento, rascunho, podeEditar,
   limitado?: boolean
   aoFechar: () => void
   aoSalvar: (mensagem: string) => void
+  /** "Reembolso" no seletor do lançamento novo (08/12/2026): troca para a janela de reembolso */
+  aoReembolso?: () => void
 }) {
   const l = lancamento
   const [tipo, setTipo] = useState<TipoLancamento>(l?.tipo ?? (limitado ? 'despesa' : rascunho?.tipo) ?? 'despesa')
@@ -227,10 +229,11 @@ export function EditorLancamento({ api, dados, lancamento, rascunho, podeEditar,
           <button type="button" className="fin-btn primario" onClick={() => void salvar()} disabled={salvando}>{salvando ? 'Salvando…' : serie ? `Criar ${serie.n} lançamentos` : 'Salvar'}</button></>}>
       <fieldset className="fin-form" disabled={somenteLeitura || salvando}>
         {daEquipe && <p className="fin-aviso-mini fin-aviso-equipe">Este lançamento foi feito pela equipe da plataforma. Só quem lançou pode mudar.</p>}
-        {!limitado && <Segmentado rotulo="Tipo" className="fin-seg-tipo" valor={tipo} aoMudar={trocarTipo} opcoes={[
+        {!limitado && <Segmentado<TipoLancamento | 'reembolso'> rotulo="Tipo" className={`fin-seg-tipo${novo && aoReembolso ? ' com-reembolso' : ''}`} valor={tipo} aoMudar={(t) => { if (t === 'reembolso') aoReembolso?.(); else trocarTipo(t) }} opcoes={[
           { id: 'despesa', nome: 'Despesa', tom: 'saida' }, { id: 'receita', nome: 'Receita', tom: 'entrada' },
           { id: 'retirada', nome: 'Retirada', tom: 'socio', dica: 'Dinheiro que um sócio tirou do projeto' }, { id: 'aporte', nome: 'Aporte', tom: 'socio', dica: 'Dinheiro que um sócio colocou no projeto' },
           ...(tipo === 'devolucao' ? [{ id: 'devolucao' as TipoLancamento, nome: 'Devolução', tom: 'socio', dica: 'Um parceiro devolveu a um sócio o que o sócio pagou pelo projeto dele' }] : []),
+          ...(novo && aoReembolso ? [{ id: 'reembolso' as const, nome: 'Reembolso', tom: 'socio', dica: 'Devolver a um sócio o que ele pagou do próprio bolso' }] : []),
         ]} />}
 
         <div className="fin-form-grade">

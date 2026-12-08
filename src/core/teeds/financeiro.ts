@@ -741,3 +741,35 @@ export function paraCsv(l: Lancamento[], d: DadosFin): string {
   }
   return '﻿' + linhas.join('\r\n')
 }
+
+// ── Reembolso ao sócio (08/12/2026) ───────────────────────────────────────────────────────────────
+/*
+  Tiago: "quero a opção de reembolso... vai aparecer todos os lançamentos de coisas que os sócios pagaram do próprio
+  bolso, que precisam ser reembolsadas. E aí eu vou selecionar alguma despesa dessa e vou colocar um reembolso
+  integral, parcial... para ir dando baixa".
+
+  Despesa do bolso de um sócio que a plataforma devolve = socio_id, sem pago_fora (a paga por fora, no projeto de um
+  parceiro, quem devolve é o parceiro, pela Devolução). O reembolso é uma Retirada do sócio (no acerto é dinheiro que
+  ele já recebeu de volta) ligada à despesa: origem 'reembolso', origem_id '<id da despesa>:<id curto>' (a chave
+  única do banco não deixa repetir origem_id, e uma despesa pode ter vários reembolsos parciais).
+*/
+export const ORIGEM_REEMBOLSO = 'reembolso'
+export const despesaDoReembolso = (l: Pick<Lancamento, 'origem' | 'origem_id'>): string | null =>
+  l.origem === ORIGEM_REEMBOLSO && l.origem_id ? l.origem_id.split(':')[0] : null
+export const ehDoBolsoDoSocio = (l: Lancamento) => l.tipo === 'despesa' && !!l.socio_id && !l.pago_fora && !!l.pago_em
+
+export interface ReembolsoDaDespesa { despesa: Lancamento; reembolsado: number; falta: number; reembolsos: Lancamento[] }
+
+/** Cada despesa paga do bolso de um sócio, com o que já foi reembolsado e o que falta (a mais antiga primeiro). */
+export function reembolsosDasDespesas(d: DadosFin): ReembolsoDaDespesa[] {
+  const por = new Map<string, Lancamento[]>()
+  for (const l of d.lancamentos) {
+    const alvo = despesaDoReembolso(l)
+    if (alvo && l.pago_em) por.set(alvo, [...(por.get(alvo) ?? []), l])
+  }
+  return d.lancamentos.filter(ehDoBolsoDoSocio).map((despesa) => {
+    const reembolsos = (por.get(despesa.id) ?? []).sort((a, b) => (a.pago_em ?? '').localeCompare(b.pago_em ?? ''))
+    const reembolsado = r2(reembolsos.reduce((s, x) => s + x.valor, 0))
+    return { despesa, reembolsado, falta: r2(Math.max(0, despesa.valor - reembolsado)), reembolsos }
+  }).sort((a, b) => (a.despesa.pago_em ?? '').localeCompare(b.despesa.pago_em ?? '') || a.despesa.descricao.localeCompare(b.despesa.descricao))
+}
