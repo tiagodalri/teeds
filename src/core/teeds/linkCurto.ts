@@ -185,7 +185,9 @@ export const LINKS_DO_ATENDIMENTO: readonly LinkDoAtendimento[] = [
 export type AtendimentoDoParceiro = { campanha: string; corretora: string; comunidade: string }
 
 export const ATENDIMENTO_DOS_PARCEIROS: Record<string, AtendimentoDoParceiro> = {
-  v: { campanha: 'atendimento-victor', corretora: 'https://bit.ly/aberturadecontaderiv', comunidade: 'https://chat.whatsapp.com/KWk0g33mPzYL6ZUqU89Xue' },
+  // corretora = o link de afiliado da Deriv direto (08/12/2026, Tiago: "pode tirar o bitly"); era bit.ly/aberturadecontaderiv,
+  // que só encaminhava para este mesmo endereço
+  v: { campanha: 'atendimento-victor', corretora: 'https://t.deriv.link/?t=AYTXZHG2MTKA', comunidade: 'https://chat.whatsapp.com/KWk0g33mPzYL6ZUqU89Xue' },
 }
 
 /** As marcações que o link curto de uma mensagem do atendimento põe no destino. */
