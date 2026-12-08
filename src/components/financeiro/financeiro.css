@@ -906,3 +906,45 @@ button.fin-kpi:hover { border-color: color-mix(in srgb, var(--primary) 55%, var(
 .fin-pagou-fixo b { font-size: 14px; }
 .fin-pagou-fixo small { margin-left: auto; color: var(--muted); font-size: 12.5px; }
 .fin-aviso-equipe { margin-bottom: 4px; }
+
+/* ── A receber (08/12/2026): totais, em aberto por origem com "Dar baixa", recebidos recentes ───────── */
+.fin-ar { display: grid; gap: 16px; }
+.fin-ar-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.fin-ar-kpis .fin-kpi > strong.fin-sai { color: var(--fin-saida); }
+.fin-ar-grupos { display: grid; }
+.fin-ar-grupo + .fin-ar-grupo { border-top: 1px solid var(--border); }
+.fin-ar-grupo-cab { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; background: var(--fin-campo); }
+.fin-ar-grupo-cab > span { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 750; }
+.fin-ar-grupo-cab > small { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.fin-ar-grupo-cab > small b { color: var(--fin-entrada); font-weight: 800; }
+.fin-ar-grupo ul, .fin-ar-recentes { margin: 0; padding: 0; list-style: none; }
+.fin-ar-grupo li, .fin-ar-recentes li { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 10px 20px; border-top: 1px solid var(--border); }
+.fin-ar-recentes li:first-child { border-top: 0; }
+.fin-ar-grupo li.atrasado { box-shadow: inset 3px 0 0 var(--fin-saida); }
+.fin-ar-grupo li > strong, .fin-ar-recentes li > strong { font-size: 14px; white-space: nowrap; }
+.fin-ar-info { flex: 1; display: grid; gap: 4px; min-width: 0; padding: 0; border: 0; color: inherit; background: none; text-align: left; cursor: pointer; }
+.fin-ar-info > b { overflow: hidden; font-size: 13.5px; white-space: nowrap; text-overflow: ellipsis; }
+.fin-ar-info:hover > b { color: var(--primary); }
+.fin-ar-info > small { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--muted); font-size: 11.5px; }
+.fin-ar-info > small .fin-de-projeto { margin-left: 0; }
+.fin-ar-atraso { color: var(--fin-saida); font-weight: 700; }
+.fin-ar-ok { flex-shrink: 0; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--fin-entrada); background: color-mix(in srgb, var(--fin-entrada) 12%, transparent); }
+.fin-ar-ok svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.fin-ar-previsto { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 16px; padding: 12px 14px; border-radius: var(--fin-raio-ctl); background: var(--fin-campo); }
+.fin-ar-previsto > span { color: var(--muted); font-size: 12px; font-weight: 700; }
+.fin-ar-previsto > b { font-size: 16px; font-weight: 800; }
+.fin-ar-previsto > small { color: var(--muted); font-size: 12px; }
+.fin-ar-arquivos { display: grid; gap: 6px; margin: 0 0 8px; padding: 0; list-style: none; }
+.fin-ar-arquivos li { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; padding: 0 12px; border-radius: var(--fin-raio-ctl); background: var(--fin-campo); font-size: 12.5px; }
+.fin-ar-arquivos li > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+@media (max-width: 760px) {
+  .fin-ar-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .fin-ar-kpis > :first-child { grid-column: 1 / -1; }
+  .fin-ar-kpis .fin-kpi { padding: 14px; }
+  .fin-ar-kpis .fin-kpi > strong { font-size: 18px; }
+  .fin-ar-grupo li { flex-wrap: wrap; gap: 8px 12px; padding: 12px 16px; }
+  .fin-ar-grupo li .fin-ar-info { flex-basis: 100%; }
+  .fin-ar-grupo li > strong { margin-right: auto; }
+  .fin-ar-grupo-cab { padding: 12px 16px; }
+  .fin-ar-recentes li { padding: 10px 16px; }
+}

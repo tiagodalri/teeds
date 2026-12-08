@@ -4,7 +4,7 @@
  * acompanhar os custos do projeto, os resultados, etc. lançar despesas, pagamentos, recebimentos, divisões,
  * tudo!").
  *
- * Abas: Resumo · Lançamentos · Divisão · Cadastros · Acessos (dono) · Histórico. O período do topo vale para
+ * Abas: Resumo · A receber (08/12/2026) · Lançamentos · Divisão · Cadastros · Acessos (dono) · Histórico. O período do topo vale para
  * Resumo, Lançamentos e Divisão. A trava (Trava.tsx) aparece enquanto não houver token válido, e volta
  * sozinha depois de 20 minutos sem mexer na tela ou quando o banco recusa o token.
  */
@@ -16,6 +16,7 @@ import {
 import { Icone } from '../Icone'
 import { Trava } from './Trava'
 import { Resumo } from './Resumo'
+import { AReceber } from './AReceber'
 import { Lancamentos, type FiltroInicial } from './Lancamentos'
 import { Divisao } from './Divisao'
 import { Cadastros } from './Cadastros'
@@ -25,7 +26,7 @@ import { EditorLancamento, type Rascunho } from './EditorLancamento'
 import { Janela } from './ui'
 import './financeiro.css'
 
-type Aba = 'resumo' | 'lancamentos' | 'divisao' | 'cadastros' | 'acessos' | 'historico'
+type Aba = 'resumo' | 'receber' | 'lancamentos' | 'divisao' | 'cadastros' | 'acessos' | 'historico'
 type ModoPeriodo = 'mes' | 'ano' | 'tudo' | 'personalizado'
 const OCIOSO_MS = 20 * 60_000
 
@@ -130,6 +131,8 @@ export function FinanceiroPainel({ api, pedido = 0, nomeDaPlataforma }: {
     catch (x) { if (x instanceof FinTrancado) void trancar('O financeiro foi bloqueado. Digite sua senha de novo.'); else setAviso((x as Error).message) }
   }
   const irPara = (a: 'lancamentos' | 'divisao' | 'cadastros', filtro?: FiltroInicial) => {
+    // "A receber" do Resumo leva à aba própria (quem vê só o projeto dele continua indo à lista)
+    if (a === 'lancamentos' && filtro === 'receber' && !restrito) { setAba('receber'); return }
     setAba(a)
     if (a === 'lancamentos') { setFiltroInicial(filtro ?? null); setChaveLista((n) => n + 1) }
   }
@@ -139,7 +142,7 @@ export function FinanceiroPainel({ api, pedido = 0, nomeDaPlataforma }: {
     aoDestravar={() => { setAvisoTrava(null); ultimo.current = Date.now(); void lerAcesso(); setAberto(true) }} /></div>
 
   const ABAS: Array<[Aba, string]> = restrito ? [['resumo', 'Resumo'], ['lancamentos', 'Lançamentos'], ['divisao', 'Divisão']]
-    : [['resumo', 'Resumo'], ['lancamentos', 'Lançamentos'], ['divisao', 'Divisão'], ['cadastros', 'Cadastros'], ...(souDono ? [['acessos', 'Acessos'] as [Aba, string]] : []), ['historico', 'Histórico']]
+    : [['resumo', 'Resumo'], ['receber', 'A receber'], ['lancamentos', 'Lançamentos'], ['divisao', 'Divisão'], ['cadastros', 'Cadastros'], ...(souDono ? [['acessos', 'Acessos'] as [Aba, string]] : []), ['historico', 'Histórico']]
   const nomesDosProjetos = restrito ? (dados?.projetos ?? []).map((p) => p.nome).join(', ') : ''
   const comPeriodo = aba === 'resumo' || aba === 'lancamentos' || aba === 'divisao'
 
@@ -189,6 +192,9 @@ export function FinanceiroPainel({ api, pedido = 0, nomeDaPlataforma }: {
     {!dados ? <div className="fin-carregando">{erro ? '' : 'Carregando os lançamentos…'}</div> : <>
       {aba === 'resumo' && <Resumo api={api} restrito={restrito} aoMudar={depoisDeMudar} aoTrancar={() => void trancar('O financeiro foi bloqueado. Digite sua senha de novo.')} dados={visao!} todos={dados} projeto={projeto} aoProjeto={setProjeto} periodo={periodo} rotuloPeriodo={rotuloPeriodo} podeEditar={podeEditar}
         aoNovo={(t) => setEditor({ l: null, rascunho: { tipo: t, projeto_id: projeto && projeto !== 'geral' ? projeto : null } })} aoAbrir={(l) => setEditor({ l })} aoPagar={(l) => void pagar(l)} aoIr={irPara} />}
+      {aba === 'receber' && !restrito && <AReceber api={api} dados={dados} podeEditar={podeEditar} aoMudar={(m) => { setAviso(m); void ler() }}
+        aoTrancar={() => void trancar('O financeiro foi bloqueado. Digite sua senha de novo.')} aoAbrir={(l) => setEditor({ l })}
+        aoNova={() => setEditor({ l: null, rascunho: { tipo: 'receita', emAberto: true, projeto_id: projeto && projeto !== 'geral' ? projeto : null } })} />}
       {aba === 'lancamentos' && <Lancamentos key={chaveLista} restrito={restrito} meuId={api.meuId} nomeDoCaixa={`Caixa da ${nomeDaPlataforma.replace(/ Trade$/, '')}`} dados={visao!} periodo={periodo} rotuloPeriodo={rotuloPeriodo} filtroInicial={filtroInicial} podeEditar={podeEditar}
         aoAbrir={(l) => setEditor({ l })} aoPagar={(l) => void pagar(l)} aoNovo={() => setEditor({ l: null, rascunho: { projeto_id: projeto && projeto !== 'geral' ? projeto : null } })} />}
       {aba === 'divisao' && <Divisao api={api} restrito={restrito} aoMudar={depoisDeMudar} dados={dados} periodo={periodo} rotuloPeriodo={rotuloPeriodo} podeEditar={podeEditar} souDono={souDono}

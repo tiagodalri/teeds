@@ -10,7 +10,7 @@ import {
 import { Campo, Interruptor, Janela, Segmentado, escreverValor, lerValor } from './ui'
 import { Comprovantes, type ItemComprovante } from './Comprovantes'
 
-export interface Rascunho { tipo?: TipoLancamento; socio_id?: string | null; valor?: number; descricao?: string; projeto_id?: string | null; pago_por?: string | null }
+export interface Rascunho { tipo?: TipoLancamento; /** abre como ainda não pago/recebido ("Lançar valor a receber") */ emAberto?: boolean; socio_id?: string | null; valor?: number; descricao?: string; projeto_id?: string | null; pago_por?: string | null }
 type Repeticao = 'nao' | 'mensal' | 'parcelado'
 
 const novoId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12}).*$/, '$1-$2-$3-$4-$5'))
@@ -34,7 +34,7 @@ export function EditorLancamento({ api, dados, lancamento, rascunho, podeEditar,
   const [valorTxt, setValorTxt] = useState(escreverValor(l?.valor ?? rascunho?.valor ?? null))
   const [descricao, setDescricao] = useState(l?.descricao ?? rascunho?.descricao ?? '')
   const [vencimento, setVencimento] = useState(l?.vencimento ?? hoje())
-  const [pago, setPago] = useState(l ? !!l.pago_em : true)
+  const [pago, setPago] = useState(l ? !!l.pago_em : !rascunho?.emAberto)
   const [pagoEm, setPagoEm] = useState(l?.pago_em ?? hoje())
   const [categoria, setCategoria] = useState(l?.categoria_id ?? '')
   const [projeto, setProjeto] = useState(l?.projeto_id ?? rascunho?.projeto_id ?? (limitado ? dados.projetos.find((p) => p.ativo)?.id ?? '' : ''))
