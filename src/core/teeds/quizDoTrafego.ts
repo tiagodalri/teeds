@@ -145,35 +145,12 @@ export function paginaComQuiz(): PaginaDeTrafego | null {
  */
 export const codigoDoLead = (visitante: string): string => visitante.replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase()
 
-/**
- * A frase da primeira mensagem para ESTE visitante (08/12/2026, Tiago: "frases pra identificar quem veio de cada
- * campanha, alinhado com o NicoChat"). Cada origem marcada (um anúncio, o link da bio...) tem a sua frase, dada pelo
- * banco (wpp_frase_de_origem, que só olha o que o rastreio gravou do visitante). Todas trazem "assisti o vídeo", o
- * gatilho do atendimento automático: nenhuma deixa o lead sem resposta. No atendimento, a frase diz de qual anúncio
- * a pessoa veio. Sem origem, sem rede ou em qualquer falha: vazio, e a página usa a mensagem de sempre.
- * Só o /v por enquanto (é o atendimento que está no NicoChat).
- */
-export async function fraseDeOrigem(visitante: string): Promise<string> {
-  if (vitrine() !== 'v' || !visitante) return ''
-  try {
-    const r = await fetch(`${SUPABASE.url}/rest/v1/rpc/wpp_frase_de_origem`, {
-      method: 'POST',
-      headers: { apikey: SUPABASE.anonKey, Authorization: `Bearer ${SUPABASE.anonKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ p_visitante: visitante, p_parceiro: 'v' }),
-    })
-    if (!r.ok) return ''
-    const f: unknown = await r.json()
-    return typeof f === 'string' && f.length <= 120 && /assisti o v[ií]deo/i.test(f) ? f : ''
-  } catch { return '' }
-}
-
 /** O link do WhatsApp da página com a mensagem pronta (e o código do lead, se houver), ou null quando o parceiro não tem número. */
-export function linkDoWhatsapp(pagina: PaginaDeTrafego, codigo = '', frase = ''): string | null {
+export function linkDoWhatsapp(pagina: PaginaDeTrafego, codigo = ''): string | null {
   const numero = pagina.quiz?.whatsapp
   // 18/11/2026 (Tiago: "não precisa do código"): a mensagem vai limpa; o código segue só no rastreio (quiz-concluiu)
   void codigo
-  // 08/12/2026: quando o visitante veio de uma origem marcada, vai a frase daquela origem (fraseDeOrigem)
-  const texto = frase || (pagina.quiz?.mensagem ?? MENSAGEM_DO_WHATSAPP)
+  const texto = pagina.quiz?.mensagem ?? MENSAGEM_DO_WHATSAPP
   return numero ? `https://wa.me/${numero}?text=${encodeURIComponent(texto)}` : null
 }
 
