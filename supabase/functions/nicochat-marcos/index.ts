@@ -11,6 +11,13 @@
 //   - o banco (pg_cron, a cada 15 min): { acao:'contar' } reconta as mensagens de quem falou nos últimos 3 dias.
 // Tudo vai para wpp_funil; o funil lê pela teeds_funil_whatsapp.
 //
+// Para a Meta (08/12/2026, Tiago: "pra ter mais métrica... conectar o wpp do victor no gerenciador"): cada passo da conversa
+// vira um evento do pixel do /v pela API de Conversões (chave META_CAPI_GLOBALFLY_V, pixel de META_CONTA_GLOBALFLY_V), com o
+// telefone embaralhado e o mesmo id do navegador dos eventos do quiz (external_id), uma vez só por lead (meta_conversoes):
+//   Lead = começou a conversa (Etapa 1) · SubmitApplication = abriu a conta na corretora (Etapa 2)
+//   Purchase = print do depósito aprovado (o FTD; valor US$ 20, o depósito mínimo do funil)
+// O número do WhatsApp não é ligado à Meta: ele roda na Z-API e isso poderia derrubar o atendimento.
+//
 // Sem segredo de propósito: a função não manda nada a ninguém, só anota datas e contagens, e só para contatos que
 // existem no NicoChat (o telefone vem do próprio NicoChat, nunca do pedido). É separada da nicochat-atendimento para
 // não depender de publicar a ponte.
@@ -111,12 +118,16 @@ async function aoMarco(etapa: string, user_ns: string) {
     }
   }
   await banco('wpp_funil?on_conflict=telefone', 'POST', campos, { Prefer: 'resolution=merge-duplicates,return=minimal' })
+  await eventosDoLead({ ...(antes ?? {}), ...campos }).catch((e) => console.error('meta', e))
   return { fim: 'anotado', etapa, variante: campos.variante ?? antes?.variante ?? null, anuncio: campos.anuncio ?? antes?.anuncio ?? null }
 }
 
 async function aoContar() {
   const desde = new Date(Date.now() - 3 * 864e5).toISOString(), corte = new Date(Date.now() - 10 * 60e3).toISOString()
   const linhas = await banco(`wpp_funil?atualizado_em=gte.${desde}&user_ns=not.is.null&or=(msgs_contadas_em.is.null,msgs_contadas_em.lt.${corte})&select=telefone,user_ns&limit=40`) as any[]
+  // os passos que ainda não foram à Meta (inclui o depósito, que o atendimento aprova fora desta função)
+  const semana = new Date(Date.now() - 7 * 864e5).toISOString()
+  for (const f of (await banco(`wpp_funil?criado_em=gte.${semana}&select=*&limit=200`).catch(() => [])) as any[]) await eventosDoLead(f).catch((e) => console.error('meta', e))
   let n = 0
   for (const x of linhas) {
     try {
@@ -128,6 +139,56 @@ async function aoContar() {
     } catch (e) { console.error('contar', x.telefone, e) }
   }
   return { contados: n }
+}
+
+/* ------------------------------------------------------------------ a Meta (API de Conversões) */
+const GRAPH = 'https://graph.facebook.com/v24.0'
+async function sha256(t: string): Promise<string> {
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t))
+  return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('')
+}
+let meta: { chave: string; pixel: string; em: number } | null = null
+async function chaveDaMeta() {
+  if (meta && Date.now() - meta.em < 60_000) return meta
+  const l = await banco('config_servicos?chave=in.(META_CAPI_GLOBALFLY_V,META_CONTA_GLOBALFLY_V)&select=chave,valor') as Array<{ chave: string; valor: string }>
+  let pixel = ''
+  try { pixel = String(JSON.parse(l.find((c) => c.chave === 'META_CONTA_GLOBALFLY_V')?.valor ?? 'null')?.pixel ?? '') } catch { /* sem pixel */ }
+  meta = { chave: (l.find((c) => c.chave === 'META_CAPI_GLOBALFLY_V')?.valor ?? '').trim(), pixel, em: Date.now() }
+  return meta
+}
+/** Manda um passo do WhatsApp à Meta, uma vez só por lead (event_id = evento + telefone). */
+async function paraMeta(evento: 'Lead' | 'SubmitApplication' | 'Purchase', f: Record<string, any>, quandoIso: string | null) {
+  if (!f?.telefone || !quandoIso) return
+  const t = new Date(quandoIso).getTime()
+  if (!t || Date.now() - t > 7 * 864e5) return                       // a Meta só aceita até 7 dias para trás
+  const ins = await banco('meta_conversoes?select=id&on_conflict=marca,parceiro,event_id', 'POST',
+    { marca: 'globalfly', parceiro: 'v', evento, event_id: `${evento}-wpp-${f.telefone}`, lead_id: null, detalhe: f.anuncio ? `anuncio ${f.anuncio}` : 'whatsapp' },
+    { Prefer: 'return=representation,resolution=ignore-duplicates' }).catch(() => null) as any[] | null
+  const linha = ins?.[0]
+  if (!linha) return                                                   // já foi
+  const anotar = (situacao: string, detalhe: string | null) => banco(`meta_conversoes?id=eq.${linha.id}`, 'PATCH', { situacao, detalhe: detalhe?.slice(0, 300) ?? null }, { Prefer: 'return=minimal' }).catch(() => null)
+  const { chave, pixel } = await chaveDaMeta()
+  if (!chave || !pixel) { await anotar('sem-chave', null); return }
+  const user_data: Record<string, unknown> = { ph: [await sha256(String(f.telefone))], country: [await sha256('br')] }
+  if (f.visitante) user_data.external_id = [await sha256(String(f.visitante))]
+  const custom_data: Record<string, unknown> = { canal: 'whatsapp', ...(f.anuncio ? { anuncio: String(f.anuncio) } : {}) }
+  if (evento === 'Purchase') Object.assign(custom_data, { value: 20, currency: 'USD' })
+  try {
+    const r = await fetch(`${GRAPH}/${pixel}/events?access_token=${encodeURIComponent(chave)}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ data: [{ event_name: evento, event_time: Math.floor(t / 1000), event_id: `${evento}-wpp-${f.telefone}`, action_source: 'chat', user_data, custom_data }] }),
+    })
+    const d = await r.json().catch(() => ({}))
+    await anotar(r.ok ? 'enviado' : 'erro', r.ok ? null : (d?.error?.message ?? `HTTP ${r.status}`))
+  } catch (e) { await anotar('erro', (e as Error).message) }
+}
+/** Os passos que o lead já deu e que a Meta ainda não recebeu (o depósito vem do atendimento: print aprovado). */
+async function eventosDoLead(f: Record<string, any>) {
+  const a = ((await banco(`wpp_atendimento?telefone=eq.${f.telefone}&select=print_aprovado_em,teste_sem_conta`).catch(() => [])) as any[])[0] ?? null
+  if (a?.teste_sem_conta) return                                       // o número de teste do Tiago não vai à Meta
+  await paraMeta('Lead', f, f.etapa1_em ?? f.primeira_msg_em)
+  if (f.etapa2_em) await paraMeta('SubmitApplication', f, f.etapa2_em)
+  if (a?.print_aprovado_em) await paraMeta('Purchase', f, a.print_aprovado_em)
 }
 
 const json = (corpo: unknown, status = 200) => new Response(JSON.stringify(corpo), { status, headers: { 'Content-Type': 'application/json' } })
