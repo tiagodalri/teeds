@@ -259,8 +259,23 @@ export const enderecoDe = (marca: Marca, parceiro?: string | null) => {
  * com os dados de entrada que o e-mail também traz. Se a Supabase falhar, o botão volta a ser
  * o endereço de sempre: o e-mail não deixa de sair por causa disso.
  */
-export async function linkDeAcesso(marca: Marca, email: string, parceiro?: string | null): Promise<string> {
-  const destino = enderecoDe(marca, parceiro)
+/**
+ * As marcações de rastreio do botão de um e-mail (08/12/2026, Tiago: "tudo trackeado, em todas as etapas
+ * do funil"). utm_term = os 8 primeiros caracteres do id da conta: é assim que se sabe quem clicou.
+ * Os nomes de campanha 'cadastro' e 'acesso-gratuito' são reservados (abrem a tela de cadastro): não usar.
+ */
+export function marcarLinkDoEmail(url: string, campanha: string, parceiro?: string | null, userId?: string | null): string {
+  try {
+    const u = new URL(url)
+    const marcas: Record<string, string> = { utm_source: 'email', utm_medium: 'transacional', utm_campaign: campanha, utm_content: parceiro || 'direto' }
+    if (userId) marcas.utm_term = String(userId).slice(0, 8)
+    for (const [k, v] of Object.entries(marcas)) if (!u.searchParams.has(k)) u.searchParams.set(k, v)
+    return u.href
+  } catch { return url }
+}
+
+export async function linkDeAcesso(marca: Marca, email: string, parceiro?: string | null, rastreio?: { campanha: string; userId?: string | null }): Promise<string> {
+  const destino = rastreio ? marcarLinkDoEmail(enderecoDe(marca, parceiro), rastreio.campanha, parceiro, rastreio.userId) : enderecoDe(marca, parceiro)
   try {
     const d = await banco('/auth/v1/admin/generate_link', 'POST', { type: 'magiclink', email: emailDaConta(email, marca.id) })
     const codigo = d?.hashed_token ?? d?.properties?.hashed_token
@@ -420,7 +435,7 @@ export async function enviarCadastros() {
         const senhaPropria=usuario.app_metadata?.senha_propria===true
         const senhaConhecida=!senhaPropria && (criadaAgora || (usuario.app_metadata?.cadastro_lead===p.id && usuario.user_metadata?.trocar_senha===true))
         const podeEntrar=senhaPropria||senhaConhecida
-        const link=podeEntrar?await linkDeAcesso(marca,p.email,p.parceiro):undefined
+        const link=podeEntrar?await linkDeAcesso(marca,p.email,p.parceiro,{campanha:p.superlive?'superlive-inscricao':'cadastro-recebido',userId:usuario.id}):undefined
         const email=p.superlive
           ? emailDaSuperLive(marca,p.email,senhaConhecida?SENHA_PROVISORIA:undefined,senhaPropria,p.parceiro,p.superlive_segura===true,link)
           : emailDeCadastro(marca,p.email,senhaConhecida?SENHA_PROVISORIA:undefined,senhaPropria,p.parceiro,link)
@@ -455,7 +470,7 @@ export async function enviarAprovacoes() {
           && u.app_metadata?.senha_aprovacao_versao===VERSAO_SENHA
         const decidido=p.decidido_em?Date.parse(p.decidido_em):0
         const liberadoNaLive=p.marca==='globalfly'&&p.plano_id==='treino'&&decidido>=INICIO_DA_LIVE-6*36e5&&decidido<INICIO_DA_LIVE+7*864e5
-        const email=emailDeAprovacao(marca,p.email,aindaProvisoria,u.app_metadata?.senha_propria===true,p.parceiro,liberadoNaLive,await linkDeAcesso(marca,p.email,p.parceiro))
+        const email=emailDeAprovacao(marca,p.email,aindaProvisoria,u.app_metadata?.senha_propria===true,p.parceiro,liberadoNaLive,await linkDeAcesso(marca,p.email,p.parceiro,{campanha:liberadoNaLive?'acesso-liberado-live':'cadastro-aprovado',userId:u.id}))
         await despachar(marca,p.email,email,`aprovacao-lead-${p.id}`)
         await banco(`/rest/v1/clientes_pendentes?id=eq.${p.id}&status=eq.aprovado`,'PATCH',{email_enviado_em:new Date().toISOString()})
       } catch { console.warn('[aprovação] E-mail pendente; será tentado novamente.') }
