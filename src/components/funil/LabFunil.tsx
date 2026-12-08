@@ -45,6 +45,25 @@ export default function LabFunil() {
           em: agora(),
         })
       },
+      // 08/12/2026: e-mails de exemplo (os tipos do webinário e do acesso)
+      emails: () => {
+        const h = (min: number) => new Date(Date.now() - min * 6e4).toISOString()
+        const t = (tipo: string, enviados: number, ab: number, cl: number, volt: number, ult: number) => ({ tipo, enviados, entregues: enviados - volt, abertos: Math.round(enviados * ab), clicaram: Math.round(enviados * cl), voltaram: volt, primeiro: h(600), ultimo: h(ult) })
+        return espera({ desde: h(620), tipos: [
+          t('Seu acesso está liberado', 38, .71, .42, 0, 4),
+          t('Sua vaga na aula das {horario} está garantida', 212, .58, .21, 3, 11),
+          t('Seu acesso está criado: veja como entrar', 64, .66, .38, 1, 26),
+          t('O seu acesso ao GF Member Gold', 41, .52, .17, 0, 95),
+          t('Começa em 10 minutos: o seu link', 160, .47, .29, 2, 140),
+          t('Recuperação de senha', 9, .88, .77, 0, 180),
+        ] })
+      },
+      pessoasDoEmail: (_p, tipo) => {
+        const h = (min: number) => new Date(Date.now() - min * 6e4).toISOString()
+        const nomes = ['Marcos Lima', 'Carla Souza', 'João Pedro', 'Ana Beatriz', 'Rafael Costa', 'Juliana Alves', 'Diego Martins', 'Patrícia Rocha']
+        return espera(nomes.map((nome, i) => ({ nome, para: `${nome.split(' ')[0].toLowerCase()}.${i}@exemplo.com`, parceiro: 'v', enviado_em: h(5 + i * 17),
+          entregue_em: i === 7 ? null : h(5 + i * 17), aberto_em: i % 3 === 2 || i === 7 ? null : h(3 + i * 15), clicado_em: i % 2 === 0 && i !== 6 ? h(2 + i * 15) : null, voltou: i === 7 && tipo.length > 0 })))
+      },
       // 04/12/2026: retenção de exemplo (curvas que caem com degraus, como as de verdade)
       retencao: (p) => {
         const vid = (video: string, duracao: number, etapa: number, pessoas: number, botaoAos: number, quedas: Array<[number, number]>) => {

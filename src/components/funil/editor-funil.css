@@ -832,6 +832,7 @@ span.fe-conta.fe-conta { display: inline; font: inherit; color: inherit; letter-
 .fs-fonte.vazia:hover { color: var(--fk-txt); }
 .fs-fonte.vazia:hover .fs-logo { filter: none; opacity: 1; }
 .fs-n { display: grid; place-items: center; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 99px; background: var(--fc); color: #FFFFFF; font-size: 11px; font-weight: 800; font-style: normal; }
+.fs-vivo { width: 8px; height: 8px; border-radius: 50%; background: var(--fk-verde); box-shadow: 0 0 0 3px color-mix(in srgb, var(--fk-verde) 22%, transparent); }
 .fs-mais { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 1px dashed currentColor; font-size: 13px; font-style: normal; line-height: 1; }
 
 /* o cartão com o mouse em cima: os funis da fonte e se os números já chegam */

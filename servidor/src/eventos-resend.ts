@@ -16,6 +16,21 @@ export function eventoSeguro(d:any, id:string) {
   return {evento_id:id,email_id:d.data.email_id,marca,tipo,ocorrido_em:new Date(d.created_at).toISOString()}
 }
 
+/**
+ * 08/12/2026 (Funil do E-mail): quem recebeu e qual o assunto, para o Admin › Funil contar enviados,
+ * abertos e cliques por e-mail. Só o primeiro destinatário e o assunto (até 300 letras): NUNCA o corpo,
+ * que pode ter senha ou link de acesso. A etiqueta `tipo` do envio, quando existir, agrupa os e-mails.
+ */
+export function envioSeguro(d:any, evento:{email_id:string;marca:string;ocorrido_em:string}) {
+  const para=Array.isArray(d?.data?.to)&&typeof d.data.to[0]==='string'?endereco(d.data.to[0]):''
+  if (!para || para.length>320 || !para.includes('@')) return null
+  const assunto=typeof d.data.subject==='string'?d.data.subject.replace(/\s+/g,' ').trim().slice(0,300):''
+  const tags=d.data.tags
+  const etiqueta=Array.isArray(tags)?tags.find((t:any)=>t?.name==='tipo')?.value:(tags&&typeof tags==='object'?tags.tipo:undefined)
+  const quando=Number.isFinite(Date.parse(d.data.created_at))?new Date(d.data.created_at).toISOString():evento.ocorrido_em
+  return {email_id:evento.email_id,marca:evento.marca,para,assunto,etiqueta:typeof etiqueta==='string'&&/^[\w-]{1,60}$/.test(etiqueta)?etiqueta:null,enviado_em:quando}
+}
+
 async function banco(path:string, init:RequestInit={}) {
   const chave=process.env.SUPABASE_SECRET||process.env.SUPABASE_SERVICE_ROLE_KEY||''
   if (!chave || !process.env.SUPABASE_URL) throw new Error('Histórico de eventos indisponível')
@@ -39,6 +54,11 @@ export async function receberEventoResend(cru:string, headers:Record<string,stri
   try {
     // Reentregas usam o mesmo svix-id. Não contam como novas aberturas/cliques.
     await banco('email_eventos_resend?on_conflict=evento_id',{method:'POST',headers:{Prefer:'resolution=ignore-duplicates,return=minimal'},body:JSON.stringify(evento)})
+    // o primeiro aviso de cada e-mail grava o envio (normalmente o "sent"); falhar aqui não perde o evento
+    if (evento.tipo==='sent' || evento.tipo==='delivered') {
+      const envio=envioSeguro(JSON.parse(cru),evento)
+      if (envio) await banco('emails_enviados?on_conflict=email_id',{method:'POST',headers:{Prefer:'resolution=ignore-duplicates,return=minimal'},body:JSON.stringify(envio)}).catch(()=>null)
+    }
     return {status:200,corpo:{recebido:true}}
   } catch { return {status:503,corpo:{erro:'Não foi possível registrar. Tente novamente.'}} }
 }

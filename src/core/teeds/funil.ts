@@ -69,6 +69,13 @@ export interface NumerosDaPagina {
   form_comecou: number; form_enviou: number; cadastros: number; video_play: number; v25: number; v50: number; v75: number; v95: number; v100: number
   escolheu_plano: number; checkout: number
 }
+/** 08/12/2026: os e-mails enviados (emails_enviados + eventos do Resend), um item por tipo de e-mail. */
+export interface TipoDeEmail { tipo: string; enviados: number; entregues: number; abertos: number; clicaram: number; voltaram: number; primeiro: string; ultimo: string }
+export interface EmailsDoFunil { desde: string | null; tipos: TipoDeEmail[] }
+export interface PessoaDoEmail { nome: string | null; para: string; parceiro: string | null; enviado_em: string; entregue_em: string | null; aberto_em: string | null; clicado_em: string | null; voltou: boolean }
+/** O tipo do e-mail como o banco agrupa, para casar com o assunto dos cartões ({nome} no lugar do nome). */
+export const normalizarAssunto = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
+
 /** Os números detalhados do quadro: páginas e mensagens (nosso rastreio), anúncios e pixel (Meta). */
 export interface DetalhesDoFunil {
   paginas: Record<string, NumerosDaPagina>
@@ -123,6 +130,9 @@ export interface FunilApi {
   detalhes?: (parceiro: string, de: string, ate: string) => Promise<DetalhesDoFunil>
   /** 04/12/2026: a retenção das VSLs da /<parceiro>/trafego, segundo a segundo (teeds_vsl_retencao). */
   retencao?: (parceiro: string, de: string, ate: string) => Promise<RetencaoDaVsl>
+  /** 08/12/2026: os e-mails enviados por tipo (parceiro null = todos) e quem recebeu cada tipo. */
+  emails?: (parceiro: string | null, de: string, ate: string) => Promise<EmailsDoFunil>
+  pessoasDoEmail?: (parceiro: string | null, tipo: string, de: string, ate: string) => Promise<PessoaDoEmail[]>
   /** A sessão de quem está olhando: o painel do anúncio pede a prévia da própria Meta com ela. */
   sessao?: SessaoTeeds
   /** Ao vivo: o que outra pessoa muda chega aqui. Devolve a função que fecha. */
@@ -237,6 +247,15 @@ export function funilDoBanco(sessao: SessaoTeeds, marca: string = MARCA.id): Fun
         n.meta_cadastros = Number(t.cadastros) || 0
       }
       return n
+    },
+    async emails(parceiro, de, ate) {
+      const r = await rpc<any>('teeds_funil_emails', { p_marca: marca, p_parceiro: parceiro, p_de: de, p_ate: ate })
+      const n = (x: unknown) => Number(x) || 0
+      return { desde: r?.desde ?? null, tipos: (Array.isArray(r?.tipos) ? r.tipos : []).map((t: any) => ({ tipo: String(t.tipo ?? ''), enviados: n(t.enviados), entregues: n(t.entregues), abertos: n(t.abertos), clicaram: n(t.clicaram), voltaram: n(t.voltaram), primeiro: String(t.primeiro ?? ''), ultimo: String(t.ultimo ?? '') })) }
+    },
+    async pessoasDoEmail(parceiro, tipo, de, ate) {
+      const r = await rpc<any>('teeds_funil_emails_pessoas', { p_marca: marca, p_parceiro: parceiro, p_tipo: tipo, p_de: de, p_ate: ate })
+      return Array.isArray(r) ? r as PessoaDoEmail[] : []
     },
     async retencao(parceiro, de, ate) {
       const r = await rpc<RetencaoDaVsl>('teeds_vsl_retencao', { p_marca: marca, p_parceiro: parceiro, p_de: de, p_ate: ate })

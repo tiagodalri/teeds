@@ -16,9 +16,13 @@ import { LogoDaRede } from './SeloDoBloco'
 
 type Contagem = Record<string, { etapas: number; cartoes: number }>
 
-export function SeletorDeFontes({ mapas, atual, contagem, aoEscolher, aoCopiar, aoCriarEmBranco, aoMover }: {
+export function SeletorDeFontes({ mapas, atual, contagem, aoEscolher, aoCopiar, aoCriarEmBranco, aoMover, ativaForcada, automatica }: {
   mapas: Mapa[]
   atual: Mapa | null
+  /** 08/12/2026: a fonte acesa quando a tela não é um quadro (a aba E-mails acende o E-mail). */
+  ativaForcada?: FonteDoFunil['id'] | null
+  /** 08/12/2026: a fonte que tem uma tela própria mesmo sem funil desenhado (E-mail: os e-mails enviados). */
+  automatica?: { fonte: FonteDoFunil['id']; nome: string; detalhe: string } | null
   contagem: Contagem
   aoEscolher: (f: FonteDoFunil) => void
   aoCopiar: (f: FonteDoFunil) => void
@@ -37,7 +41,7 @@ export function SeletorDeFontes({ mapas, atual, contagem, aoEscolher, aoCopiar, 
   useEffect(() => () => window.clearTimeout(espera.current), [])
   const raiz = useRef<HTMLDivElement>(null)
   const daFonte = (f: FonteDoFunil) => mapas.filter((m) => fonteDoMapa(m).id === f.id)
-  const ativa = fonteDoMapa(atual)
+  const ativa = ativaForcada ? FONTES.find((f) => f.id === ativaForcada)! : fonteDoMapa(atual)
 
   // a janelinha fecha com Esc ou com um clique fora
   useEffect(() => {
@@ -55,15 +59,15 @@ export function SeletorDeFontes({ mapas, atual, contagem, aoEscolher, aoCopiar, 
     <span className="fs-rot">Fonte do funil</span>
     <div className="fs-trilho" role="radiogroup" aria-label="Fonte do funil">
       {FONTES.map((f) => {
-        const funis = daFonte(f), on = ativa.id === f.id && !!atual
+        const funis = daFonte(f), auto = automatica?.fonte === f.id, on = ativa.id === f.id && (!!atual || !!ativaForcada), tem = funis.length > 0 || auto
         return <div key={f.id} className="fs-item"
           onPointerEnter={(e) => { if (e.pointerType !== 'mouse') return; const item = e.currentTarget; window.clearTimeout(espera.current); espera.current = window.setTimeout(() => setPerto({ f, esq: posicao(item, 300) }), 320) }}
           onPointerLeave={() => { window.clearTimeout(espera.current); setPerto(null) }}>
-          <button type="button" role="radio" aria-checked={on} className={`fs-fonte ${on ? 'on' : ''} ${funis.length ? '' : 'vazia'}`}
+          <button type="button" role="radio" aria-checked={on} className={`fs-fonte ${on ? 'on' : ''} ${tem ? '' : 'vazia'}`}
             style={{ ['--fc' as string]: f.cor }}
-            aria-label={funis.length ? `Funil do ${f.nome}` : `Criar o funil do ${f.nome}`}
+            aria-label={tem ? `Funil do ${f.nome}` : `Criar o funil do ${f.nome}`}
             onClick={(e) => {
-              if (funis.length) { setAberta(null); if (!on) aoEscolher(f); return }
+              if (tem) { setAberta(null); if (!on) aoEscolher(f); return }
               // a janelinha abre embaixo do logo clicado, sem passar da borda direita
               // (offsetLeft, não getBoundingClientRect: o site roda com zoom de 90% no computador)
               setEsquerda(posicao(e.currentTarget.parentElement as HTMLElement, 400)); setPerto(null)
@@ -72,19 +76,21 @@ export function SeletorDeFontes({ mapas, atual, contagem, aoEscolher, aoCopiar, 
             <LogoDaRede rede={f.rede} className="fs-logo" />
             <span className="fs-nome">{f.nome}</span>
             {funis.length > 1 && <em className="fs-n">{funis.length}</em>}
-            {!funis.length && <i className="fs-mais" aria-hidden="true">+</i>}
+            {!tem && <i className="fs-mais" aria-hidden="true">+</i>}
+            {auto && !funis.length && <i className="fs-vivo" aria-hidden="true" />}
           </button>
         </div>
       })}
     </div>
 
-    {perto && !aberta && (() => { const f = perto.f, funis = daFonte(f); return (
+    {perto && !aberta && (() => { const f = perto.f, funis = daFonte(f), auto = automatica?.fonte === f.id ? automatica : null; return (
           <div className="fs-cartao" role="tooltip" style={{ ['--esq' as string]: `${perto.esq}px` }}>
             <div className="fs-cartao-cab" style={{ ['--fc' as string]: f.cor }}><LogoDaRede rede={f.rede} className="fs-logo grande" /><div><b>{f.nome}</b><small>{f.dica}</small></div></div>
             {funis.length
               ? <ul>{funis.map((m) => { const c = contagem[m.id]; return <li key={m.id} className={m.id === atual?.id ? 'aqui' : ''}><span>{m.nome}</span>{c && <small>{c.etapas} etapas · {c.cartoes} cartões</small>}</li> })}</ul>
+              : auto ? <ul><li className="aqui"><span>{auto.nome}</span><small>{auto.detalhe}</small></li></ul>
               : <p className="fs-vazio">Ainda sem funil. Clique para criar o funil do {f.nome}.</p>}
-            <p className={`fs-medida ${f.medida ? 'sim' : ''}`}><i />{f.medida ? 'Números ao vivo da Meta e do nosso rastreio' : `Números ainda não ligados (links com utm_source=${f.utm})`}</p>
+            <p className={`fs-medida ${f.medida || auto ? 'sim' : ''}`}><i />{auto ? 'Envios, aberturas e cliques ao vivo, pelo Resend' : f.medida ? 'Números ao vivo da Meta e do nosso rastreio' : `Números ainda não ligados (links com utm_source=${f.utm})`}</p>
           </div>
     ) })()}
     {aberta && <div className="fs-pop" role="dialog" aria-label={`Criar o funil do ${aberta.nome}`} style={{ ['--fc' as string]: aberta.cor, ['--esq' as string]: `${esquerda}px` }}>

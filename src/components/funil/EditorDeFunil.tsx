@@ -13,11 +13,12 @@ import { API_DO_BANCO } from '../../core/teeds/anuncios'
 import type { SessaoTeeds } from '../../core/teeds/conta'
 import { LogoDaRede, SeloDoBloco, nomeDoTipo } from './SeloDoBloco'
 import { SeletorDeFontes } from './SeletorDeFontes'
+import { EmailDoPainel, EmailNoCartao, VisaoEmails } from './VisaoEmails'
 import { fonteDoMapa, nomeParaFonte, type FonteDoFunil } from './fontes'
 import { REDES_DE_ANUNCIO } from './logosDasRedes'
 import { Suspense, lazy, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type PointerEvent as PE, type ReactNode } from 'react'
 import { naPagina } from '../../core/escala'
-import { NOME_DA_FONTE, NOME_DA_SITUACAO, type Bloco, type FonteDaMetrica, type FunilApi, type Ligacao, type Mapa, type Metrica, type Numeros, type NovoBloco, type Situacao, type TipoBloco, type DetalhesDoFunil } from '../../core/teeds/funil'
+import { NOME_DA_FONTE, NOME_DA_SITUACAO, type Bloco, type FonteDaMetrica, type FunilApi, type Ligacao, type Mapa, type Metrica, type Numeros, type NovoBloco, type Situacao, type TipoBloco, type DetalhesDoFunil, type EmailsDoFunil, type TipoDeEmail, normalizarAssunto } from '../../core/teeds/funil'
 import { modeloDoFunilPerpetuo } from '../../core/teeds/funilModelos'
 import { Mockup, ParceiroDoFunil } from './Mockups'
 import { BarraDaMeta, Conta } from './Vivo'
@@ -149,7 +150,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   const [renomeando, setRenomeando] = useState(false)
   const [confirmarApagarMapa, setConfirmarApagarMapa] = useState(false)
   const [salvando, setSalvando] = useState(0)
-  const [visao, setVisao] = useState<'quadro' | 'funil' | 'paginas' | 'vsl'>(() => (ler('funil-visao') as 'quadro' | 'funil' | 'paginas' | 'vsl') || 'quadro')
+  const [visao, setVisao] = useState<'quadro' | 'funil' | 'paginas' | 'vsl' | 'emails'>(() => (ler('funil-visao') as 'quadro' | 'funil' | 'paginas' | 'vsl' | 'emails') || 'quadro')
   const [roda, setRoda] = useState<'zoom' | 'mover'>(() => (ler('funil-roda') === 'mover' ? 'mover' : 'zoom'))
   const [cheia, setCheia] = useState(false)
   const [movimento, setMovimento] = useState(() => ler('funil-movimento') !== 'parado' && !(typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches))
@@ -363,6 +364,18 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   }, [api, inicio, parceiro, medida])
   // a retenção da VSL é da página do parceiro: só aparece nas fontes medidas
   useEffect(() => { if (!medida && visao === 'vsl') setVisao('quadro') }, [medida, visao])
+  // 08/12/2026: os e-mails enviados de verdade (emails_enviados), para os cartões de e-mail do quadro
+  const [emailsEnviados, setEmailsEnviados] = useState<EmailsDoFunil | null>(null)
+  useEffect(() => {
+    if (!api.emails || !parceiro) return
+    let vivo = true
+    const buscar = () => api.emails!(parceiro, hojeMenos(periodo - 1), hojeMenos(0)).then((d) => { if (vivo) setEmailsEnviados(d) }).catch(() => { /* fica o último */ })
+    void buscar()
+    const t = window.setInterval(() => { if (document.visibilityState === 'visible') void buscar() }, 60000)
+    return () => { vivo = false; window.clearInterval(t) }
+  }, [api, parceiro, periodo])
+  const emailPorAssunto = useMemo(() => new Map((emailsEnviados?.tipos ?? []).map((t) => [normalizarAssunto(t.tipo), t])), [emailsEnviados])
+  const emailDoBloco = (b: Bloco): TipoDeEmail | null => (b.tipo === 'email' && txt(b.conteudo, 'assunto') ? emailPorAssunto.get(normalizarAssunto(txt(b.conteudo, 'assunto'))) ?? null : null)
   // quantas etapas e cartões tem cada funil (o cartão do seletor de fontes)
   useEffect(() => {
     if (!api.contarBlocos) return
@@ -881,6 +894,8 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   // ---------------------------------------------------------------- fontes (04/12/2026)
   /** Abre o funil da fonte: o último aberto nela, senão o do mesmo parceiro, senão o primeiro. */
   const escolherFonte = (f: FonteDoFunil) => {
+    if (f.id === 'email' && api.emails && !mapas.some((m) => fonteDoMapa(m).id === 'email')) { setSel(null); setVisao('emails'); return }
+    if (visao === 'emails') setVisao('quadro')
     const daFonte = mapas.filter((m) => fonteDoMapa(m).id === f.id)
     const ultimo = ler(`funil-mapa-${f.id}`)
     const m = daFonte.find((x) => x.id === ultimo) ?? daFonte.find((x) => x.parceiro === mapa?.parceiro) ?? daFonte[0]
@@ -1021,6 +1036,8 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   return <ParceiroDoFunil.Provider value={mapa?.parceiro ?? null}><div ref={raiz} className={`fe ${sel && visao === 'quadro' ? 'com-painel' : ''} ${cheia ? 'cheia' : ''}`}>
     <div className="fe-barra">
       <SeletorDeFontes mapas={mapas} atual={mapa} contagem={contagemViva} aoEscolher={escolherFonte}
+        ativaForcada={visao === 'emails' ? 'email' : null}
+        automatica={api.emails ? { fonte: 'email', nome: 'E-mails enviados', detalhe: emailsEnviados ? `${emailsEnviados.tipos.reduce((a, t) => a + t.enviados, 0).toLocaleString('pt-BR')} enviados no período` : 'Ao vivo, desde 08/12' } : null}
         aoCopiar={(f) => void copiarParaFonte(f)} aoCriarEmBranco={(f) => void novoFunil(false, f)} aoMover={(f) => void moverParaFonte(f)} />
       <div className="fe-grupo fe-g-mapa">
         {renomeando && mapa
@@ -1036,7 +1053,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
           : <button className="fe-btn icone" title="Apagar este funil" onClick={() => setConfirmarApagarMapa(true)}>🗑</button>}
       </div>
       <div className="fe-visoes" role="tablist" aria-label="Visão">
-        {([['quadro', 'Quadro'], ['funil', 'Funil e números'], ['paginas', 'Páginas e mensagens'], ...(api.retencao && medida ? [['vsl', 'Retenção da VSL']] as const : [])] as const).map(([v, nome]) => <button key={v} role="tab" aria-selected={visao === v} className={visao === v ? 'on' : ''} onClick={() => setVisao(v)}>{nome}</button>)}
+        {([['quadro', 'Quadro'], ['funil', 'Funil e números'], ['paginas', 'Páginas e mensagens'], ...(api.retencao && medida ? [['vsl', 'Retenção da VSL']] as const : []), ...(api.emails ? [['emails', 'E-mails']] as const : [])] as const).map(([v, nome]) => <button key={v} role="tab" aria-selected={visao === v} className={visao === v ? 'on' : ''} onClick={() => setVisao(v)}>{nome}</button>)}
       </div>
       <div className="fe-grupo fe-g-blocos">
         <div className="fe-paleta-ancora">
@@ -1070,6 +1087,8 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
 
     {visao === 'funil' && <VisaoFunil blocos={lista} numeros={numeros} aoAbrir={(b) => { setVisao('quadro'); setSel({ tipo: 'bloco', id: b.id }); window.setTimeout(() => irPara(b), 60) }} />}
     {visao === 'paginas' && <VisaoPaginas blocos={lista} aoAbrir={(b) => { setVisao('quadro'); setSel({ tipo: 'bloco', id: b.id }); setAba('editar'); window.setTimeout(() => irPara(b), 60) }} />}
+    {visao === 'emails' && api.emails && <VisaoEmails api={api} parceiro={parceiro} nomeDoParceiro={(parceiros.find((p) => p.codigo === parceiro)?.nome ?? parceiro).split(' ')[0]} periodo={periodo} blocos={lista}
+      aoAbrir={(b) => { setVisao('quadro'); setSel({ tipo: 'bloco', id: b.id }); setAba('previa'); window.setTimeout(() => irPara(b), 60) }} />}
     {visao === 'vsl' && api.retencao && <RetencaoDaVsl api={api} parceiro={parceiro} periodo={periodo} desde={desdeDoMapa} />}
     {visao === 'quadro' && <div className="fe-totais-barra">{medida
       ? <TotaisDoFunil numeros={numeros} blocos={lista} />
@@ -1093,7 +1112,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
             </g>)}
             {linhaTemp && <path className="fe-seta-temp" d={linhaTemp} />}
           </svg>
-          {lista.filter((b) => b.tipo !== 'etapa').map((b, i) => <CartaoDoBloco key={b.id} i={i} b={b} sel={sel?.id === b.id} saindo={apagados.includes(b.id)} valor={valorDe(b.metrica)} pixel={pixels[b.id] ?? null} acoes={acoes} />)}
+          {lista.filter((b) => b.tipo !== 'etapa').map((b, i) => <CartaoDoBloco key={b.id} i={i} b={b} sel={sel?.id === b.id} saindo={apagados.includes(b.id)} valor={valorDe(b.metrica)} pixel={pixels[b.id] ?? null} email={emailDoBloco(b)} acoes={acoes} />)}
           <div className="fe-veu" aria-hidden="true" />
           <svg ref={setasFoco} className="fe-setas-foco" width="1" height="1" aria-hidden="true" />
         </div>
@@ -1122,7 +1141,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
         {aviso && <div className="fe-aviso" role="status" onPointerDown={(e) => e.stopPropagation()}>{aviso.texto}{aviso.desfazer && <button onClick={aviso.desfazer}>Desfazer</button>}</div>}
       </div>
 
-      {selBloco && <Painel pixel={pixels[selBloco.id] ?? null} pixelMeta={detalhes?.pixel ?? []} sessao={api.sessao} parceiro={parceiro} bloco={selBloco} aba={aba} setAba={setAba} valor={valorDe(selBloco.metrica)} parceiros={parceiros} tocar={tocar === selBloco.id}
+      {selBloco && <Painel pixel={pixels[selBloco.id] ?? null} pixelMeta={detalhes?.pixel ?? []} sessao={api.sessao} parceiro={parceiro} email={emailDoBloco(selBloco)} api={api} periodo={periodo} bloco={selBloco} aba={aba} setAba={setAba} valor={valorDe(selBloco.metrica)} parceiros={parceiros} tocar={tocar === selBloco.id}
         aoMudar={(c) => mudarBloco(selBloco.id, c)} aoFechar={() => { setSel(null); setTocar(null) }} aoApagar={() => void apagarBloco(selBloco.id)} aoDuplicar={() => void duplicar(selBloco.id)} aoCentralizar={() => irPara(selBloco)}
         ligacoes={Object.values(ligacoes).filter((l) => l.de === selBloco.id || l.para === selBloco.id)} blocos={blocos} />}
       {selLig && <div className="fe-painel estreito">
@@ -1147,8 +1166,9 @@ function Miniatura({ b }: { b: Bloco }) {
   return null
 }
 
-function Painel({ pixel, pixelMeta, sessao, parceiro, bloco, aba, setAba, valor, parceiros, tocar, aoMudar, aoFechar, aoApagar, aoDuplicar, aoCentralizar, ligacoes, blocos }: {
+function Painel({ pixel, pixelMeta, sessao, parceiro, email, api, periodo, bloco, aba, setAba, valor, parceiros, tocar, aoMudar, aoFechar, aoApagar, aoDuplicar, aoCentralizar, ligacoes, blocos }: {
   pixel: PixelDoBloco | null; pixelMeta: Array<{ nome: string; total: number }>; sessao?: SessaoTeeds; parceiro: string
+  email: TipoDeEmail | null; api: FunilApi; periodo: number
   bloco: Bloco; aba: 'previa' | 'editar'; setAba: (a: 'previa' | 'editar') => void; valor: number | null; parceiros: ParceiroDoFunil[]; tocar?: boolean
   aoMudar: (c: Partial<Bloco>) => void; aoFechar: () => void; aoApagar: () => void; aoDuplicar: () => void; aoCentralizar: () => void
   ligacoes: Ligacao[]; blocos: Record<string, Bloco>
@@ -1172,6 +1192,7 @@ function Painel({ pixel, pixelMeta, sessao, parceiro, bloco, aba, setAba, valor,
           <Suspense fallback={<p className="fe-previa-espera">Abrindo a prévia da Meta…</p>}><VitrineDoCriativo key={pixel.anuncio.id} a={pixel.anuncio} api={API_DO_BANCO} sessao={sessao} parceiro={parceiro} /></Suspense>
           <small>O arquivo do criativo</small>
         </div>}
+        {bloco.tipo === 'email' && email && <EmailDoPainel t={email} api={api} parceiro={parceiro} periodo={periodo} />}
         <Mockup key={bloco.id} bloco={bloco} tocar={tocar} /></div> : <>
         <label className="fe-campo"><span>Frase curta (aparece no bloco)</span><input value={bloco.subtitulo} onChange={(e) => aoMudar({ subtitulo: e.target.value })} /></label>
         <div className="fe-campo"><span>Situação</span><div className="fe-segmento">{(Object.keys(NOME_DA_SITUACAO) as Situacao[]).map((s) => <button key={s} className={`fe-sit-btn ${s} ${bloco.situacao === s ? 'on' : ''}`} onClick={() => aoMudar({ situacao: s })}>{NOME_DA_SITUACAO[s]}</button>)}</div></div>
@@ -1309,7 +1330,7 @@ const Vitrine = memo(function Vitrine({ b }: { b: Bloco }) {
 }, (a, z) => a.b.conteudo === z.b.conteudo && a.b.tipo === z.b.tipo && a.b.titulo === z.b.titulo && a.b.subtitulo === z.b.subtitulo)
 
 /** Um cartão do quadro. memo: arrastar um cartão ou mexer na vista não redesenha os outros 30. */
-const CartaoDoBloco = memo(function CartaoDoBloco({ i = 0, b, sel, saindo, valor, pixel, acoes }: { i?: number; b: Bloco; sel: boolean; saindo: boolean; valor: number | null; pixel: PixelDoBloco | null; acoes: AcoesDoCartao }) {
+const CartaoDoBloco = memo(function CartaoDoBloco({ i = 0, b, sel, saindo, valor, pixel, email, acoes }: { i?: number; b: Bloco; sel: boolean; saindo: boolean; valor: number | null; pixel: PixelDoBloco | null; email: TipoDeEmail | null; acoes: AcoesDoCartao }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = ref.current; if (!el) return
@@ -1332,6 +1353,7 @@ const CartaoDoBloco = memo(function CartaoDoBloco({ i = 0, b, sel, saindo, valor
     {txt(b.conteudo, 'url') && <span className="fe-url-bloco">🔗 {txt(b.conteudo, 'url')}</span>}
     {b.metrica && <div className="fe-metrica"><b><Conta v={valor} fmt={b.metrica.fonte === 'meta_gasto' ? FMT_REAIS : INTEIRO} /></b><small>{b.metrica.rotulo || NOME_DA_FONTE[b.metrica.fonte]}</small></div>}
     {pixel && <PixelDoCartao d={pixel} />}
+    {email && <EmailNoCartao t={email} />}
     {enderecoParaAbrir(b) && <a className="fe-abrir" href={enderecoParaAbrir(b)} target="_blank" rel="noopener" title="Abre a página numa aba nova, em prévia: não conta visita" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>Abrir página <span aria-hidden="true">↗</span></a>}
     <span className="fe-porta entra" aria-hidden="true" />
     <span className="fe-porta sai" title="Puxe até outro bloco para ligar" onPointerDown={(e) => acoes.ligar(e, b.id)} />
