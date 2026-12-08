@@ -317,7 +317,7 @@ const ESQUEMA_PRINT = {
   },
   required: ['veredito', 'tipo', 'valor', 'moeda', 'conta_demo', 'motivo', 'descricao'],
 }
-const SISTEMA_PRINT = `Você confere prints enviados por leads no WhatsApp do atendimento da GlobalFly (plataforma de I.A. que opera na corretora Deriv).
+const SISTEMA_PRINT_BASE = `Você confere prints enviados por leads no WhatsApp do atendimento da GlobalFly (plataforma de I.A. que opera na corretora Deriv).
 O lead precisa provar que DEPOSITOU dinheiro na conta REAL da Deriv. Valem:
 - print do saldo da conta real dentro da Deriv (site, app Deriv, Deriv Trader, Deriv GO, Deriv Bot, cTrader ou MT5 da Deriv) com saldo maior que zero (o preferido);
 - comprovante de Pix, cartão, cripto ou transferência cujo destino seja a Deriv (ou um agente de pagamento da Deriv), com valor e data.
@@ -334,6 +334,10 @@ Em "descricao", diga em uma ou duas frases o que a imagem mostra (tela, textos p
 async function conferirPrint(imagem: { base64: string; tipo: string }) {
   const pdf = imagem.tipo === 'application/pdf'
   const pedido = pdf ? 'Confira este comprovante em PDF e responda no formato pedido.' : 'Confira este print e responda no formato pedido.'
+  // 08/12/2026: o Pix para a Deriv cai numa instituição de pagamento, e o comprovante do banco não fala "Deriv"
+  // (o 1º PDF de verdade, R$ 100 para a Attrus, ficou em dúvida). A lista é trocável em config_servicos.
+  const recebedores = ((await config()).NICOCHAT_RECEBEDORES_PIX || 'Attrus Instituição de Pagamento S.A.').trim()
+  const SISTEMA_PRINT = SISTEMA_PRINT_BASE + `\nNo Brasil, o Pix para a Deriv é recebido por uma instituição de pagamento intermediária, então o comprovante do banco NÃO traz o nome "Deriv". Recebedores conhecidos dos depósitos na Deriv: ${recebedores}. Comprovante de Pix para um desses recebedores, com valor e data, vale como comprovante de depósito: "aprovado", tipo "comprovante_deposito". Pix para pessoa física ou para empresa sem relação com esses recebedores: "duvida".`
   // a OpenAI primeiro, quando ligada; se falhar, segue a fila de sempre (Gemini e, de reserva, o Claude)
   let erroOpenai = ''
   if (await usaOpenAI()) {
@@ -416,6 +420,11 @@ COMO O ATENDIMENTO FUNCIONA (para você se localizar)
 3. A conferência do print é automática. Com o print aprovado e o e-mail informado, o acesso dele à plataforma Global Fly Trade é criado automaticamente com esse mesmo e-mail. O lead não se cadastra sozinho e não existe link de cadastro: quem cria o acesso é o sistema. O nome completo é para o cadastro: se ele não mandar, o acesso sai do mesmo jeito com o print e o e-mail.
 4. Criado o acesso, ele recebe aqui e também por e-mail: o link de entrar, o login (o e-mail dele) e uma senha provisória. No primeiro acesso ele coloca o e-mail e a senha provisória, marca as caixinhas dos termos e entra; a plataforma já abre pedindo para criar a senha definitiva (a provisória só vale nesse primeiro acesso). Em seguida chega a mensagem de boas-vindas com o link da comunidade.
 5. Com o acesso: conectar a conta da Deriv na plataforma (conta real), converter o saldo para dólares e transferir para Options se precisar, e participar das lives.
+
+MENSAGENS MANUAIS DO VICTOR OU DA EQUIPE
+- As linhas "Victor (mensagem manual dele ou da equipe)" são o próprio Victor, ou alguém da equipe, falando por fora, por texto ou por áudio. Valem como ditas por você: continue a conversa a partir dali, no mesmo assunto, sem repetir o que já foi dito, sem contradizer e sem recomeçar o atendimento.
+- Se a mensagem manual prometeu alguma coisa (liberar o acesso, conferir um depósito, dar um retorno), não prometa de novo nem invente prazo: diga o que a SITUAÇÃO DO LEAD mostra e o que falta, se faltar algo.
+- Se o assunto que estava sendo tratado à mão é um caso que só a equipe resolve, use "precisa_humano".
 
 SOBRE O PRINT E O E-MAIL
 - Se o lead ainda não mandou o print ou o e-mail, lembre só do que falta (a SITUAÇÃO DO LEAD diz o que já chegou). Se o nome completo também não chegou, peça junto, uma vez só, sem insistir.
@@ -770,6 +779,7 @@ function linhaDaConversa(m: any, tr: Record<string, string>, nova: boolean): str
     return `${p}Lead: [mandou ${tipo}]`
   }
   const quem = m.type === 'agent' ? 'Victor (mensagem manual dele ou da equipe)' : 'Victor (você)'
+  if (m.type === 'agent' && tipo === 'audio') return `${quem}, em áudio: ${sabido || '[áudio que não deu para ouvir]'}`
   if (tipo === 'text') return `${quem}: ${textoDe(m).slice(0, 700)}`
   const d = MIDIAS.find(([k]) => String(m.payload?.url ?? '').includes(k))
   return `${quem}: [${d ? d[1] : tipo}]`
@@ -971,6 +981,12 @@ async function aoConversa(b: any): Promise<Record<string, any>> {
     const t = await transcreverUrl(m.payload.url).catch((e) => { console.error('transcrição', e); return '' })
     if (t) { tr[String(m.id)] = t; ouviu++ } else falhou++
   }))
+  // e os áudios que o Victor ou a equipe mandaram por fora (08/12/2026, Tiago: "a I.A. interpretar o áudio que o Victor
+  // mesmo mandou e continuar a conversa a partir dali"): sem ouvir, ela responderia sem saber o que foi dito
+  await Promise.all(todas.filter((m) => m.type === 'agent' && tipoDe(m) === 'audio' && !tr[String(m.id)] && m.payload?.url && agora - Number(m.ts) < 12 * 3600).slice(-3).map(async (m) => {
+    const t = await transcreverUrl(m.payload.url).catch((e) => { console.error('transcrição da equipe', e); return '' })
+    if (t) { tr[String(m.id)] = t; ouviu++ }
+  }))
   if (ouviu && !simular) {
     const chaves = Object.keys(tr).slice(-60)                      // guarda só as últimas
     await guardar(tel, { transcricoes: Object.fromEntries(chaves.map((k) => [k, tr[k]])) })
@@ -1075,6 +1091,49 @@ async function aoConversa(b: any): Promise<Record<string, any>> {
   return { ...saida, fim: 'respondido' }
 }
 
+/**
+ * A ronda (08/12/2026, Tiago: "toda vez que a gente mandar alguma coisa a I.A. vai ser cortada? Não queria que fosse assim").
+ * Qualquer mensagem manual pelo número do atendimento faz o NicoChat pausar a automação daquele contato por 30 minutos,
+ * e com a pausa nenhum fluxo roda: o lead responde e fica falando sozinho. De minuto em minuto (pg_cron) esta ronda olha
+ * os leads do funil que estão pausados: se o lead escreveu depois da última mensagem da equipe e ninguém voltou em
+ * ESPERA_DA_EQUIPE segundos, tira a pausa e a I.A. segue dali (já lendo, e ouvindo, o que a equipe disse).
+ * Não retoma quem está com "precisa-humano": esse caso é da equipe.
+ */
+const ESPERA_DA_EQUIPE = 120
+async function aoRonda(): Promise<Record<string, unknown>> {
+  const desde = Math.floor(Date.now() / 1000) - 6 * 3600
+  const linhas = (await banco(`wpp_atendimento?etapa3_em=is.null&user_ns=not.is.null&respondido_ts=gt.${desde}&select=telefone,user_ns,print_em&order=respondido_ts.desc&limit=40`).catch(() => [])) as any[]
+  const retomados: string[] = []
+  for (const l of linhas) {
+    if (retomados.length >= 3) break                                                        // o resto fica para a ronda do minuto seguinte
+    try {
+      const c = await contatoPorNs(String(l.user_ns))
+      if (!c || !c.pausado || !doFunil(c) || c.tags.includes('precisa-humano')) continue
+      const ms = await mensagens(c.user_ns, 12)
+      const deNos = ms.find((m) => m.type === 'agent' || m.type === 'out')                 // a nossa mensagem mais nova
+      const doLead = ms.filter((m) => m.type === 'in' && Number(m.ts) > Number(deNos?.ts ?? 0))
+      if (!doLead.length) continue                                                          // a equipe falou por último: espera o lead
+      const maisNova = Math.max(...doLead.map((m) => Number(m.ts))), agora = Date.now() / 1000
+      if (agora - maisNova < ESPERA_DA_EQUIPE || agora - maisNova > 6 * 3600) continue      // dá tempo de a equipe responder; mensagem velha demais fica com a equipe
+      await nico('subscriber/resume-bot', 'POST', { user_ns: c.user_ns })
+      const midia = doLead.some((m) => ['image', 'file'].includes(tipoDe(m)))
+      await registrar('retomada', String(l.telefone), null, true, { motivo: 'o lead respondeu a uma mensagem manual e ficou sem retorno', mensagens: doLead.length, midia })
+      if (midia) {
+        // print ou comprovante mandado durante a pausa: a conferência responde (e marca essas mensagens como atendidas)
+        await aoPrint({ user_ns: c.user_ns, forcar: true })
+        await guardar(String(l.telefone), { respondido_ts: Math.floor(maisNova) })
+      } else {
+        const r = await aoConversa({ user_ns: c.user_ns, forcar: true, semEspera: true })
+        await registrar('conversa', String(l.telefone), null, r.fim === 'respondido', { ...r, origem: 'ronda' })
+      }
+      retomados.push(String(l.telefone))
+    } catch (e) {
+      await registrar('retomada', String(l.telefone), null, false, { erro: String((e as Error)?.message ?? e).slice(0, 300) })
+    }
+  }
+  return { vistos: linhas.length, retomados }
+}
+
 /* ------------------------------------------------------------------ entrada */
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ erro: 'só POST' }, 405)
@@ -1089,6 +1148,19 @@ Deno.serve(async (req) => {
     // síncrono: o fluxo do NicoChat guarda o que volta e cola no fim dos links curtos (vazio = link sem código, que funciona igual)
     const c = await codigoDoLead(String(b.user_ns ?? ''))
     return json({ codigo: c, sufixo: c ? `?${c}` : '' })
+  }
+  if (b.acao === 'ronda') {
+    // chamada pelo pg_cron de minuto em minuto: responde na hora e trabalha em segundo plano (esperar:true devolve o resultado)
+    if (b.esperar === true) return json(await aoRonda().catch((e) => ({ erro: String((e as Error)?.message ?? e).slice(0, 300) })))
+    const trabalho = aoRonda().catch((e) => { console.error('ronda', e) })
+    // @ts-ignore EdgeRuntime existe no Supabase
+    if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(trabalho); else await trabalho
+    return json({ ok: true })
+  }
+  if (b.acao === 'teste-retomar') {
+    // tira a pausa de um contato (para conferir o endereço da API do NicoChat sem esperar a ronda)
+    try { return json({ ok: true, r: await nico('subscriber/resume-bot', 'POST', { user_ns: String(b.user_ns ?? '') }) }) }
+    catch (e) { return json({ erro: String((e as Error)?.message ?? e).slice(0, 300) }) }
   }
   if (b.acao === 'teste-print') {
     // conferência de um print ou PDF pelo endereço dele, sem tocar em conversa nenhuma (para testar antes de valer)
