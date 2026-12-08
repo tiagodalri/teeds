@@ -46,19 +46,24 @@ const SUBFLUXO = {
 const ETIQUETAS_DO_FUNIL = ['etapa-1-enviada', 'etapa-2-enviada']
 const UTM = 'utm_source=whatsapp&utm_medium=atendimento&utm_campaign=atendimento-victor'
 // Links curtos do atendimento (08/12/2026, Tiago: "tudo trackeado e no formato de link mais curto"). Cada um é uma
-// página do site (src/core/teeds/linkCurto.ts, LINKS_DO_ATENDIMENTO) que põe as marcações da mensagem; o que vai
-// depois do "?" é o código do lead no NicoChat (os números do user_ns) e vira utm_term: é assim que se sabe quem clicou.
-const CURTO = (codigo: string) => `https://globalflytrade.com/v/${codigo}`
+// página do site (src/core/teeds/linkCurto.ts, LINKS_DO_ATENDIMENTO) que põe as marcações da mensagem e anota o clique.
+// O que vai depois do "?" é o código do lead: 3 caracteres (letra-número-letra, tipo a7k), um por contato, dado pelo
+// banco (wpp_codigo_do_lead). É assim que se sabe quem clicou. Sem "https://": o WhatsApp reconhece o link do mesmo jeito.
+const CURTO = (codigo: string) => `globalflytrade.com/v/${codigo}`
 const CURTOS = ['corretora', 'entrar', 'acesso', 'grupo', 'plataforma', 'conta']
-const codigoDoLead = (user_ns: string) => (String(user_ns ?? '').split('u')[1] ?? '').replace(/[^0-9]/g, '')
-/** Troca os endereços antigos pelos curtos e põe o código do lead em cada link curto que ainda não tem. */
-function comRastreio(texto: string, user_ns: string): string {
-  const c = codigoDoLead(user_ns)
-  let t = texto
+async function codigoDoLead(user_ns: string): Promise<string> {
+  if (!user_ns) return ''
+  try { const c = await rpc('wpp_codigo_do_lead', { p_user_ns: user_ns }); return typeof c === 'string' && /^[a-z0-9]{3,8}$/.test(c) ? c : '' } catch { return '' }
+}
+/** Troca os endereços antigos pelos curtos e põe o código deste lead em cada link curto do atendimento. */
+async function comRastreio(texto: string, user_ns: string): Promise<string> {
+  const t = texto
     .replace(/https?:\/\/bit\.ly\/aberturadecontaderiv/gi, CURTO('corretora'))
     .replace(/https?:\/\/globalflytrade\.com\/v\/inicio[^\s)]*/gi, CURTO('plataforma'))
-  if (c) t = t.replace(new RegExp(`(https://globalflytrade\\.com/v/(?:${CURTOS.join('|')}))(?![A-Za-z0-9_/?-])`, 'g'), `$1?${c}`)
-  return t
+  const curto = new RegExp(`(?:https?://)?globalflytrade\\.com/v/(${CURTOS.join('|')})(?:\\?[A-Za-z0-9]*)?(?![A-Za-z0-9_/?-])`, 'g')
+  if (!curto.test(t)) return t
+  const c = await codigoDoLead(user_ns)
+  return t.replace(curto, (_m, pagina) => `${CURTO(pagina)}${c ? `?${c}` : ''}`)
 }
 
 const json = (corpo: unknown, status = 200) => new Response(JSON.stringify(corpo), { status, headers: { 'Content-Type': 'application/json' } })
@@ -160,7 +165,7 @@ const campo = (user_ns: string, field_name: string, value: string) => nico('subs
  * do contato por 30 minutos; o lead fica sem resposta nenhuma até a pausa acabar (07/12/2026, teste do Tiago).
  */
 async function mandarTexto(user_ns: string, content: string) {
-  await campo(user_ns, 'resposta_ia', comRastreio(content, user_ns).slice(0, 1900))
+  await campo(user_ns, 'resposta_ia', (await comRastreio(content, user_ns)).slice(0, 1900))
   await mandarFluxo(user_ns, SUBFLUXO.resposta)
   await dormir(1200)               // o fluxo lê o campo: dá tempo antes de um próximo texto regravar
 }
@@ -948,6 +953,11 @@ Deno.serve(async (req) => {
   b.recebido_em = Math.floor(Date.now() / 1000)
   const tarefas: Record<string, (b: any) => Promise<void>> = {
     aprovado: aoAprovar, print: aoPrint, etapa3: aoEtapa3, 'etapa3-enviada': aoEtapa3Enviada, etapa2: aoEtapa2, 'aprovar-print': aoAprovarPrint, 'cadastro-atrasado': aoCadastroAtrasado, reiniciar: aoReiniciar,
+  }
+  if (b.acao === 'codigo') {
+    // síncrono: o fluxo do NicoChat guarda o que volta e cola no fim dos links curtos (vazio = link sem código, que funciona igual)
+    const c = await codigoDoLead(String(b.user_ns ?? ''))
+    return json({ codigo: c, sufixo: c ? `?${c}` : '' })
   }
   if (b.acao === 'teste-ia') {
     // conferência de saúde: a I.A. responde? (sem mandar nada a ninguém)
