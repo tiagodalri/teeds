@@ -163,6 +163,7 @@ export function marcacoesDaRegua(m: LinkDaRegua): Record<string, string> {
     globalflytrade.com/v/acesso       boas-vindas (Etapa 3)
     globalflytrade.com/v/grupo        comunidade do WhatsApp (Etapa 3)
     globalflytrade.com/v/plataforma   o link que a I.A. manda no meio da conversa
+    globalflytrade.com/v/conta        para o lead que já tinha conta na plataforma
   Todos levam utm_source=whatsapp, utm_medium=atendimento, utm_campaign=atendimento-<parceiro> e o
   utm_content da mensagem. O que vier depois do "?" sem nome (/v/corretora?1072324143) é o código do lead
   no NicoChat e vira utm_term: é assim que se sabe QUEM clicou.
@@ -177,6 +178,7 @@ export const LINKS_DO_ATENDIMENTO: readonly LinkDoAtendimento[] = [
   { codigo: 'acesso', nome: 'Etapa 3: entrar na plataforma', conteudo: 'etapa-3', destino: 'plataforma' },
   { codigo: 'grupo', nome: 'Etapa 3: comunidade do WhatsApp', conteudo: 'comunidade', destino: 'comunidade' },
   { codigo: 'plataforma', nome: 'Link que a I.A. manda na conversa', conteudo: 'assistente', destino: 'plataforma' },
+  { codigo: 'conta', nome: 'Lead que já tinha conta: entrar', conteudo: 'conta-existente', destino: 'plataforma' },
 ] as const
 
 /** O que muda de um parceiro para o outro: a campanha e os dois endereços de fora do site. */
