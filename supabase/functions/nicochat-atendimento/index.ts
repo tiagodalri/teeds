@@ -1030,6 +1030,30 @@ async function aoConversa(b: any): Promise<Record<string, any>> {
   return { ...saida, fim: 'respondido' }
 }
 
+/*
+  De onde o lead veio (08/12/2026, Tiago: "frases pra identificar quem veio de cada campanha"). Cada anúncio tem a sua
+  frase de primeira mensagem (a página pede ao banco: wpp_frase_de_origem); aqui a frase diz QUAL anúncio e o horário diz
+  QUAL visitante da página (quem clicou no botão do WhatsApp logo antes). Sem frase reconhecida, vale só o horário.
+  Fica em wpp_atendimento.origem (rede, meio, campanha, anúncio, como foi achado) e .visitante (a jornada na Central de rastreio).
+*/
+async function anotarOrigem(user_ns: string, refazer = false): Promise<Record<string, unknown>> {
+  const contato = user_ns ? await contatoPorNs(user_ns) : null
+  const tel = digitos(contato?.phone)
+  if (!contato || !tel) return { fim: 'contato sem telefone' }
+  const reg = await conversa(tel)
+  if (reg?.origem && !refazer) return { fim: 'já anotada' }
+  const l = await mensagens(user_ns, 40).catch(() => [] as any[])
+  // a 1ª mensagem de texto do lead (depois do último reinício de teste, se houve)
+  const primeira = l.filter((m) => m.type === 'in' && tipoDe(m) === 'text' && textoDe(m) && Number(m.ts) > Number(reg?.reinicio_ts ?? 0))
+    .sort((x, y) => Number(x.ts) - Number(y.ts))[0]
+  if (!primeira) return { fim: 'sem primeira mensagem' }
+  const o = await rpc('wpp_origem_do_lead', { p_texto: textoDe(primeira).slice(0, 400), p_ts: new Date(Number(primeira.ts) * 1000).toISOString(), p_parceiro: 'v' }).catch(() => null)
+  if (!o || typeof o !== 'object') { await registrar('origem', tel, null, false, { motivo: 'origem não reconhecida' }); return { fim: 'não reconhecida' } }
+  await guardar(tel, { user_ns: contato.user_ns, parceiro: 'v', origem: o, visitante: o.visitante ?? null, origem_em: new Date().toISOString() })
+  await registrar('origem', tel, null, true, o)
+  return { fim: 'anotada', ...o }
+}
+
 /* ------------------------------------------------------------------ entrada */
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ erro: 'só POST' }, 405)
@@ -1043,7 +1067,15 @@ Deno.serve(async (req) => {
   if (b.acao === 'codigo') {
     // síncrono: o fluxo do NicoChat guarda o que volta e cola no fim dos links curtos (vazio = link sem código, que funciona igual)
     const c = await codigoDoLead(String(b.user_ns ?? ''))
+    // de carona (é o 1º bloco da Etapa 1): anota em segundo plano de qual anúncio o lead veio, pela frase da 1ª mensagem
+    const origem = dormir(3000).then(() => anotarOrigem(String(b.user_ns ?? ''))).catch((e) => registrar('origem', null, null, false, { erro: String((e as Error)?.message ?? e).slice(0, 300) }))
+    // @ts-ignore EdgeRuntime existe no Supabase
+    if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(origem)
     return json({ codigo: c, sufixo: c ? `?${c}` : '' })
+  }
+  if (b.acao === 'origem') {
+    // síncrono, para conferir ou refazer à mão a origem de um contato
+    return json(await anotarOrigem(String(b.user_ns ?? ''), b.refazer === true).catch((e) => ({ erro: String((e as Error)?.message ?? e).slice(0, 300) })))
   }
   if (b.acao === 'teste-ia') {
     // conferência de saúde: a I.A. responde? (sem mandar nada a ninguém)

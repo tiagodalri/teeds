@@ -17,7 +17,7 @@ import { eventoDoPixel, eventoComServidor } from '../../core/teeds/pixelDoParcei
 import { visitante } from '../../core/teeds/visitas'
 import { rastroDoCadastro } from '../../core/teeds/rastroDoCadastro'
 import { abrirVista, clicouNaVsl } from '../../core/teeds/vslRetencao'
-import { ETAPAS_DO_QUIZ, TOTAL_DO_QUIZ, progressoDaEtapa, linkDoWhatsapp, codigoDoLead, type PaginaDeTrafego, type QuizDoParceiro, type VideoDoQuiz } from '../../core/teeds/quizDoTrafego'
+import { ETAPAS_DO_QUIZ, TOTAL_DO_QUIZ, progressoDaEtapa, linkDoWhatsapp, codigoDoLead, fraseDeOrigem, type PaginaDeTrafego, type QuizDoParceiro, type VideoDoQuiz } from '../../core/teeds/quizDoTrafego'
 import { calma, useCeu } from './CadastroComPlanos'
 import '../../casca/globalfly/styles/cadastro-planos.css'
 import '../../casca/globalfly/styles/quiz-trafego.css'
@@ -387,7 +387,18 @@ function QuizComEtapas({ pagina, aoConcluir, semRegistro = false }: { pagina: Pa
     window.setTimeout(() => irPara(etapa + 1), calma() ? 0 : 320)
   }
   const [codigo] = useState(() => codigoDoLead(visitante()))
-  const whatsapp = linkDoWhatsapp(pagina, codigo)
+  // a frase da origem deste visitante (cada anúncio tem a sua): pedida uns segundos depois de abrir, quando o rastreio já
+  // gravou de onde ele veio, e de novo quando o botão aparece. Sem ela, vai a mensagem de sempre
+  const [frase, setFrase] = useState('')
+  const temWhatsapp = !!pagina.quiz?.whatsapp
+  useEffect(() => {
+    if (!temWhatsapp) return
+    let vivo = true
+    const pedir = () => { void fraseDeOrigem(visitante()).then((f) => { if (vivo && f) setFrase(f) }) }
+    const t = window.setTimeout(pedir, botaoDoVideo ? 0 : 5000)
+    return () => { vivo = false; window.clearTimeout(t) }
+  }, [temWhatsapp, botaoDoVideo])
+  const whatsapp = linkDoWhatsapp(pagina, codigo, frase)
   const concluir = () => {
     clicouNaVsl()
     rastro('quiz-concluiu', { respostas: respostas.current, ...(whatsapp ? { destino: 'whatsapp', codigo } : {}) })
