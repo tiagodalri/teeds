@@ -29,6 +29,8 @@ export type FonteDaMetrica =
   | 'meta_gasto' | 'meta_impressoes' | 'meta_cliques' | 'meta_cadastros'
   | 'cadastros' | 'cadastros_anuncio' | 'contas' | 'live' | 'liberados'
   | 'quiz_chegaram' | 'quiz_comecaram' | 'quiz_aprovados' | 'vsl_assistiram' | 'vsl_metade' | 'vsl_botao' | 'quiz_concluiram'
+  | 'wpp_conversas' | 'wpp_etapa2' | 'wpp_lembrete_2h' | 'wpp_lembrete_20h' | 'wpp_prints' | 'wpp_prints_ok' | 'wpp_email' | 'wpp_liberados' | 'wpp_etapa3'
+  | 'wpp_msgs_recebidas' | 'wpp_msgs_enviadas' | 'wpp_msgs_equipe' | 'wpp_com_anuncio'
 export interface Metrica { fonte: FonteDaMetrica; parceiro?: string; valor?: number; rotulo?: string }
 
 export interface Bloco {
@@ -219,6 +221,9 @@ export function funilDoBanco(sessao: SessaoTeeds, marca: string = MARCA.id): Fun
       // 03/12/2026: o quiz da /<parceiro>/trafego (teeds_funil_quiz): pessoas únicas por passo, sem robô
       const q = await quizP
       if (q) for (const k of FONTES_DO_QUIZ) if (q[k] != null) n[k] = Number(q[k]) || 0
+      // 08/12/2026: o WhatsApp (marcos do NicoChat em wpp_funil + o atendimento): conversas, etapas, prints, mensagens
+      const w = await rpc<any>('teeds_funil_whatsapp', { p_marca: marca, p_parceiro: parceiro, p_de: de, p_ate: ate }).catch(() => null)
+      if (w) for (const k of FONTES_DO_WHATSAPP) if (w[k] != null) n[k] = Number(w[k]) || 0
       // a Meta (mesma função da aba Anúncios; sem chave, os números da Meta ficam em branco)
       const r = await fetch(`${SUPABASE.url}/functions/v1/meta-ads`, {
         method: 'POST', headers: { apikey: SUPABASE.anonKey, Authorization: `Bearer ${sessao.token}`, 'Content-Type': 'application/json' },
@@ -238,16 +243,23 @@ export function funilDoBanco(sessao: SessaoTeeds, marca: string = MARCA.id): Fun
       return { videos: r?.videos ?? [], faixas: r?.faixas ?? {}, chegaram: r?.chegaram ?? {}, desde: r?.desde ?? null }
     },
     async detalhes(parceiro, de, ate) {
-      const [pg, meta] = await Promise.all([
+      const [pg, meta, wpp] = await Promise.all([
         rpc<any>('teeds_funil_paginas', { p_marca: marca, p_parceiro: parceiro, p_de: de, p_ate: ate }).catch(() => null),
         fetch(`${SUPABASE.url}/functions/v1/meta-ads`, {
           method: 'POST', headers: { apikey: SUPABASE.anonKey, Authorization: `Bearer ${sessao.token}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({ marca, acao: 'painel', parceiro, de, ate }),
         }).then((x) => x.json()).catch(() => null),
+        rpc<any>('teeds_funil_whatsapp', { p_marca: marca, p_parceiro: parceiro, p_de: de, p_ate: ate }).catch(() => null),
       ])
+      // 08/12/2026: o que cada anúncio levou ao WhatsApp (pela versão da mensagem pronta), junto dos números da Meta
+      const doWpp = new Map<string, any>((Array.isArray(wpp?.por_anuncio) ? wpp.por_anuncio : []).map((p: any) => [String(p.anuncio), p]))
+      const comWpp = (id: string, m: Record<string, number>) => {
+        const p = doWpp.get(id)
+        return p ? { ...m, wppBotao: Number(p.botao) || 0, wppConversas: Number(p.conversas) || 0, wppEtapa2: Number(p.etapa2) || 0, wppPrints: Number(p.prints) || 0, wppLiberados: Number(p.liberados) || 0 } : m
+      }
       return {
         paginas: pg?.paginas ?? {}, mensagens: pg?.mensagens ?? {},
-        anuncios: Array.isArray(meta?.anuncios) ? meta.anuncios.map((a: any) => ({ id: String(a.id), nome: String(a.nome ?? ''), m: a.m ?? {}, bruto: a?.criativo ? a as Anuncio : undefined })) : [],
+        anuncios: Array.isArray(meta?.anuncios) ? meta.anuncios.map((a: any) => ({ id: String(a.id), nome: String(a.nome ?? ''), m: comWpp(String(a.id), a.m ?? {}), bruto: a?.criativo ? a as Anuncio : undefined })) : [],
         pixel: Array.isArray(meta?.pixel?.eventos) ? meta.pixel.eventos : [],
         em: new Date().toISOString(),
       }
@@ -297,9 +309,24 @@ export const NOME_DA_FONTE: Record<FonteDaMetrica, string> = {
   vsl_metade: 'VSL do aprovado: viram metade',
   vsl_botao: 'VSL do aprovado: viram o botão',
   quiz_concluiram: 'Clicaram no botão verde',
+  wpp_conversas: 'WhatsApp: começaram a conversa',
+  wpp_etapa2: 'WhatsApp: abriram a conta (Etapa 2)',
+  wpp_lembrete_2h: 'WhatsApp: lembrete de 2 h enviado',
+  wpp_lembrete_20h: 'WhatsApp: lembrete de 20 h enviado',
+  wpp_prints: 'WhatsApp: mandaram o print',
+  wpp_prints_ok: 'WhatsApp: print aprovado',
+  wpp_email: 'WhatsApp: mandaram o e-mail',
+  wpp_liberados: 'WhatsApp: acesso criado',
+  wpp_etapa3: 'WhatsApp: receberam as boas-vindas',
+  wpp_msgs_recebidas: 'WhatsApp: mensagens recebidas',
+  wpp_msgs_enviadas: 'WhatsApp: mensagens enviadas (robô)',
+  wpp_msgs_equipe: 'WhatsApp: mensagens da equipe',
+  wpp_com_anuncio: 'WhatsApp: conversas com anúncio identificado',
 }
 
 /** As fontes que vêm do quiz da /trafego (e não da Meta nem dos cadastros). */
 export const FONTES_DO_QUIZ = ['quiz_chegaram', 'quiz_comecaram', 'quiz_aprovados', 'vsl_assistiram', 'vsl_metade', 'vsl_botao', 'quiz_concluiram'] as const
+/** 08/12/2026: as fontes do WhatsApp do parceiro (teeds_funil_whatsapp). */
+export const FONTES_DO_WHATSAPP = ['wpp_conversas', 'wpp_etapa2', 'wpp_lembrete_2h', 'wpp_lembrete_20h', 'wpp_prints', 'wpp_prints_ok', 'wpp_email', 'wpp_liberados', 'wpp_etapa3', 'wpp_msgs_recebidas', 'wpp_msgs_enviadas', 'wpp_msgs_equipe', 'wpp_com_anuncio'] as const
 
 export const NOME_DA_SITUACAO: Record<Situacao, string> = { existe: 'Já existe', parte: 'Parte pronta', construir: 'A construir', decidir: 'A decidir' }

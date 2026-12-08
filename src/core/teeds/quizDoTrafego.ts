@@ -23,6 +23,7 @@
  */
 import { vitrine } from './parceiro'
 import { SUPABASE } from './config'
+import { MARCA } from '../../marca'
 
 export interface VideoDoQuiz {
   /** O MP4 (720p, começa a tocar antes de baixar inteiro). */
@@ -146,11 +147,11 @@ export function paginaComQuiz(): PaginaDeTrafego | null {
 export const codigoDoLead = (visitante: string): string => visitante.replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase()
 
 /** O link do WhatsApp da página com a mensagem pronta (e o código do lead, se houver), ou null quando o parceiro não tem número. */
-export function linkDoWhatsapp(pagina: PaginaDeTrafego, codigo = ''): string | null {
+export function linkDoWhatsapp(pagina: PaginaDeTrafego, codigo = '', mensagem?: string | null): string | null {
   const numero = pagina.quiz?.whatsapp
   // 18/11/2026 (Tiago: "não precisa do código"): a mensagem vai limpa; o código segue só no rastreio (quiz-concluiu)
   void codigo
-  const texto = pagina.quiz?.mensagem ?? MENSAGEM_DO_WHATSAPP
+  const texto = mensagem || pagina.quiz?.mensagem || MENSAGEM_DO_WHATSAPP
   return numero ? `https://wa.me/${numero}?text=${encodeURIComponent(texto)}` : null
 }
 
@@ -183,3 +184,22 @@ export const ETAPAS_DO_QUIZ: Record<number, EtapaDoQuiz> = {
 export const TOTAL_DO_QUIZ = 15
 /** A barra de progresso do original: 7% por etapa, 98% no processando e 100% no aprovado. */
 export const progressoDaEtapa = (n: number) => (n >= TOTAL_DO_QUIZ ? 100 : Math.min(98, n * 7))
+
+/**
+ * A mensagem pronta do anúncio de origem (08/12/2026, Tiago: "em vez de usar um código feio na mensagem do cliente,
+ * por que não cria diferentes mensagens? ... pra ser uma identificação nossa, sutil"). Cada anúncio da Meta ganha uma
+ * versão da frase (saudação, jeito de dizer que viu o vídeo, final), dada pelo banco (teeds_wpp_mensagem); a 1ª mensagem
+ * do lead no WhatsApp diz de que anúncio ele veio (função nicochat-marcos). Por enquanto só o /v. Sem anúncio ou se o
+ * banco não responder: null, e vale a mensagem de sempre.
+ */
+export async function mensagemDoAnuncio(pagina: PaginaDeTrafego, anuncio: string): Promise<string | null> {
+  if (pagina.codigo !== 'v' || !pagina.quiz?.whatsapp || !/^\d{10,25}$/.test(anuncio)) return null
+  try {
+    const r = await fetch(`${SUPABASE.url}/rest/v1/rpc/teeds_wpp_mensagem`, {
+      method: 'POST', headers: { apikey: SUPABASE.anonKey, Authorization: `Bearer ${SUPABASE.anonKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_marca: MARCA.id, p_parceiro: pagina.codigo, p_anuncio: anuncio }),
+    })
+    const t = r.ok ? await r.json() : null
+    return typeof t === 'string' && t.length > 10 && t.length < 200 ? t : null
+  } catch { return null }
+}

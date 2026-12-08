@@ -28,10 +28,14 @@ export function funilDeQuiz(blocos: Bloco[]) {
   return usaQuiz && !temAula
 }
 const vaiAoWhatsApp = (blocos: Bloco[]) => blocos.some((b) => b.tipo === 'etapa' && /whatsapp/i.test(b.titulo))
+/** O WhatsApp do funil já é medido (marcos do NicoChat)? Então os passos da conversa entram no funil 3D e nos totais. */
+const whatsMedido = (numeros: Numeros, blocos: Bloco[]) => funilDeQuiz(blocos) && vaiAoWhatsApp(blocos) && (numeros.wpp_conversas ?? 0) > 0
+const liberadosDoFunil = (numeros: Numeros, blocos: Bloco[]) => (whatsMedido(numeros, blocos) ? numeros.wpp_liberados : numeros.liberados)
 
 export function TotaisDoFunil({ numeros, blocos }: { numeros: Numeros; blocos: Bloco[] }) {
-  const g = numeros.meta_gasto, imp = numeros.meta_impressoes, cl = numeros.meta_cliques, cad = numeros.cadastros, live = numeros.live, lib = numeros.liberados
   const quiz = funilDeQuiz(blocos)
+  // 08/12/2026: funil que termina no WhatsApp medido (wpp_funil): o acesso liberado é o que saiu da conversa
+  const g = numeros.meta_gasto, imp = numeros.meta_impressoes, cl = numeros.meta_cliques, cad = numeros.cadastros, live = numeros.live, lib = liberadosDoFunil(numeros, blocos)
   const chegou = numeros.quiz_chegaram, apr = numeros.quiz_aprovados, foi = numeros.quiz_concluiram
   const itens: Array<[string, string, string?]> = [
     ['Investido', g == null ? '—' : reais(g)],
@@ -63,7 +67,12 @@ export function VisaoFunil({ blocos, numeros, aoAbrir }: { blocos: Bloco[]; nume
     ['qap', 'Aprovados no quiz', numeros.quiz_aprovados, 'Plataforma', 'Terminaram as perguntas'],
     ['vbt', 'Viram o botão', numeros.vsl_botao, 'Plataforma', 'Assistiram a VSL até o botão verde'],
     ['qok', vaiAoWhatsApp(blocos) ? 'Foram ao WhatsApp' : 'Clicaram no botão', numeros.quiz_concluiram, 'Plataforma', 'Clicaram no botão verde'],
-    ['lib', 'Acesso liberado', numeros.liberados, 'Plataforma', 'Ativos'],
+    ...(whatsMedido(numeros, blocos) ? [
+      ['wpp', 'Conversaram', numeros.wpp_conversas, 'Plataforma', 'Mandaram a 1ª mensagem no WhatsApp'],
+      ['wp2', 'Abriram a conta', numeros.wpp_etapa2, 'Plataforma', 'Avisaram que abriram a conta na corretora'],
+      ['prt', 'Mandaram o print', numeros.wpp_prints, 'Plataforma', 'Print do depósito'],
+    ] as Array<[string, string, number | undefined, EtapaDoFunil['fonte'], string]> : []),
+    ['lib', 'Acesso liberado', liberadosDoFunil(numeros, blocos), 'Plataforma', 'Ativos'],
   ] : [
     ['imp', 'Viram o anúncio', numeros.meta_impressoes, 'Meta', 'Impressões na Meta'],
     ['cli', 'Clicaram', numeros.meta_cliques, 'Meta', 'Cliques no link'],

@@ -88,6 +88,7 @@ export const PixelDoCartao = memo(function PixelDoCartao({ d }: { d: PixelDoBloc
         <span><b>{(m.ctrLink || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%</b><small>CTR</small></span>
         <span><b><Conta v={m.cadastros || 0} fmt={num} /></b><small>{m.cadastros ? `${reais((m.gasto || 0) / m.cadastros)} cada` : 'cadastros'}</small></span>
       </div>
+      {(m.wppBotao || m.wppConversas) ? <div className="fnp-video" title="Do anúncio ao WhatsApp, pela versão da mensagem pronta"><span>→ <b>{num(m.wppBotao || 0)}</b> no botão</span><span><b>{num(m.wppConversas || 0)}</b> no WhatsApp</span><span><b>{num(m.wppLiberados || 0)}</b> acessos</span></div> : null}
       {v3 > 0 && <><div className="fnp-video"><span>▶ <b>{num(v3)}</b> {rotuloV}</span><span><b>{pc(m.thruplay || 0, v3)}%</b> ThruPlay</span></div>
         <Retencao base={v3} rotulo="Quanto do vídeo do anúncio foi visto" marcos={[['25%', m.p25 || 0], ['50%', m.p50 || 0], ['75%', m.p75 || 0], ['95%', m.p95 || 0], ['100%', m.p100 || 0]]} /></>}
     </div>
@@ -137,6 +138,14 @@ export function PixelDetalhado({ d, pixelMeta }: { d: PixelDoBloco; pixelMeta: A
         <span><small>Cadastros</small><b>{num(m.cadastros || 0)}</b></span>
         <span><small>Custo por cadastro</small><b>{m.cadastros ? reais((m.gasto || 0) / m.cadastros) : '—'}</b></span>
       </div>
+      {(m.wppBotao || m.wppConversas) ? <>
+        <h4>Do anúncio ao WhatsApp</h4>
+        <Degrau rotulo="Clicaram no botão verde" v={m.wppBotao || 0} base={m.cliquesLink || 0} dica="% dos cliques no link" />
+        <Degrau rotulo="Começaram a conversa" v={m.wppConversas || 0} base={m.wppBotao || 0} />
+        <Degrau rotulo="Abriram a conta (Etapa 2)" v={m.wppEtapa2 || 0} base={m.wppConversas || 0} />
+        <Degrau rotulo="Mandaram o print" v={m.wppPrints || 0} base={m.wppConversas || 0} />
+        <Degrau rotulo="Acesso criado" v={m.wppLiberados || 0} base={m.wppConversas || 0} />
+      </> : null}
       {v3 > 0 && <>
         <h4>Vídeo</h4>
         <Degrau rotulo={m.video3s ? 'Views de 3 s' : 'Plays do vídeo'} v={v3} base={m.impressoes || 0} dica="% das impressões" />

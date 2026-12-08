@@ -14,10 +14,10 @@ import { Brand } from '../Brand'
 import { AvatarDoParceiro } from '../parceiros/FiltroDeParceiros'
 import { quizRapido } from '../../core/teeds/entradaInicial'
 import { eventoDoPixel, eventoComServidor } from '../../core/teeds/pixelDoParceiro'
-import { visitante } from '../../core/teeds/visitas'
+import { origemDoVisitante, visitante } from '../../core/teeds/visitas'
 import { rastroDoCadastro } from '../../core/teeds/rastroDoCadastro'
 import { abrirVista, clicouNaVsl } from '../../core/teeds/vslRetencao'
-import { ETAPAS_DO_QUIZ, TOTAL_DO_QUIZ, progressoDaEtapa, linkDoWhatsapp, codigoDoLead, type PaginaDeTrafego, type QuizDoParceiro, type VideoDoQuiz } from '../../core/teeds/quizDoTrafego'
+import { ETAPAS_DO_QUIZ, TOTAL_DO_QUIZ, progressoDaEtapa, linkDoWhatsapp, mensagemDoAnuncio, codigoDoLead, type PaginaDeTrafego, type QuizDoParceiro, type VideoDoQuiz } from '../../core/teeds/quizDoTrafego'
 import { calma, useCeu } from './CadastroComPlanos'
 import '../../casca/globalfly/styles/cadastro-planos.css'
 import '../../casca/globalfly/styles/quiz-trafego.css'
@@ -387,10 +387,15 @@ function QuizComEtapas({ pagina, aoConcluir, semRegistro = false }: { pagina: Pa
     window.setTimeout(() => irPara(etapa + 1), calma() ? 0 : 320)
   }
   const [codigo] = useState(() => codigoDoLead(visitante()))
-  const whatsapp = linkDoWhatsapp(pagina, codigo)
+  // 08/12/2026: a mensagem pronta muda um pouco por anúncio (identificação sutil, ver mensagemDoAnuncio); até o banco
+  // responder (ou se não responder) vale a de sempre
+  const [anuncio] = useState(() => { try { return origemDoVisitante().conteudo || '' } catch { return '' } })
+  const [mensagem, setMensagem] = useState<string | null>(null)
+  useEffect(() => { let vivo = true; void mensagemDoAnuncio(pagina, anuncio).then((m) => { if (vivo) setMensagem(m) }); return () => { vivo = false } }, [pagina, anuncio])
+  const whatsapp = linkDoWhatsapp(pagina, codigo, mensagem)
   const concluir = () => {
     clicouNaVsl()
-    rastro('quiz-concluiu', { respostas: respostas.current, ...(whatsapp ? { destino: 'whatsapp', codigo } : {}) })
+    rastro('quiz-concluiu', { respostas: respostas.current, ...(whatsapp ? { destino: 'whatsapp', codigo, mensagem: mensagem ?? 'padrao' } : {}) })
     pixelComServidor('QuizConcluido')
     // o WhatsApp abre pelo próprio link (toque de verdade: celular e navegador do Instagram abrem o app)
     // o Contact vai também pelo servidor (bloqueador e iPhone perdem o do navegador); é o evento de otimizar
