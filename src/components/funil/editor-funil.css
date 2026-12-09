@@ -1027,3 +1027,23 @@ span.fe-conta.fe-conta { display: inline; font: inherit; color: inherit; letter-
 .fm-live-barra { display: flex; align-items: center; gap: 8px; }
 .fm-live-barra span { flex: 1; padding: 7px 10px; border-radius: 99px; background: rgba(255,255,255,.14); color: rgba(255,255,255,.7); font-size: 10.5px; }
 .fm-live-barra i { font-style: normal; font-size: 15px; }
+
+/* ================================================================ 09/12/2026: o Funil leve no celular
+   (Tiago: "no mobile está travando, bugando, não consigo navegar, a tela atualiza sozinha").
+   No iPhone, toda camada que fica pronta na placa de vídeo gasta memória; passou do limite, o Safari derruba a
+   aba e abre de novo (a tela "atualiza sozinha"). Duas eram gigantes e ficavam prontas o tempo todo:
+   - o véu do foco: 100.000 x 100.000 px com will-change (o foco é de mouse: no toque nem aparecia);
+   - o "mundo" com todos os cartões, do tamanho do quadro inteiro.
+   No toque: o véu sai, e o mundo só vira camada enquanto o dedo mexe (parado, é desenhado normal). */
+.fe-veu { will-change: auto; }
+@media (hover: none), (pointer: coarse) {
+  .fe-veu { display: none; }
+  .fe-mundo { will-change: auto; backface-visibility: visible; }
+  .fe-area.mexendo .fe-mundo { will-change: transform; }
+  /* os cartões entram sem a animação 3D (eram 50+ camadas criadas de uma vez ao abrir o funil) */
+  .fe-bloco { animation: none; }
+  /* o céu de estrelas que anda atrás do quadro */
+  .fe-ceu { display: none; }
+  /* as faixas que deslizam: a máscara de esmaecer vira uma camada a mais em cada uma */
+  .fe-legenda, .fe-visoes, .fe-totais-barra { -webkit-mask-image: none; mask-image: none; }
+}

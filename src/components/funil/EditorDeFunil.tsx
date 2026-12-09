@@ -28,6 +28,7 @@ import { ComprovantesDoFunil } from './Comprovantes'
 import { PessoasDoFunil, PASSO_DA_FONTE } from './Pessoas'
 import { TotaisDoFunil, VisaoFunil, VisaoPaginas } from './Visoes'
 import { TIPO, TIPOS, type Campo, enderecoParaAbrir, txt } from './tipos'
+import { marcarEmUso } from '../../core/atualizacaoSegura'
 import './editor-funil.css'
 
 // a prévia da própria Meta (a mesma da aba Anúncios), carregada só quando o painel de um anúncio no ar abre
@@ -155,7 +156,14 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   const [visao, setVisao] = useState<'quadro' | 'funil' | 'paginas' | 'vsl' | 'emails'>(() => (ler('funil-visao') as 'quadro' | 'funil' | 'paginas' | 'vsl' | 'emails') || 'quadro')
   const [roda, setRoda] = useState<'zoom' | 'mover'>(() => (ler('funil-roda') === 'mover' ? 'mover' : 'zoom'))
   const [cheia, setCheia] = useState(false)
-  const [movimento, setMovimento] = useState(() => ler('funil-movimento') !== 'parado' && !(typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches))
+  // 09/12/2026 (Tiago: "no mobile está travando… a tela atualiza sozinha"): no celular o movimento das setas
+  // começa parado (a animação gastava 12% de um núcleo de computador o tempo todo; no iPhone, bem mais e
+  // esquentando). Quem quiser liga no botão "Movimento", e a escolha fica guardada no aparelho.
+  const [movimento, setMovimento] = useState(() => {
+    const guardado = ler('funil-movimento'), mm = (q: string) => typeof matchMedia !== 'undefined' && matchMedia(q).matches
+    if (guardado === 'parado' || mm('(prefers-reduced-motion: reduce)')) return false
+    return guardado === 'vivo' && ler('funil-movimento-celular') === 'escolhido' ? true : !mm('(hover: none), (pointer: coarse)')
+  })
   const [atualizado, setAtualizado] = useState<Date | null>(null)
   const [subiu, setSubiu] = useState<Record<string, number>>({})
   const anteriores = useRef<Numeros>({})
@@ -304,7 +312,13 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
       setBlocos(Object.fromEntries(b.map((x) => [x.id, x])))
       setLigacoes(Object.fromEntries(l.map((x) => [x.id, x])))
       setCarregando(false)
-      if (v) { try { definirVista(JSON.parse(v)) } catch { /* vista padrão */ } } else window.setTimeout(() => enquadrar(b), 30)
+      if (v) { try { definirVista(JSON.parse(v)) } catch { /* vista padrão */ } } else {
+        // 09/12/2026: no celular, o funil inteiro na tela ficava em 8% (cartões ilegíveis, impossível tocar):
+        // a primeira vez abre na primeira etapa, num tamanho de ler e tocar; "Enquadrar" continua mostrando tudo
+        const toque = typeof matchMedia !== 'undefined' && matchMedia('(hover: none), (pointer: coarse)').matches
+        const primeira = toque ? [...b].filter((x) => x.tipo === 'etapa').sort((x, y) => x.x - y.x)[0] : undefined
+        window.setTimeout(() => { if (primeira) irParaEtapa(primeira); else enquadrar(b) }, 30)
+      }
     }).catch((e) => { if (vivo) { setErro(e instanceof Error ? e.message : 'Não consegui abrir o funil.'); setCarregando(false) } })
     const parar = api.ouvir(mapaId, (m) => {
       if (m.tipo === 'bloco') {
@@ -397,6 +411,9 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     return () => { vivo = false }
   }, [api, mapas.length, mapaId])
   useEffect(() => { gravar('funil-movimento', movimento ? 'vivo' : 'parado') }, [movimento])
+  // o Funil aberto conta como "em uso": versão nova do site não recarrega a tela sozinha no meio da edição
+  // (antes, 3 minutos olhando o quadro sem tocar bastavam); aparece o aviso "Nova versão" para tocar quando quiser
+  useEffect(() => { marcarEmUso('funil', true); return () => marcarEmUso('funil', false) }, [])
 
   const valorDe = useCallback((m: Metrica | null): number | null => {
     if (!m) return null
@@ -1094,7 +1111,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
       <span className="fe-dica">{roda === 'zoom' ? 'Role para aproximar · arraste o fundo para andar' : 'Role para andar · Ctrl/⌘ + rolar para aproximar'} · clique no nome da etapa para ir até ela (2 cliques edita) · F tela cheia · 0 enquadra</span>
       <button className="fe-btn mini fe-so-mouse" onClick={() => setRoda((r) => (r === 'zoom' ? 'mover' : 'zoom'))}>{roda === 'zoom' ? 'Rolar: aproxima' : 'Rolar: move'}</button>
       <button className="fe-btn mini" onClick={() => void organizar()}>Organizar</button>
-      <button className={`fe-btn mini ${movimento ? 'on' : ''}`} onClick={() => setMovimento((m) => !m)}>{movimento ? 'Movimento: ligado' : 'Movimento: parado'}</button>
+      <button className={`fe-btn mini ${movimento ? 'on' : ''}`} onClick={() => { gravar('funil-movimento-celular', 'escolhido'); setMovimento((m) => !m) }}>{movimento ? 'Movimento: ligado' : 'Movimento: parado'}</button>
       {medida && <span className="fe-aovivo-sel" title="Os números buscam de novo a cada 30 segundos"><i />Ao vivo{atualizado ? ` · ${atualizado.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : ''}</span>}
     </div>
 

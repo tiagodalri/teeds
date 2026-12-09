@@ -18,8 +18,9 @@ const LOGO = '/globalfly-assinatura-clara.png'
 /** 04/12/2026: o parceiro dono do funil (o mapa), para o anúncio mostrar o perfil certo (antes era sempre o do Naor). */
 export const ParceiroDoFunil = createContext<string | null>(null)
 const PERFIL: Record<string, { nome: string; foto: string }> = {
-  n: { nome: 'Naor Bezerra', foto: FOTO.naorRosto },
-  v: { nome: 'Victor Cordeiro', foto: FOTO.victorRosto },
+  // 09/12/2026: a bolinha do perfil usa a foto pequena (192x240, 8 KB); a de 800x1000 ia para 23 cartões e pesava no celular
+  n: { nome: 'Naor Bezerra', foto: '/aulas-globalfly/funil/naor-avatar.webp' },
+  v: { nome: 'Victor Cordeiro', foto: '/aulas-globalfly/funil/victor-avatar.webp' },
 }
 const EXEMPLO: Record<string, string> = { nome: 'Marcos', horario: '19h', link: 'globalflytrade.com/n/aula/sala', dia: 'hoje', parceiro: 'Naor' }
 /** {link} vira o link rastreado do cartão, quando ele tem um (01/12/2026). */
@@ -80,7 +81,7 @@ function MockAgenda({ b }: { b: Bloco }) {
   const horas = (txt(b.conteudo, 'horarios') || '17h, 19h, 21h').split(',').map((h) => h.trim()).filter(Boolean)
   const vagas = [2, 1, 3]
   return <Celular><div className="fm-form"><div className="fm-folha"><span className="fm-alca" />
-    <div className="fm-ag-topo"><span className="fm-av foto"><img decoding="async" src={FOTO.naorRosto} alt="" /></span><div><b>Sessão de Ativação GFT</b><small>Aula online · cerca de 65 min</small></div></div>
+    <div className="fm-ag-topo"><span className="fm-av foto"><img decoding="async" src="/aulas-globalfly/funil/naor-avatar.webp" alt="" /></span><div><b>Sessão de Ativação GFT</b><small>Aula online · cerca de 65 min</small></div></div>
     <h4>{preencher(txt(b.conteudo, 'titulo') || 'Escolha o seu horário')}</h4>
     <div className="fm-slots">{horas.slice(0, 3).map((h, i) => <div key={h} className={`fm-slot ${i === 0 ? 'sel' : ''}`}><b>{i < 2 ? 'Hoje' : 'Amanhã'} · {h}</b><em>{vagas[i] ?? 2} {vagas[i] === 1 ? 'vaga' : 'vagas'}</em></div>)}</div>
     <div className="fm-mes">{Array.from({ length: 28 }, (_, i) => <span key={i} className={i < 2 ? 'enc' : i === 25 || i === 27 ? 'liv' : 'esg'}>{i + 1}</span>)}</div>
