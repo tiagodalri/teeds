@@ -496,6 +496,8 @@
 .fe-mundo-rotulos { pointer-events: none; }
 .fe-mundo-rotulos .fe-rotulo { pointer-events: auto; box-shadow: 0 4px 14px rgba(0,0,0,.45); }
 .fe-etapa-kpis span.outras em { color: var(--fk-mut); font-size: 18px; }
+/* 09/12/2026: valor em dinheiro da etapa (depósitos em dólar) */
+.fe-etapa-kpis span.fe-kpi-valor em { color: var(--fk-verde); }
 /* totais numa faixa própria, acima do quadro: nunca cobrem os cartões */
 .fe:has(> .fe-totais-barra) { grid-template-rows: auto auto auto minmax(0, 1fr); }
 .fe-totais-barra .fe-totais { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }

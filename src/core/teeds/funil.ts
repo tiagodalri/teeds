@@ -31,6 +31,7 @@ export type FonteDaMetrica =
   | 'quiz_chegaram' | 'quiz_comecaram' | 'quiz_aprovados' | 'vsl_assistiram' | 'vsl_metade' | 'vsl_botao' | 'quiz_concluiram'
   | 'wpp_conversas' | 'wpp_etapa2' | 'wpp_lembrete_2h' | 'wpp_lembrete_20h' | 'wpp_prints' | 'wpp_prints_ok' | 'wpp_email' | 'wpp_liberados' | 'wpp_etapa3'
   | 'wpp_msgs_recebidas' | 'wpp_msgs_enviadas' | 'wpp_msgs_equipe' | 'wpp_com_anuncio'
+  | 'wpp_depositos_usd' | 'wpp_depositantes' | 'wpp_ativados'
 export interface Metrica { fonte: FonteDaMetrica; parceiro?: string; valor?: number; rotulo?: string }
 
 export interface Bloco {
@@ -220,6 +221,7 @@ export function funilDoBanco(sessao: SessaoTeeds, marca: string = MARCA.id): Fun
       const n: Numeros = {}
       // o caminho dos cadastros (banco): cadastros, contas, live, liberados; e só os que vieram de anúncio
       const quizP = rpc<any>('teeds_funil_quiz', { p_marca: marca, p_parceiro: parceiro, p_de: de, p_ate: ate }).catch(() => null)
+      const depositosP = rpc<any>('teeds_funil_depositos', { p_marca: marca, p_parceiro: parceiro, p_de: de, p_ate: ate }).catch(() => null)
       const f = await rpc<any>('teeds_meta_funil', { p_marca: marca, p_parceiro: parceiro, p_de: de, p_ate: ate }).catch(() => null)
       if (f?.total) {
         n.cadastros = Number(f.total.cadastros) || 0
@@ -234,6 +236,9 @@ export function funilDoBanco(sessao: SessaoTeeds, marca: string = MARCA.id): Fun
       // 08/12/2026: o WhatsApp (marcos do NicoChat em wpp_funil + o atendimento): conversas, etapas, prints, mensagens
       const w = await rpc<any>('teeds_funil_whatsapp', { p_marca: marca, p_parceiro: parceiro, p_de: de, p_ate: ate }).catch(() => null)
       if (w) for (const k of FONTES_DO_WHATSAPP) if (w[k] != null) n[k] = Number(w[k]) || 0
+      // 09/12/2026: o que os prints aprovados mostram de depósito, em dólar (marcação de cada lead, wpp_marcacoes)
+      const dep = await depositosP
+      if (dep) for (const k of FONTES_DOS_DEPOSITOS) if (dep[k] != null) n[k] = Number(dep[k]) || 0
       // a Meta (mesma função da aba Anúncios; sem chave, os números da Meta ficam em branco)
       const r = await fetch(`${SUPABASE.url}/functions/v1/meta-ads`, {
         method: 'POST', headers: { apikey: SUPABASE.anonKey, Authorization: `Bearer ${sessao.token}`, 'Content-Type': 'application/json' },
@@ -341,11 +346,16 @@ export const NOME_DA_FONTE: Record<FonteDaMetrica, string> = {
   wpp_msgs_enviadas: 'WhatsApp: mensagens enviadas (robô)',
   wpp_msgs_equipe: 'WhatsApp: mensagens da equipe',
   wpp_com_anuncio: 'WhatsApp: conversas com anúncio identificado',
+  wpp_depositos_usd: 'WhatsApp: depósitos nos prints aprovados (US$)',
+  wpp_depositantes: 'WhatsApp: prints aprovados com valor',
+  wpp_ativados: 'WhatsApp: contas ativadas',
 }
 
 /** As fontes que vêm do quiz da /trafego (e não da Meta nem dos cadastros). */
 export const FONTES_DO_QUIZ = ['quiz_chegaram', 'quiz_comecaram', 'quiz_aprovados', 'vsl_assistiram', 'vsl_metade', 'vsl_botao', 'quiz_concluiram'] as const
 /** 08/12/2026: as fontes do WhatsApp do parceiro (teeds_funil_whatsapp). */
 export const FONTES_DO_WHATSAPP = ['wpp_conversas', 'wpp_etapa2', 'wpp_lembrete_2h', 'wpp_lembrete_20h', 'wpp_prints', 'wpp_prints_ok', 'wpp_email', 'wpp_liberados', 'wpp_etapa3', 'wpp_msgs_recebidas', 'wpp_msgs_enviadas', 'wpp_msgs_equipe', 'wpp_com_anuncio'] as const
+/** 09/12/2026: o depósito que os prints aprovados mostram, em dólar (teeds_funil_depositos). */
+export const FONTES_DOS_DEPOSITOS = ['wpp_depositos_usd', 'wpp_depositantes', 'wpp_ativados'] as const
 
 export const NOME_DA_SITUACAO: Record<Situacao, string> = { existe: 'Já existe', parte: 'Parte pronta', construir: 'A construir', decidir: 'A decidir' }

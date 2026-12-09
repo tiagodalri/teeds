@@ -10,6 +10,8 @@ export interface Leitura {
   entrada: number | null; saida: number | null
   rotuloEntrada: string; rotuloSaida: string
   conversao: number | null; meta: number | null; custo: number | null
+  /** 09/12/2026: um valor em dinheiro da etapa (ex.: depósitos em dólar), vindo de `conteudo.valor` */
+  valor: number | null; rotuloValor: string; moedaDoValor: 'usd' | 'brl'
   tom: Tom; frase: string
   mesmaFonte: boolean
   /** saíram mais do que entraram: a saída também conta gente de outras origens (orgânico, base, outros links) */
@@ -37,6 +39,9 @@ export function lerEtapa(e: Bloco, n: Numeros): Leitura | null {
   const conversao = !mesmaFonte && entrada && saida != null && !acimaDaEntrada ? (saida / entrada) * 100 : null
   const custo = c.custo && gasto && saida ? gasto / saida : null
   const nota = typeof c.nota === 'string' ? c.nota : ''
+  const valor = num(n, c.valor)
+  const rotuloValor = typeof c.rotuloValor === 'string' ? c.rotuloValor : 'no período'
+  const moedaDoValor = c.moedaDoValor === 'brl' ? 'brl' as const : 'usd' as const
   const foco = typeof c.foco === 'string' ? c.foco : ''
   let tom: Tom = 'sem', frase = ''
   if (entrada == null && saida == null) frase = nota || 'Sem dado no período: esta etapa começa a medir quando as páginas dela estiverem no ar.'
@@ -48,7 +53,9 @@ export function lerEtapa(e: Bloco, n: Numeros): Leitura | null {
   else { tom = 'ruim'; frase = `Abaixo da meta (${pct(meta)}): só ${pct(conversao)} ${rotuloSaida}. ${foco ? `Foco: ${foco}.` : ''}`.trim() }
   if (custo != null && tom !== 'sem') frase += ` Custo por ${typeof c.rotuloCusto === 'string' ? c.rotuloCusto : 'resultado'}: ${reais(custo)}.`
   if (acimaDaEntrada && custo != null) frase += ` Custo por ${typeof c.rotuloCusto === 'string' ? c.rotuloCusto : 'resultado'}: ${reais(custo)}.`
-  return { entrada, saida, rotuloEntrada, rotuloSaida, conversao, meta, custo, tom, frase, mesmaFonte, acimaDaEntrada }
+  return { entrada, saida, rotuloEntrada, rotuloSaida, conversao, meta, custo, valor, rotuloValor, moedaDoValor, tom, frase, mesmaFonte, acimaDaEntrada }
 }
 
-export { pct, reais }
+const dolares = (v: number) => `US$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: v < 100 ? 2 : 0, maximumFractionDigits: v < 100 ? 2 : 0 })}`
+
+export { pct, reais, dolares }

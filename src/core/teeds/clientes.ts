@@ -1477,3 +1477,26 @@ export async function lerRastroCliente(sessao: SessaoTeeds, userId: string): Pro
     desde: r.desde ?? null,
   }
 }
+
+/**
+ * 09/12/2026: a marcação do cliente que entrou pelo atendimento no WhatsApp (wpp_marcacoes):
+ * campanha, conjunto e anúncio de onde ele veio, o depósito que o print aprovado mostrava
+ * (em dólar) e a data de ativação. Congelada no primeiro valor; quem não veio pelo WhatsApp não tem.
+ */
+export interface MarcacaoDoCliente {
+  campanha: string | null; conjunto: string | null; anuncio: string | null
+  primeiraMsgEm: string | null; ativadoEm: string | null; contaNova: boolean | null
+  depositoUsd: number | null; depositoValor: number | null; depositoMoeda: string | null
+  depositoTipo: string | null; depositoEm: string | null
+}
+export async function lerMarcacaoDoCliente(sessao: SessaoTeeds, userId: string): Promise<MarcacaoDoCliente | null> {
+  const r = await rest<any>('/rpc/teeds_marcacao_do_cliente', sessao.token, { method: 'POST', body: JSON.stringify({ p_user_id: userId }) })
+  if (!r) return null
+  const num = (v: unknown) => (v == null || v === '' ? null : Number(v))
+  return {
+    campanha: r.campanha ?? null, conjunto: r.conjunto ?? null, anuncio: r.anuncio ?? null,
+    primeiraMsgEm: r.primeira_msg_em ?? null, ativadoEm: r.ativado_em ?? null, contaNova: r.conta_nova ?? null,
+    depositoUsd: num(r.deposito_usd), depositoValor: num(r.deposito_valor), depositoMoeda: r.deposito_moeda ?? null,
+    depositoTipo: r.deposito_tipo ?? null, depositoEm: r.deposito_em ?? null,
+  }
+}

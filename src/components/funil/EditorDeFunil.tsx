@@ -23,7 +23,7 @@ import { modeloDoFunilPerpetuo } from '../../core/teeds/funilModelos'
 import { Mockup, ParceiroDoFunil } from './Mockups'
 import { BarraDaMeta, Conta } from './Vivo'
 import { PixelDetalhado, PixelDoCartao, pixelDoBloco, type PixelDoBloco } from './Pixel'
-import { lerEtapa, pct, reais } from './leitura'
+import { lerEtapa, pct, reais, dolares } from './leitura'
 import { TotaisDoFunil, VisaoFunil, VisaoPaginas } from './Visoes'
 import { TIPO, TIPOS, type Campo, enderecoParaAbrir, txt } from './tipos'
 import './editor-funil.css'
@@ -1255,6 +1255,7 @@ function EtapaCab({ b, numeros, subiu }: { b: Bloco; numeros: Numeros; subiu: Re
       {l.conversao != null && <span className="conv"><em><Conta v={l.conversao} fmt={pct} /></em>{l.meta != null ? `meta ${pct(l.meta)}` : 'conversão'}</span>}
       {l.acimaDaEntrada && <span className="outras"><em>+ outras origens</em>conversão não medível</span>}
       {l.custo != null && <span><em><Conta v={l.custo} fmt={reais} /></em>por {typeof b.conteudo.rotuloCusto === 'string' ? b.conteudo.rotuloCusto : 'resultado'}</span>}
+      {l.valor != null && <span className="fe-kpi-valor"><em><Conta v={l.valor} fmt={l.moedaDoValor === 'brl' ? reais : dolares} /></em>{l.rotuloValor}</span>}
     </div>}
     {l && <BarraDaMeta l={l} />}
     {(l?.frase || desc) && <p className="fe-etapa-leitura">{l?.frase || desc}</p>}

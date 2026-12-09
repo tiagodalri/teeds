@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { lerFichaCliente, lerRastroCliente, type FichaCliente as Ficha, type RastroCliente, markupDoCliente, type MarkupDoCliente } from '../core/teeds/clientes'
+import { lerFichaCliente, lerRastroCliente, type FichaCliente as Ficha, type RastroCliente, markupDoCliente, type MarkupDoCliente, lerMarcacaoDoCliente, type MarcacaoDoCliente } from '../core/teeds/clientes'
 import { horasLegiveis, idiomaLegivel, lugarDoFuso } from '../core/teeds/insights'
 import { todasAsAulas } from '../core/teeds/aulas'
 import { useModulosEmUso } from '../core/teeds/gradeAulas'
@@ -164,6 +164,8 @@ export function PerfilCliente({ sessao, userId }: { sessao: SessaoTeeds; userId:
   const [rastro, setRastro] = useState<RastroCliente | null>(null)
   // 13/11/2026: o markup contado operação por operação (o mesmo da lista de clientes)
   const [mkOps, setMkOps] = useState<MarkupDoCliente | null>(null)
+  // 09/12/2026: de qual campanha veio (só quem entrou pelo atendimento no WhatsApp tem)
+  const [marcacao, setMarcacao] = useState<MarcacaoDoCliente | null>(null)
   // 04/11/2026: os módulos da grade publicada no painel (ou os do código)
   const modulos = useModulosEmUso(sessao, { admin: true })
   const catalogo = useMemo(() => todasAsAulas({}, modulos), [modulos])
@@ -175,6 +177,8 @@ export function PerfilCliente({ sessao, userId }: { sessao: SessaoTeeds; userId:
     // pesada. Falha dele não derruba a ficha.
     lerRastroCliente(sessao, userId).then((r) => { if (vivo) setRastro(r) }).catch(() => {})
     setMkOps(null)
+    setMarcacao(null)
+    lerMarcacaoDoCliente(sessao, userId).then((m) => { if (vivo) setMarcacao(m) }).catch(() => {})
     lerFichaCliente(sessao, userId)
       .then((f) => {
         if (!vivo) return
@@ -263,6 +267,18 @@ export function PerfilCliente({ sessao, userId }: { sessao: SessaoTeeds; userId:
               <div><dt>E-mail de boas-vindas</dt><dd>{dataHora(ficha.cadastro.emailCadastroEm)}</dd></div>
               <div><dt>E-mail de aprovação</dt><dd>{dataHora(ficha.cadastro.emailAprovacaoEm)}</dd></div>
             </dl> : <p className="fc-vazio">Veio de importação, não do formulário de cadastro.</p>}
+            {marcacao && <>
+              <h4>Marcação da campanha <small>Atendimento no WhatsApp</small></h4>
+              <dl className="fc-dados">
+                <div><dt>Campanha</dt><dd>{marcacao.campanha || 'Sem anúncio identificado'}</dd></div>
+                {marcacao.conjunto && <div><dt>Conjunto</dt><dd>{marcacao.conjunto}</dd></div>}
+                {marcacao.anuncio && <div><dt>Anúncio</dt><dd>{marcacao.anuncio}</dd></div>}
+                <div><dt>1ª mensagem</dt><dd>{dataHora(marcacao.primeiraMsgEm)}</dd></div>
+                <div><dt>Ativado em</dt><dd>{dataHora(marcacao.ativadoEm)}{marcacao.ativadoEm && marcacao.contaNova === false ? <em> (já tinha conta)</em> : null}</dd></div>
+                <div><dt>Depósito no print</dt><dd>{marcacao.depositoUsd != null ? usd(marcacao.depositoUsd) : '—'}
+                  {marcacao.depositoUsd != null && <em> ({marcacao.depositoMoeda === 'BRL' && marcacao.depositoValor != null ? `R$ ${marcacao.depositoValor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} no comprovante` : marcacao.depositoTipo === 'comprovante_deposito' ? 'comprovante' : 'saldo da conta real'})</em>}</dd></div>
+              </dl>
+            </>}
           </section>
         </div>
 
