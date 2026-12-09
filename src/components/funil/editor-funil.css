@@ -324,7 +324,7 @@
 .fe-visoes button { height: 30px; padding: 0 12px; border: 0; border-radius: 9px; background: none; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--muted); white-space: nowrap; }
 .fe-visoes button.on { background: var(--fk-fundo); color: var(--fk-ouro); }
 
-.fe-totais { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.fe-totais { display: grid; grid-template-columns: repeat(var(--fe-colunas, 6), minmax(0, 1fr)); gap: 8px; }
 .fe-totais > div { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--fk-borda); background: var(--fk-card); color: var(--fk-txt); min-width: 0; }
 .fe-totais small { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--fk-mut); font-weight: 700; }
 .fe-totais b { font-size: 20px; font-variant-numeric: tabular-nums; }
@@ -391,7 +391,7 @@
 }
 .fe-corpo[hidden] { display: none !important; }
 /* a faixa de números por cima do quadro: compacta, numa linha */
-.fe-corpo > .fe-totais { grid-template-columns: repeat(6, auto); justify-content: start; gap: 6px; }
+.fe-corpo > .fe-totais { grid-template-columns: repeat(var(--fe-colunas, 6), auto); justify-content: start; gap: 6px; }
 .fe-corpo > .fe-totais > div { grid-template-columns: auto auto; align-items: baseline; column-gap: 8px; row-gap: 0; padding: 6px 10px; border-radius: 10px; }
 .fe-corpo > .fe-totais small { grid-column: 1 / -1; font-size: 9.5px; }
 .fe-corpo > .fe-totais b { font-size: 15px; }
@@ -496,11 +496,16 @@
 .fe-mundo-rotulos { pointer-events: none; }
 .fe-mundo-rotulos .fe-rotulo { pointer-events: auto; box-shadow: 0 4px 14px rgba(0,0,0,.45); }
 .fe-etapa-kpis span.outras em { color: var(--fk-mut); font-size: 18px; }
+/* 09/12/2026: o cartão de depósitos na faixa dos totais abre a janela dos comprovantes */
+.fe-totais > div.fe-total-abre { cursor: pointer; pointer-events: auto; border-color: color-mix(in srgb, var(--fk-verde) 45%, var(--fk-borda)); transition: border-color .15s, box-shadow .15s, transform .15s; }
+.fe-totais > div.fe-total-abre b { color: var(--fk-verde); }
+.fe-totais > div.fe-total-abre span { color: var(--fk-verde); }
+.fe-totais > div.fe-total-abre:hover, .fe-totais > div.fe-total-abre:focus-visible { border-color: var(--fk-verde); box-shadow: 0 6px 18px color-mix(in srgb, var(--fk-verde) 22%, transparent); transform: translateY(-1px); outline: none; }
 /* 09/12/2026: valor em dinheiro da etapa (depósitos em dólar) */
 .fe-etapa-kpis span.fe-kpi-valor em { color: var(--fk-verde); }
 /* totais numa faixa própria, acima do quadro: nunca cobrem os cartões */
 .fe:has(> .fe-totais-barra) { grid-template-rows: auto auto auto minmax(0, 1fr); }
-.fe-totais-barra .fe-totais { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.fe-totais-barra .fe-totais { grid-template-columns: repeat(var(--fe-colunas, 6), minmax(0, 1fr)); gap: 8px; }
 .fe-totais-barra .fe-totais > div { grid-template-columns: auto minmax(0, 1fr); align-items: baseline; column-gap: 10px; row-gap: 0; padding: 8px 12px; border-radius: 12px; background: linear-gradient(180deg, var(--fk-card), var(--fk-sup)); border-color: var(--fk-borda); }
 .fe-totais-barra .fe-totais small { grid-column: 1 / -1; font-size: 10px; }
 .fe-totais-barra .fe-totais b { font-size: 17px; }
@@ -557,7 +562,7 @@
 .fe-etapa-leitura { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 /* totais: uma linha só também em tela estreita */
 @media (max-width: 1100px) {
-  .fe-totais-barra .fe-totais { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+  .fe-totais-barra .fe-totais { grid-template-columns: repeat(var(--fe-colunas, 6), minmax(0, 1fr)); gap: 6px; }
   .fe-totais-barra .fe-totais > div { padding: 6px 8px; }
   .fe-totais-barra .fe-totais b { font-size: 14px; }
   .fe-totais-barra .fe-totais span { display: none; }

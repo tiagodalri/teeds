@@ -9,7 +9,7 @@ import { FONTES_DO_QUIZ, NOME_DA_SITUACAO } from '../../core/teeds/funil'
 import { Mockup } from './Mockups'
 import { SeloDoBloco, nomeDoTipo } from './SeloDoBloco'
 import { Conta } from './Vivo'
-import { lerEtapa, pct, reais } from './leitura'
+import { lerEtapa, pct, reais, dolares } from './leitura'
 import { TIPO, enderecoParaAbrir, txt } from './tipos'
 import { Funil3D, type EtapaDoFunil } from '../anuncios/Funil3D'
 import './funil3d.css'
@@ -51,7 +51,18 @@ export function TotaisDoFunil({ numeros, blocos }: { numeros: Numeros; blocos: B
     ['Acesso liberado', n(lib), g && lib ? `${reais(g / lib)} por ativação` : undefined],
   ]
   const vals: Array<[number | null | undefined, (x: number) => string]> = [[g, (x) => reais(x)], [imp, INT], [cl, INT], [quiz ? apr : cad, INT], [quiz ? foi : live, INT], [lib, INT]]
-  return <div className="fe-totais">{itens.map(([r, , d], i) => <div key={r}><small>{r}</small><b><Conta v={vals[i][0]} fmt={vals[i][1]} dur={1200} /></b>{d && <span>{d}</span>}</div>)}</div>
+  // 09/12/2026: o que os prints aprovados somam de depósito (só o funil com o WhatsApp medido); o cartão abre os comprovantes
+  const dep = whatsMedido(numeros, blocos) ? numeros.wpp_depositos_usd : undefined, depN = numeros.wpp_depositantes ?? 0
+  const comDeposito = dep != null
+  if (comDeposito) { itens.push(['Depósitos', '', `${depN} ${depN === 1 ? 'comprovante' : 'comprovantes'} · ver`]); vals.push([dep, dolares]) }
+  return <div className="fe-totais" style={comDeposito ? { ['--fe-colunas' as string]: 7 } : undefined}>{itens.map(([r, , d], i) => {
+    const miolo = <><small>{r}</small><b><Conta v={vals[i][0]} fmt={vals[i][1]} dur={1200} /></b>{d && <span>{d}</span>}</>
+    return comDeposito && i === itens.length - 1
+      ? <div key={r} role="button" tabIndex={0} className="fe-total-abre" title="Ver cada comprovante de depósito"
+          onPointerDown={(e) => e.stopPropagation()} onClick={() => window.dispatchEvent(new CustomEvent('funil:comprovantes'))}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); window.dispatchEvent(new CustomEvent('funil:comprovantes')) } }}>{miolo}</div>
+      : <div key={r}>{miolo}</div>
+  })}</div>
 }
 
 export function VisaoFunil({ blocos, numeros, aoAbrir }: { blocos: Bloco[]; numeros: Numeros; aoAbrir: (b: Bloco) => void }) {
