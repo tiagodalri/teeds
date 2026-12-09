@@ -4,7 +4,7 @@
 // por que não cria diferentes mensagens? ... pra ser uma identificação nossa, sutil".
 //
 // Quem chama:
-//   - o NicoChat (canal Atendimento DERIV, f320695), no começo de cada etapa: { acao:'marco', etapa, user_ns }
+//   - o NicoChat (canal Atendimento DERIV do Victor, f320695, e o Atendimento Naor - Deriv, f319203), no começo de cada etapa: { acao:'marco', etapa, user_ns }
 //     etapa = etapa1 | etapa2 | lembrete-2h | lembrete-20h. Na Etapa 1 a função lê a 1ª mensagem do lead e descobre,
 //     pela versão da mensagem pronta (wpp_variante_do_texto), de que anúncio ele veio; liga também ao visitante do quiz
 //     (o quiz-concluiu mais perto, antes da mensagem).
@@ -25,7 +25,15 @@
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SERVICO = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 const NICO = 'https://app.nicochat.com/api'
-const CANAL = 'f320695'
+// 09/12/2026 (Tiago: "replicar exatamente o mesmo funil ... para o Naor"): dois canais, cada um com a sua conta do NicoChat,
+// o seu parceiro (/v ou /n) e o seu pixel. O canal sai do user_ns (f320695u... = Victor, f319203u... = Naor). Sem a conta
+// META_CONTA_GLOBALFLY_N (pixel do /n), os passos do Naor ficam anotados em meta_conversoes como sem-chave e nada vai à Meta.
+type Canal = { parceiro: 'v' | 'n'; chave: string; capi: string; conta: string }
+const CANAIS: Record<string, Canal> = {
+  f320695: { parceiro: 'v', chave: 'NICOCHAT_API_KEY', capi: 'META_CAPI_GLOBALFLY_V', conta: 'META_CONTA_GLOBALFLY_V' },
+  f319203: { parceiro: 'n', chave: 'NICOCHAT_API_KEY_NAOR', capi: 'META_CAPI_GLOBALFLY_N', conta: 'META_CONTA_GLOBALFLY_N' },
+}
+const canalDoNs = (ns: unknown): Canal | null => CANAIS[/^(f\d+)u\d{4,20}$/.exec(String(ns ?? ''))?.[1] ?? ''] ?? null
 const COLUNA: Record<string, string> = { etapa1: 'etapa1_em', etapa2: 'etapa2_em', 'lembrete-2h': 'lembrete_2h_em', 'lembrete-20h': 'lembrete_20h_em' }
 
 async function banco(caminho: string, metodo = 'GET', corpo?: unknown, extra: Record<string, string> = {}) {
@@ -40,12 +48,15 @@ async function banco(caminho: string, metodo = 'GET', corpo?: unknown, extra: Re
 }
 const rpc = (nome: string, args: Record<string, unknown>) => banco(`rpc/${nome}`, 'POST', args)
 
-let chave = '', chaveEm = 0
-async function nico(caminho: string) {
-  if (!chave || Date.now() - chaveEm > 60_000) {
-    const l = await banco('config_servicos?chave=eq.NICOCHAT_API_KEY&select=valor') as Array<{ valor: string }>
-    chave = (l[0]?.valor ?? '').trim(); chaveEm = Date.now()
+const chaves: Record<string, { valor: string; em: number }> = {}
+async function nico(caminho: string, nomeDaChave = 'NICOCHAT_API_KEY') {
+  let k = chaves[nomeDaChave]
+  if (!k || Date.now() - k.em > 60_000) {
+    const l = await banco(`config_servicos?chave=eq.${nomeDaChave}&select=valor`) as Array<{ valor: string }>
+    k = chaves[nomeDaChave] = { valor: (l[0]?.valor ?? '').trim(), em: Date.now() }
   }
+  const chave = k.valor
+  if (!chave) throw new Error(`sem ${nomeDaChave}`)
   const r = await fetch(`${NICO}/${caminho}`, { headers: { Authorization: `Bearer ${chave}`, Accept: 'application/json' } })
   const t = await r.text()
   let d: any = null
@@ -63,7 +74,9 @@ const textoDe = (m: any) => String(m?.content || m?.payload?.text || '').trim()
 const quando = (ts: number) => new Date(ts * 1000).toISOString()
 
 async function mensagens(user_ns: string, limite = 100): Promise<any[]> {
-  const d = await nico(`subscriber/chat-messages?user_ns=${encodeURIComponent(user_ns)}&limit=${limite}&page=1&include_bot=1`)
+  const c = canalDoNs(user_ns)
+  if (!c) return []
+  const d = await nico(`subscriber/chat-messages?user_ns=${encodeURIComponent(user_ns)}&limit=${limite}&page=1&include_bot=1`, c.chave)
   return ((d?.data ?? []) as any[]).filter((m) => ['in', 'out', 'agent'].includes(m?.type)).sort((a, b) => Number(a.ts) - Number(b.ts))
 }
 function contagem(l: any[]) {
@@ -77,16 +90,16 @@ function contagem(l: any[]) {
 }
 
 /** De que anúncio e de que visitante do quiz veio o lead, pela 1ª mensagem dele. */
-async function origem(primeira: string, ts: number): Promise<{ variante: number | null; anuncio: string | null; visitante: string | null }> {
-  const variante = await rpc('wpp_variante_do_texto', { p_parceiro: 'v', p_texto: primeira }).catch(() => null) as number | null
+async function origem(primeira: string, ts: number, parceiro: 'v' | 'n'): Promise<{ variante: number | null; anuncio: string | null; visitante: string | null }> {
+  const variante = await rpc('wpp_variante_do_texto', { p_parceiro: parceiro, p_texto: primeira }).catch(() => null) as number | null
   let anuncio: string | null = null
   if (typeof variante === 'number' && variante > 0) {
-    const l = await banco(`wpp_variantes_anuncio?marca=eq.globalfly&parceiro=eq.v&indice=eq.${variante}&select=anuncio`) as any[]
+    const l = await banco(`wpp_variantes_anuncio?marca=eq.globalfly&parceiro=eq.${parceiro}&indice=eq.${variante}&select=anuncio`) as any[]
     anuncio = l[0]?.anuncio ?? null
   }
   // o clique no botão verde mais perto antes da mensagem (até 40 min antes, 5 min depois por causa do relógio)
   const de = quando(ts - 40 * 60), ate = quando(ts + 5 * 60)
-  const buscar = (filtro: string) => banco(`rastreio_eventos?marca=eq.globalfly&parceiro=eq.v&evento=eq.quiz-concluiu&criado_em=gte.${de}&criado_em=lte.${ate}${filtro}&select=visitante,conteudo,criado_em&order=criado_em.desc&limit=10`).catch(() => []) as Promise<any[]>
+  const buscar = (filtro: string) => banco(`rastreio_eventos?marca=eq.globalfly&parceiro=eq.${parceiro}&evento=eq.quiz-concluiu&criado_em=gte.${de}&criado_em=lte.${ate}${filtro}&select=visitante,conteudo,criado_em&order=criado_em.desc&limit=10`).catch(() => []) as Promise<any[]>
   // com o anúncio, só os cliques dele; com a mensagem de sempre, primeiro quem não veio de anúncio (e, se ninguém, qualquer um:
   // quem chegou antes das variantes existirem também recebeu a de sempre)
   let cliques = await buscar(anuncio ? `&conteudo=eq.${anuncio}` : variante === 0 ? '&or=(conteudo.is.null,conteudo.not.like.1202*)' : '')
@@ -98,13 +111,13 @@ async function origem(primeira: string, ts: number): Promise<{ variante: number 
   return { variante: typeof variante === 'number' ? variante : null, anuncio, visitante: escolhido?.visitante ?? null }
 }
 
-async function aoMarco(etapa: string, user_ns: string) {
-  const info = await nico(`subscriber/get-info?user_ns=${encodeURIComponent(user_ns)}`)
+async function aoMarco(etapa: string, user_ns: string, canal: Canal) {
+  const info = await nico(`subscriber/get-info?user_ns=${encodeURIComponent(user_ns)}`, canal.chave)
   const tel = digitos(info?.data?.phone)
   if (!tel) return { fim: 'contato sem telefone' }
   const antes = ((await banco(`wpp_funil?telefone=eq.${tel}&select=*`)) as any[])[0] ?? null
   const agora = new Date().toISOString()
-  const campos: Record<string, unknown> = { telefone: tel, user_ns, marca: 'globalfly', parceiro: 'v', atualizado_em: agora }
+  const campos: Record<string, unknown> = { telefone: tel, user_ns, marca: 'globalfly', parceiro: canal.parceiro, atualizado_em: agora }
   campos[COLUNA[etapa]] = antes?.[COLUNA[etapa]] ?? agora
   const l = await mensagens(user_ns).catch(() => [] as any[])
   Object.assign(campos, contagem(l))
@@ -114,7 +127,7 @@ async function aoMarco(etapa: string, user_ns: string) {
       const ts = Number(primeira.ts)
       campos.primeira_msg = textoDe(primeira).slice(0, 500)
       campos.primeira_msg_em = quando(ts)
-      Object.assign(campos, await origem(textoDe(primeira), ts))
+      Object.assign(campos, await origem(textoDe(primeira), ts, canal.parceiro))
     }
   }
   await banco('wpp_funil?on_conflict=telefone', 'POST', campos, { Prefer: 'resolution=merge-duplicates,return=minimal' })
@@ -147,14 +160,15 @@ async function sha256(t: string): Promise<string> {
   const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t))
   return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('')
 }
-let meta: { chave: string; pixel: string; em: number } | null = null
-async function chaveDaMeta() {
-  if (meta && Date.now() - meta.em < 60_000) return meta
-  const l = await banco('config_servicos?chave=in.(META_CAPI_GLOBALFLY_V,META_CONTA_GLOBALFLY_V)&select=chave,valor') as Array<{ chave: string; valor: string }>
+const metas: Record<string, { chave: string; pixel: string; em: number }> = {}
+async function chaveDaMeta(parceiro: string) {
+  const c = Object.values(CANAIS).find((x) => x.parceiro === parceiro) ?? CANAIS.f320695
+  const m = metas[parceiro]
+  if (m && Date.now() - m.em < 60_000) return m
+  const l = await banco(`config_servicos?chave=in.(${c.capi},${c.conta})&select=chave,valor`) as Array<{ chave: string; valor: string }>
   let pixel = ''
-  try { pixel = String(JSON.parse(l.find((c) => c.chave === 'META_CONTA_GLOBALFLY_V')?.valor ?? 'null')?.pixel ?? '') } catch { /* sem pixel */ }
-  meta = { chave: (l.find((c) => c.chave === 'META_CAPI_GLOBALFLY_V')?.valor ?? '').trim(), pixel, em: Date.now() }
-  return meta
+  try { pixel = String(JSON.parse(l.find((x) => x.chave === c.conta)?.valor ?? 'null')?.pixel ?? '') } catch { /* sem pixel */ }
+  return (metas[parceiro] = { chave: (l.find((x) => x.chave === c.capi)?.valor ?? '').trim(), pixel, em: Date.now() })
 }
 /** Manda um passo do WhatsApp à Meta, uma vez só por lead (event_id = evento + telefone). */
 async function paraMeta(evento: 'Lead' | 'SubmitApplication' | 'Purchase', f: Record<string, any>, quandoIso: string | null) {
@@ -162,12 +176,12 @@ async function paraMeta(evento: 'Lead' | 'SubmitApplication' | 'Purchase', f: Re
   const t = new Date(quandoIso).getTime()
   if (!t || Date.now() - t > 7 * 864e5) return                       // a Meta só aceita até 7 dias para trás
   const ins = await banco('meta_conversoes?select=id&on_conflict=marca,parceiro,event_id', 'POST',
-    { marca: 'globalfly', parceiro: 'v', evento, event_id: `${evento}-wpp-${f.telefone}`, lead_id: null, detalhe: f.anuncio ? `anuncio ${f.anuncio}` : 'whatsapp' },
+    { marca: 'globalfly', parceiro: f.parceiro === 'n' ? 'n' : 'v', evento, event_id: `${evento}-wpp-${f.telefone}`, lead_id: null, detalhe: f.anuncio ? `anuncio ${f.anuncio}` : 'whatsapp' },
     { Prefer: 'return=representation,resolution=ignore-duplicates' }).catch(() => null) as any[] | null
   const linha = ins?.[0]
   if (!linha) return                                                   // já foi
   const anotar = (situacao: string, detalhe: string | null) => banco(`meta_conversoes?id=eq.${linha.id}`, 'PATCH', { situacao, detalhe: detalhe?.slice(0, 300) ?? null }, { Prefer: 'return=minimal' }).catch(() => null)
-  const { chave, pixel } = await chaveDaMeta()
+  const { chave, pixel } = await chaveDaMeta(f.parceiro === 'n' ? 'n' : 'v')
   if (!chave || !pixel) { await anotar('sem-chave', null); return }
   const user_data: Record<string, unknown> = { ph: [await sha256(String(f.telefone))], country: [await sha256('br')] }
   if (f.visitante) user_data.external_id = [await sha256(String(f.visitante))]
@@ -199,9 +213,10 @@ Deno.serve(async (req) => {
   if (b.acao === 'contar') return json(await aoContar().catch((e) => ({ erro: String((e as Error).message).slice(0, 300) })))
   if (b.acao !== 'marco') return json({ erro: 'ação desconhecida' }, 400)
   const etapa = String(b.etapa ?? ''), user_ns = String(b.user_ns ?? '')
-  if (!COLUNA[etapa] || !new RegExp(`^${CANAL}u\\d{4,20}$`).test(user_ns)) return json({ erro: 'pedido inválido' }, 400)
+  const canal = canalDoNs(user_ns)
+  if (!COLUNA[etapa] || !canal) return json({ erro: 'pedido inválido' }, 400)
   // responde na hora (o fluxo do NicoChat não espera) e anota em segundo plano
-  const trabalho = aoMarco(etapa, user_ns).then((r) => console.log('marco', JSON.stringify(r))).catch((e) => console.error('marco', etapa, e))
+  const trabalho = aoMarco(etapa, user_ns, canal).then((r) => console.log('marco', JSON.stringify(r))).catch((e) => console.error('marco', etapa, e))
   // @ts-ignore EdgeRuntime existe no Supabase
   if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(trabalho); else await trabalho
   return json({ ok: true })
