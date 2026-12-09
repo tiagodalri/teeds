@@ -312,10 +312,11 @@ const ESQUEMA_PRINT = {
     valor: { type: ['number', 'null'] },
     moeda: { type: ['string', 'null'] },
     conta_demo: { type: 'boolean' },
+    conta_aberta: { type: 'boolean' },
     motivo: { type: 'string' },
     descricao: { type: 'string' },
   },
-  required: ['veredito', 'tipo', 'valor', 'moeda', 'conta_demo', 'motivo', 'descricao'],
+  required: ['veredito', 'tipo', 'valor', 'moeda', 'conta_demo', 'conta_aberta', 'motivo', 'descricao'],
 }
 const SISTEMA_PRINT_BASE = `Você confere prints enviados por leads no WhatsApp do atendimento da GlobalFly (plataforma de I.A. que opera na corretora Deriv).
 O lead precisa provar que DEPOSITOU dinheiro na conta REAL da Deriv. Valem:
@@ -328,6 +329,7 @@ Regras:
 - Tela de ERRO, aviso de verificação, pedido de documentos ou depósito recusado/pendente na Deriv ou no banco: veredito "duvida" e tipo "erro_ou_verificacao" (o lead está pedindo ajuda; a equipe responde).
 - NÃO prova depósito, e portanto é "duvida" (a equipe confere): tela da Binary.com (plataforma antiga, desativada); extrato ou lista de transações que só mostra retiradas/saques; tela com data visível antiga (mais de 3 dias antes de hoje); print que parece ser de outra pessoa ou reaproveitado. Diga no motivo o que você viu.
 - Em "valor" e "moeda": no comprovante, o valor depositado e a moeda dele (BRL para reais); no print de saldo, o saldo total da conta real e a moeda dele. Nunca some valores nem use saldo de conta demo.
+- Em "conta_aberta": true quando a imagem mostra a área logada da conta do lead na Deriv (tela inicial, carteira, painel, lista de contas), mas SEM depósito: só contas Demo com saldo virtual, saldo real zerado, ou avisos como "Faça seu primeiro depósito", "Configure e verifique seu perfil", "Experimente negociação real". Isso prova que ele ABRIU a conta na corretora, e ainda não que depositou: o veredito continua "recusado". Em qualquer outro caso (depósito aprovado, dúvida, formulário de cadastro ainda não concluído, tela de fora da Deriv, erro), false.
 O valor mínimo da corretora é 10 dólares, mas NÃO recuse por valor baixo: só registre o valor.
 O comprovante pode chegar como imagem ou como arquivo PDF (o que o banco ou a corretora geram): vale igual. Onde este texto diz "imagem", leia "imagem ou PDF".
 Em "motivo", explique em uma frase curta, em português, por que deu esse veredito.
@@ -356,7 +358,7 @@ async function conferirPrint(imagem: { base64: string; tipo: string }) {
   }
   // o Gemini primeiro (a conta da Anthropic pede verificação de identidade desde 24/11/2026); o Claude de reserva
   try {
-    const v = await geminiJson(SISTEMA_PRINT + `\nFormato: {"veredito":"aprovado|duvida|recusado","tipo":"saldo_deriv|comprovante_deposito|erro_ou_verificacao|outro","valor":number|null,"moeda":string|null,"conta_demo":boolean,"motivo":string,"descricao":string}`,
+    const v = await geminiJson(SISTEMA_PRINT + `\nFormato: {"veredito":"aprovado|duvida|recusado","tipo":"saldo_deriv|comprovante_deposito|erro_ou_verificacao|outro","valor":number|null,"moeda":string|null,"conta_demo":boolean,"conta_aberta":boolean,"motivo":string,"descricao":string}`,
       [{ inlineData: { mimeType: imagem.tipo, data: imagem.base64 } }, { text: pedido }], await modelosDe('NICOCHAT_MODELOS_VISAO'))
     if (!['aprovado', 'duvida', 'recusado'].includes(v?.veredito)) throw new Error('gemini: veredito inválido')
     return { ...v, ia: 'gemini', ...(erroOpenai ? { erro_openai: erroOpenai } : {}) }
@@ -637,6 +639,29 @@ async function aoPrint(b: any) {
   const cliente = (await rpc('wpp_cliente_por_telefone', { p_tel: tel, p_marca: 'globalfly' }) as any[])[0] ?? null
   const user_id = cliente?.user_id ?? ja?.user_id ?? null
 
+  // Print que prova a ABERTURA da conta na corretora, mas não o depósito: só a conta demo, saldo real zerado, "Faça seu
+  // primeiro depósito" (09/12/2026, Tiago: "os clientes mandaram o print, isso comprovou a abertura da conta, mas não deu
+  // pra ver o saldo... falar algo tipo: que bom que a abertura da conta deu certo, o próximo passo agora é realizar o seu
+  // primeiro depósito, e aí continua o fluxo"). Em vez de "não consegui confirmar o depósito": comemora a conta aberta e
+  // segue para o passo do depósito (a Etapa 2, se ele ainda não recebeu). Depois de 2 vezes volta ao caminho de sempre.
+  const contaAberta = veredito.veredito === 'recusado' && !ja?.etapa3_em && !ja?.print_aprovado_em && !contato.tags.includes('print-aprovado') && !contato.tags.includes('print-conferir')
+    && (veredito.conta_aberta === true || (veredito.tipo === 'saldo_deriv' && (veredito.conta_demo === true || Number(veredito.valor) === 0)))
+  const vezesContaAberta = Number(ja?.print_veredito?.conta_aberta_vezes ?? 0) + 1
+  if (contaAberta && vezesContaAberta <= 2) {
+    await guardar(tel, { print_veredito: { ...veredito, conta_aberta: true, conta_aberta_vezes: vezesContaAberta, recusas: Number(ja?.print_veredito?.recusas ?? 0) } })
+    const c1 = (await contatoPorNs(contato.user_ns)) ?? contato          // a etiqueta da Etapa 2 pode ter entrado enquanto a imagem era conferida
+    if (!c1.tags.includes('etapa-2-enviada')) {
+      await mandarTexto(contato.user_ns, 'Boa! Vi aqui que a sua conta na corretora já está aberta ✅\n\nO próximo passo pra liberar o seu acesso é fazer o seu primeiro depósito. Vou te mandar agora como fazer 👇')
+      await dormir(2500)
+      await mandarFluxo(contato.user_ns, SUBFLUXO.etapa2)
+      await registrar('print', tel, user_id, true, { veredito, r: 'conta aberta sem depósito: mandei o passo do depósito' })
+    } else {
+      await mandarTexto(contato.user_ns, `Boa, a sua conta na corretora já está aberta ✅\n\nSó falta o depósito: esse print ainda não mostra saldo na conta *real*. O passo a passo do Pix está no vídeo aqui em cima 👆\n\nAssim que depositar, me manda o print do saldo (ou o comprovante do Pix) que eu já libero o seu acesso.${veredito.conta_demo === true ? '\n\nObs.: os 10.000 que aparecem aí são da conta *demo*, de treino. O que vale é o saldo da conta real.' : ''}`)
+      await registrar('print', tel, user_id, true, { veredito, r: 'conta aberta sem depósito: lembrei do depósito', vezes: vezesContaAberta })
+    }
+    return
+  }
+
   // Imagem que não é print de depósito (uma dúvida em print, por exemplo), ou imagem de quem já foi liberado:
   // entra na conversa com a descrição do que ela mostra, e o assistente responde como responde a um texto.
   const naoEPrint = veredito.veredito === 'recusado' && veredito.tipo === 'outro' && !veredito.conta_demo
@@ -671,7 +696,7 @@ async function aoPrint(b: any) {
   }
   // recusado: pede o print certo até 2 vezes; depois deixa para a equipe
   const recusas = Number(ja?.print_veredito?.recusas ?? 0) + 1
-  await guardar(tel, { print_veredito: { ...veredito, recusas } })
+  await guardar(tel, { print_veredito: { ...veredito, recusas, ...(contaAberta ? { conta_aberta: true, conta_aberta_vezes: vezesContaAberta } : {}) } })
   if (recusas <= 2) {
     await mandarTexto(contato.user_ns, `Não consegui confirmar o depósito por ${arquivo ? 'esse arquivo' : 'essa imagem'} 🤔\n\nMe manda o print do *saldo da sua conta REAL* dentro da Deriv (o valor aparece no topo da tela), ou o comprovante do Pix para a Deriv.${veredito.conta_demo ? '\n\nObs.: essa parece ser a conta *demo*. Troca para a conta real antes de tirar o print.' : ''}`)
   } else {
@@ -962,6 +987,7 @@ async function situacaoDoLead(c: Contato, tel: string): Promise<{ texto: string;
   if (!temAcesso) {
     l.push(print ? '- Print do saldo: já mandou e foi aprovado.'
       : t.has('print-conferir') ? '- Print do saldo: mandou um print que está em conferência.'
+      : reg.print_veredito?.conta_aberta ? '- Print do saldo: mandou um print que mostra a conta na corretora ABERTA, mas ainda sem depósito (conta demo ou saldo zero). Já foi parabenizado pela conta aberta e avisado de que falta o primeiro depósito na conta real.'
       : t.has('print-recebido') ? '- Print do saldo: mandou imagem, mas o depósito ainda não foi confirmado por ela.'
       : '- Print do saldo: ainda não mandou.')
     l.push(email ? `- E-mail da corretora: já informou (${email}).` : '- E-mail da corretora: ainda não informou (precisa escrever aqui na conversa).')
