@@ -194,6 +194,16 @@ export const situacaoDoPixel = (sessao: SessaoTeeds, parceiro: string, marca: st
 export const salvarChaveDoPixel = (sessao: SessaoTeeds, parceiro: string, chave: string, marca: string = MARCA.id) =>
   rpc<null>(sessao, 'teeds_meta_chave_salvar', { p_marca: marca, p_parceiro: parceiro, p_chave: chave })
 
+/* ------------------------------------------------------------------ pixel do TikTok pelo servidor (10/12/2026) */
+
+/** Envio do pixel do TikTok pela Events API (supabase/functions/tiktok-eventos). A chave nunca volta do banco. */
+export interface SituacaoDoTiktok { temChave: boolean; chaveEm: string | null; enviados: number; semChave: number; ultimoEnvio: string | null; ultimoErro: { em: string; detalhe: string | null } | null }
+export const situacaoDoTiktok = (sessao: SessaoTeeds, parceiro: string, marca: string = MARCA.id) =>
+  rpc<SituacaoDoTiktok>(sessao, 'teeds_tiktok_situacao', { p_marca: marca, p_parceiro: parceiro })
+/** Guarda o token do TikTok do parceiro; vazio apaga. */
+export const salvarChaveDoTiktok = (sessao: SessaoTeeds, parceiro: string, chave: string, marca: string = MARCA.id) =>
+  rpc<null>(sessao, 'teeds_tiktok_chave_salvar', { p_marca: marca, p_parceiro: parceiro, p_chave: chave })
+
 /* ------------------------------------------------------------------ links de divulgação e app da Deriv */
 
 export interface LinkDoParceiro { id: string; titulo: string; url: string; descricao: string | null; ordem: number }

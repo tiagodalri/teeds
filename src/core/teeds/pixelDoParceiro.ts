@@ -17,6 +17,7 @@ import { MARCA, FAMILIA_GF } from '../../marca'
 import { paginaDeVenda } from './entradaInicial'
 import { SUPABASE } from './config'
 import { vitrine } from './parceiro'
+import { eventoDoTiktok, eventoDoTiktokComServidor, iniciarPixelDoTiktok } from './pixelTiktok'
 
 const PIXELS: Partial<Record<string, Record<string, string>>> = {
   globalfly: { n: '1625935188283999', v: '1104312792216322' },
@@ -100,13 +101,15 @@ export function eventoDoPixel(nome: string, dados?: Record<string, unknown>, uma
   // 16/11/2026: quem chegou pela /trafego (anúncios) leva a marca da página em todo evento da visita
   if (paginaDeVenda === 'trafego') dados = { ...dados, pagina_de_venda: 'trafego' }
   naJornada(nome, dados)
+  // 05/11/2026: cadastro e inscrição levam o código da pessoa (o mesmo das páginas de cadastro): a Meta junta os repetidos
+  const codigo = email ? (CONVERSOES.has(nome) ? `${nome}-${idDaPessoa(email)}` : `${nome}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`) : undefined
+  // 10/12/2026: o mesmo evento, com o mesmo código, ao pixel do TikTok do parceiro (só onde ele existe)
+  eventoDoTiktok(nome, dados, umaVez, email, codigo)
   try {
     if (!carregar() || !window.fbq) return
     const chave = `${nome}:${JSON.stringify(dados ?? {})}`
     if (umaVez && jaContou.has(chave)) return
     jaContou.add(chave)
-    // 05/11/2026: cadastro e inscrição levam o código da pessoa (o mesmo das páginas de cadastro): a Meta junta os repetidos
-    const codigo = email ? (CONVERSOES.has(nome) ? `${nome}-${idDaPessoa(email)}` : `${nome}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`) : undefined
     // o código só vai quando existe: um quarto argumento vazio faz o pixel engolir o evento
     if (codigo) window.fbq(PADRAO.has(nome) ? 'track' : 'trackCustom', nome, dados ?? {}, { eventID: codigo })
     else window.fbq(PADRAO.has(nome) ? 'track' : 'trackCustom', nome, dados ?? {})
@@ -135,6 +138,7 @@ export function eventoComServidor(nome: string, dados?: Record<string, unknown>)
   try {
     if (typeof window === 'undefined' || /^(localhost|127\.|\[::1\])/.test(location.hostname)) return
     const codigo = `${nome}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`
+    eventoDoTiktokComServidor(nome, codigo, dados)
     if (carregar() && window.fbq) window.fbq(PADRAO.has(nome) ? 'track' : 'trackCustom', nome, dados ?? {}, { eventID: codigo })
     void fetch(`${SUPABASE.url}/functions/v1/meta-conversoes`, {
       method: 'POST', keepalive: true, headers: { 'content-type': 'application/json', apikey: SUPABASE.anonKey },
@@ -187,4 +191,5 @@ export function assinaturaDoCadastro(email: string): void {
 /** Abre o pixel (PageView) quando a plataforma sabe quem está usando (ou que ninguém está logado). */
 export const iniciarPixelDoParceiro = (usuario?: QuemUsa | null): void => {
   try { if (usuario) quem = usuario; carregar() } catch { /* idem */ }
+  iniciarPixelDoTiktok(usuario ? { email: usuario.email, telefone: usuario.telefone } : null)
 }

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { SessaoTeeds } from '../core/teeds/conta'
 import { MARCA } from '../marca'
-import { relatorioDosParceiros, trocarParceiro, situacaoDoPixel, salvarChaveDoPixel, type LinhaDoParceiro, type SituacaoDoPixel } from '../core/teeds/parceiro'
+import { relatorioDosParceiros, trocarParceiro, situacaoDoPixel, salvarChaveDoPixel, situacaoDoTiktok, salvarChaveDoTiktok, type LinhaDoParceiro, type SituacaoDoPixel, type SituacaoDoTiktok } from '../core/teeds/parceiro'
 import { pixelDoParceiro } from '../core/teeds/pixelDoParceiro'
+import { pixelTiktokDoParceiro } from '../core/teeds/pixelTiktok'
 import { AfiliadoDaDeriv } from './AfiliadoDaDeriv'
 import type { ApiDeAfiliados } from '../core/teeds/afiliados'
 import './admin-parceiros.css'
@@ -34,8 +35,8 @@ const FONTE: Record<string, string> = { cadastro: 'Cadastro pelo link', navegado
 const pct = (a: number, b: number) => (b > 0 ? `${Math.round((a / b) * 100)}%` : '—')
 
 /** `api` existe para o laboratório (?tela=parceiros) trocar o banco por números de exemplo. */
-export interface ApiParceiros { relatorio: typeof relatorioDosParceiros; trocar: typeof trocarParceiro; pixel: typeof situacaoDoPixel; salvarChave: typeof salvarChaveDoPixel }
-const DO_BANCO: ApiParceiros = { relatorio: relatorioDosParceiros, trocar: trocarParceiro, pixel: situacaoDoPixel, salvarChave: salvarChaveDoPixel }
+export interface ApiParceiros { relatorio: typeof relatorioDosParceiros; trocar: typeof trocarParceiro; pixel: typeof situacaoDoPixel; salvarChave: typeof salvarChaveDoPixel; tiktok?: typeof situacaoDoTiktok; salvarChaveTiktok?: typeof salvarChaveDoTiktok }
+const DO_BANCO: ApiParceiros = { relatorio: relatorioDosParceiros, trocar: trocarParceiro, pixel: situacaoDoPixel, salvarChave: salvarChaveDoPixel, tiktok: situacaoDoTiktok, salvarChaveTiktok: salvarChaveDoTiktok }
 const quando = (iso: string) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ' às')
 
 /*
@@ -109,6 +110,79 @@ function PixelDaMeta({ sessao, marca, codigo, nome, api }: { sessao: SessaoTeeds
           </div>
         </form>
         <p className="ap-nota">Onde o {primeiro} pega a chave: Gerenciador de Eventos › o pixel acima › Configurações › API de Conversões › Gerar token de acesso. A chave fica guardada no servidor e não aparece de novo nem para quem salvou.</p>
+      </>}
+      {estado.erro && <div className="ap-erro">{estado.erro}</div>}
+      {estado.ok && <p className="ap-pixel-ok">{estado.ok}</p>}
+    </div>
+  )
+}
+
+/*
+  O pixel do TikTok do parceiro (10/12/2026). No site ele já está ligado (captura.js e pixelTiktok.ts); aqui o
+  admin geral cola o token de acesso da Events API que o Gerenciador de Eventos do TikTok gera.
+*/
+function PixelDoTiktok({ sessao, marca, codigo, nome, api }: { sessao: SessaoTeeds; marca: string; codigo: string; nome: string; api: ApiParceiros }) {
+  const id = pixelTiktokDoParceiro(marca, codigo)
+  const [sit, setSit] = useState<SituacaoDoTiktok | null>(null)
+  const [chave, setChave] = useState('')
+  const [estado, setEstado] = useState<{ salvando: boolean; erro: string | null; ok: string | null }>({ salvando: false, erro: null, ok: null })
+  const [rodada, setRodada] = useState(0)
+  const [trocando, setTrocando] = useState(false)
+  useEffect(() => {
+    if (!id || !api.tiktok) return
+    let vivo = true
+    api.tiktok(sessao, codigo, marca).then((s) => vivo && setSit(s)).catch((e) => vivo && setEstado((x) => ({ ...x, erro: (e as Error).message })))
+    return () => { vivo = false }
+  }, [id, codigo, marca, rodada, sessao.token]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!id || !api.tiktok || !api.salvarChaveTiktok) return null
+  const salvarNoBanco = api.salvarChaveTiktok
+  const salvar = async (valor: string) => {
+    setEstado({ salvando: true, erro: null, ok: null })
+    try {
+      await salvarNoBanco(sessao, codigo, valor, marca)
+      setChave(''); setTrocando(false); setEstado({ salvando: false, erro: null, ok: valor ? 'Chave salva. Os próximos cadastros já vão ao TikTok pelo servidor também.' : 'Chave removida.' }); setRodada((n) => n + 1)
+    } catch (e) { setEstado({ salvando: false, erro: (e as Error).message, ok: null }) }
+  }
+  const primeiro = nome.split(' ')[0]
+  const comErro = !!(sit?.temChave && sit.ultimoErro && (!sit.ultimoEnvio || sit.ultimoErro.em > sit.ultimoEnvio))
+  const selo = !sit ? null : !sit.temChave ? { classe: 'falta', texto: 'Falta a chave' } : comErro ? { classe: 'erro', texto: 'Erro no envio' } : { classe: 'ok', texto: 'Tudo certo' }
+  const mostrarCampo = !sit?.temChave || trocando
+  const hora = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+  const envios = !sit ? '' : sit.enviados > 0
+    ? `${sit.enviados.toLocaleString('pt-BR')} ${sit.enviados === 1 ? 'evento enviado' : 'eventos enviados'} ao TikTok em 7 dias${sit.ultimoEnvio ? `, o último às ${hora(sit.ultimoEnvio)}` : ''}.`
+    : `Pronto: o próximo cadastro do /${codigo} já vai ao TikTok pelo servidor.`
+  return (
+    <div className="ap-pixel">
+      <header>
+        <h3>Pixel do TikTok do {primeiro}</h3>
+        <span className="ap-pixel-topo">
+          {selo && <em className={`ap-selo ${selo.classe}`}>{selo.texto}</em>}
+          <small>{id}</small>
+        </span>
+      </header>
+      <ul className="ap-pixel-itens">
+        <li className="ok"><b>No site</b><span>Ligado em todas as páginas do /{codigo}: visita, quiz, cadastro, planos, obrigado e a plataforma.</span></li>
+        <li className={!sit ? '' : comErro ? 'erro' : sit.temChave ? 'ok' : 'falta'}>
+          <b>Pelo servidor</b>
+          <span>{!sit ? 'Conferindo…' : sit.temChave
+            ? <>Ligado desde {quando(sit.chaveEm!)}. {envios}</>
+            : `Falta a chave. Até ela chegar, os eventos contam só pelo navegador${sit.semChave ? ` (${sit.semChave.toLocaleString('pt-BR')} em 7 dias)` : ''}.`}</span>
+        </li>
+      </ul>
+      {comErro && <div className="ap-erro">O TikTok recusou o último envio ({quando(sit!.ultimoErro!.em)}): {sit!.ultimoErro!.detalhe ?? 'sem detalhe'}. Confira a chave.</div>}
+      {sit?.temChave && !trocando && <div className="ap-pixel-acoes"><button type="button" className="ap-trocar" onClick={() => { setTrocando(true); setEstado({ salvando: false, erro: null, ok: null }) }}>Trocar chave</button></div>}
+      {mostrarCampo && sit && <>
+        <form className="ap-pixel-chave" onSubmit={(e) => { e.preventDefault(); if (chave.trim()) void salvar(chave) }}>
+          <label htmlFor={`ap-tiktok-${codigo}`}>{sit.temChave ? 'Novo token de acesso do TikTok' : 'Token de acesso do TikTok'}</label>
+          <div>
+            <input id={`ap-tiktok-${codigo}`} type="password" autoComplete="off" spellCheck={false} value={chave} onChange={(e) => setChave(e.target.value)}
+              placeholder="Cole o token de acesso" autoFocus={trocando} />
+            <button type="submit" className="principal" disabled={estado.salvando || !chave.trim()}>{estado.salvando ? 'Salvando…' : 'Salvar chave'}</button>
+            {sit.temChave && <button type="button" disabled={estado.salvando} onClick={() => void salvar('')}>Remover</button>}
+            {trocando && <button type="button" disabled={estado.salvando} onClick={() => { setTrocando(false); setChave('') }}>Cancelar</button>}
+          </div>
+        </form>
+        <p className="ap-nota">Onde pegar o token: TikTok Ads Manager › Ferramentas › Gerenciador de Eventos › o pixel acima › Configurações › Events API › Gerar token de acesso. Ele fica guardado no servidor e não aparece de novo nem para quem salvou.</p>
       </>}
       {estado.erro && <div className="ap-erro">{estado.erro}</div>}
       {estado.ok && <p className="ap-pixel-ok">{estado.ok}</p>}
@@ -196,6 +270,7 @@ export function AdminParceiros({ sessao, marca = MARCA.id, api = DO_BANCO, podeT
           <p className="ap-nota">Markup = o das operações em conta real dos clientes de cada grupo, no período (I.A. e manuais). Demonstração fica fora. Cada cliente pertence a um grupo só: o do primeiro link que usou.</p>
 
           {parceiros.map((p) => <PixelDaMeta key={`pixel-${p.codigo}`} sessao={sessao} marca={marca} codigo={p.codigo} nome={p.nome} api={api} />)}
+          {parceiros.map((p) => <PixelDoTiktok key={`tiktok-${p.codigo}`} sessao={sessao} marca={marca} codigo={p.codigo} nome={p.nome} api={api} />)}
 
           <AfiliadoDaDeriv sessao={sessao} marca={marca} de={PERIODOS.find((x) => x.id === periodo)!.de()} ate={iso(new Date())} api={afiliados} />
 

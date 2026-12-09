@@ -250,11 +250,58 @@ var GF = (function () {
     for (var i = 0; i < t.length; i++) { var c = t.charCodeAt(i); a = Math.imul(a ^ c, 16777619) >>> 0; b = Math.imul(b ^ c, 2246822519) >>> 0 }
     return a.toString(36) + b.toString(36)
   }
+  // Pixel do TikTok (10/12/2026): só no /v (anúncios do Victor no TikTok), o mesmo de src/core/teeds/pixelTiktok.ts.
+  // Recebe os mesmos eventos, com o mesmo código; o Lead da Meta é o SubmitForm do TikTok.
+  var PIXELS_TIKTOK = { v: 'DCCSE6BC77UAPO29V36G' }
+  var NOMES_TIKTOK = { ViewContent: 'ViewContent', Lead: 'SubmitForm', CompleteRegistration: 'CompleteRegistration', Contact: 'Contact', Subscribe: 'Subscribe',
+    Schedule: 'Schedule', InitiateCheckout: 'InitiateCheckout', StartTrial: 'StartTrial', ClicouCadastrar: 'ClicouCadastrar', ComecouCadastro: 'ComecouCadastro', RespondeuQuestionario: 'RespondeuQuestionario',
+    AtivouNotificacoes: 'AtivouNotificacoes', BaixouApp: 'BaixouApp', EntrouNaPlataforma: 'EntrouNaPlataforma' }
+  var tiktokPronto = false
+  function ttclid() {
+    try {
+      var q = new URLSearchParams(location.search).get('ttclid')
+      if (q && /^[\w.-]{8,500}$/.test(q)) { localStorage.setItem('gf.ttclid', JSON.stringify({ v: q, em: Date.now() })); return q }
+      var g = JSON.parse(localStorage.getItem('gf.ttclid') || 'null')
+      return g && g.v && Date.now() - g.em < 7 * 864e5 ? g.v : ''
+    } catch (e) { return '' }
+  }
+  function tiktok(evento, dadosDoEvento, codigo, dados) {
+    var id = PIXELS_TIKTOK[DO_ENDERECO || '']
+    if (!id) return
+    try {
+      if (!tiktokPronto) {
+        /* eslint-disable */
+        !function(w,d,t){w.TiktokAnalyticsObject=t;var ttq=w[t]=w[t]||[];ttq.methods=["page","track","identify","instances","debug","on","off","once","ready","alias","group","enableCookie","disableCookie"],ttq.setAndDefer=function(t,e){t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}};for(var i=0;i<ttq.methods.length;i++)ttq.setAndDefer(ttq,ttq.methods[i]);ttq.instance=function(t){for(var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n]);return e},ttq.load=function(e,n){var i="https://analytics.tiktok.com/i18n/pixel/events.js";ttq._i=ttq._i||{},ttq._i[e]=[],ttq._i[e]._u=i,ttq._t=ttq._t||{},ttq._t[e]=+new Date,ttq._o=ttq._o||{},ttq._o[e]=n||{};n=document.createElement("script");n.type="text/javascript",n.async=!0,n.src=i+"?sdkid="+e+"&lib="+t;e=document.getElementsByTagName("script")[0];e.parentNode.insertBefore(n,e)}}(window,document,'ttq')
+        /* eslint-enable */
+        window.ttq.load(id); tiktokPronto = true; ttclid()
+        var eu = ler(), tel = String(eu.tel || '').replace(/\D/g, ''), quem = {}, v = visitante()
+        if (eu.email) quem.email = String(eu.email).trim().toLowerCase()
+        if (tel.length === 10 || tel.length === 11) quem.phone_number = '+55' + tel
+        if (v) quem.external_id = v
+        if (quem.email || quem.phone_number || quem.external_id) window.ttq.identify(quem)
+        window.ttq.page()
+      }
+      var nome = evento && NOMES_TIKTOK[evento]
+      if (!nome) return
+      var eventId = codigo || (evento + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10))
+      if (dados && dados.email) window.ttq.identify({ email: String(dados.email).trim().toLowerCase() })
+      window.ttq.track(nome, dadosDoEvento || {}, { event_id: eventId })
+      // as duas conversões também vão pelo servidor (supabase/functions/tiktok-eventos), com o mesmo código
+      if (codigo && dados && dados.email) {
+        fetch(SUPABASE + '/functions/v1/tiktok-eventos', {
+          method: 'POST', keepalive: true, headers: { 'content-type': 'application/json', apikey: CHAVE },
+          body: JSON.stringify({ marca: 'globalfly', parceiro: DO_ENDERECO, evento: evento, event_id: codigo, email: dados.email,
+            url: location.origin + location.pathname, ttp: cookie('_ttp'), ttclid: ttclid(), visitante: visitante() }),
+        }).catch(function () {})
+      }
+    } catch (e) {}
+  }
   function pixel(evento, dadosDoEvento, vezes) {
     if (evento && NA_JORNADA[evento]) rastro(NA_JORNADA[evento])
     var id = PIXELS[DO_ENDERECO || '']
     // teste local não suja o pixel do parceiro
     if (PREVIA || !id || /^(localhost|127\.|\[::1\])/.test(location.hostname)) return
+    if (!evento) tiktok(null)
     try {
       if (!pixelPronto) {
         /* eslint-disable */
@@ -277,6 +324,7 @@ var GF = (function () {
         if (codigo) chamada.push({ eventID: codigo })
         window.fbq.apply(window, chamada)
         if (pelaApi) pixelPeloServidor(evento, codigo, dados)
+        tiktok(evento, dadosDoEvento, codigo, conversao ? dados : null)
         var marca = {}; marca[chave] = Date.now(); guardar(marca)
       }
     } catch (e) {}
