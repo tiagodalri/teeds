@@ -16,7 +16,7 @@
 .fpe-x.pequeno { width: 30px; height: 30px; border-radius: 9px; margin-left: auto; }
 
 /* a trilha: os 12 passos com o número de cada um e a taxa em relação ao passo anterior */
-.fpe-trilha { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; padding: 4px 26px 0; }
+.fpe-trilha { display: grid; grid-template-columns: repeat(var(--fpe-n, 12), minmax(0, 1fr)); gap: 4px; padding: 4px 26px 0; }
 .fpe-trilha button { position: relative; display: grid; gap: 1px; justify-items: start; padding: 9px 10px 8px; border-radius: 12px; border: 1px solid var(--fk-borda); background: var(--fk-card); cursor: pointer; text-align: left; min-width: 0; transition: border-color .15s, transform .15s, box-shadow .15s; }
 .fpe-trilha button:hover { border-color: var(--fk-borda3); transform: translateY(-1px); }
 .fpe-trilha b { font-size: 19px; line-height: 1.1; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
@@ -122,7 +122,7 @@
 .fe-etapa-gente.fe-kpi-pessoas:hover { filter: brightness(1.06); }
 
 @media (max-width: 1100px) {
-  .fpe-trilha { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .fpe-trilha { grid-template-columns: repeat(min(6, var(--fpe-n, 12)), minmax(0, 1fr)); }
   .fpe-trilha button.fpe-virada { margin-left: 0; }
   .fpe-linha { grid-template-columns: 38px minmax(0, 1.4fr) minmax(0, 1.2fr) 96px; }
   .fpe-linha .fpe-origem { display: none; }

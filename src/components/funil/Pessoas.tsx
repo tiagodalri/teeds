@@ -11,11 +11,12 @@
  * Prefixo das classes: fpe-. Cores: as variáveis --fk-* do editor (vale nos dois temas).
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { FunilApi, PessoaDoFunil, DetalheDaPessoa, PassoDaPessoa } from '../../core/teeds/funil'
+import type { FunilApi, PessoaDoFunil, DetalheDaPessoa, PassoDaPessoa, TipoDeFunilDePessoas } from '../../core/teeds/funil'
 import './pessoas.css'
 
 /** Os passos, na ordem do funil. `curto` vai na trilha; `fez` na frase da pessoa. */
-export const PASSOS: Array<{ id: PassoDaPessoa; curto: string; nome: string; fez: string; bloco: 'quiz' | 'whats' }> = [
+type Passo = { id: PassoDaPessoa; curto: string; nome: string; fez: string; bloco: 'quiz' | 'whats' }
+export const PASSOS: Passo[] = [
   { id: 'chegou', curto: 'Chegaram', nome: 'Chegaram na página', fez: 'Chegou na página', bloco: 'quiz' },
   { id: 'comecou', curto: 'Começaram', nome: 'Começaram o quiz', fez: 'Começou o quiz', bloco: 'quiz' },
   { id: 'aprovado', curto: 'Aprovados', nome: 'Aprovados no quiz', fez: 'Foi aprovado no quiz', bloco: 'quiz' },
@@ -29,7 +30,15 @@ export const PASSOS: Array<{ id: PassoDaPessoa; curto: string; nome: string; fez
   { id: 'acesso', curto: 'Acesso', nome: 'Tiveram o acesso criado', fez: 'Teve o acesso criado', bloco: 'whats' },
   { id: 'boasvindas', curto: 'Boas-vindas', nome: 'Receberam as boas-vindas', fez: 'Recebeu as boas-vindas', bloco: 'whats' },
 ]
-const ORDEM = PASSOS.map((p) => p.id)
+/** 09/12/2026: o funil de cadastro (webinário do Naor): quem deixou os dados e até onde foi. */
+export const PASSOS_DO_CADASTRO: Passo[] = [
+  { id: 'cadastro', curto: 'Cadastro', nome: 'Deixaram os dados', fez: 'Deixou os dados', bloco: 'quiz' },
+  { id: 'questionario', curto: 'Questionário', nome: 'Responderam o questionário', fez: 'Respondeu o questionário', bloco: 'quiz' },
+  { id: 'contaGf', curto: 'Conta', nome: 'Criaram a conta na plataforma', fez: 'Criou a conta na plataforma', bloco: 'whats' },
+  { id: 'aula', curto: 'Aula', nome: 'Entraram na aula', fez: 'Entrou na aula', bloco: 'whats' },
+  { id: 'liberado', curto: 'Liberado', nome: 'Tiveram o acesso liberado', fez: 'Teve o acesso liberado', bloco: 'whats' },
+]
+export const passosDo = (tipo: TipoDeFunilDePessoas): Passo[] => (tipo === 'cadastro' ? PASSOS_DO_CADASTRO : PASSOS)
 
 /** De qual número da tela para qual passo. Os da Meta abrem em "Chegaram" com o aviso de que a Meta não diz quem é. */
 export const PASSO_DA_FONTE: Record<string, PassoDaPessoa> = {
@@ -37,6 +46,8 @@ export const PASSO_DA_FONTE: Record<string, PassoDaPessoa> = {
   quiz_chegaram: 'chegou', quiz_comecaram: 'comecou', quiz_aprovados: 'aprovado', vsl_assistiram: 'vsl', vsl_metade: 'vsl', vsl_botao: 'botao', quiz_concluiram: 'clicou',
   wpp_conversas: 'conversa', wpp_etapa2: 'conta', wpp_prints: 'print', wpp_prints_ok: 'print_ok', wpp_email: 'conversa', wpp_liberados: 'acesso', wpp_etapa3: 'boasvindas',
   wpp_ativados: 'acesso', wpp_depositantes: 'print_ok',
+  // funil de cadastro (Naor)
+  cadastros: 'cadastro', cadastros_anuncio: 'cadastro', meta_cadastros: 'cadastro', contas: 'contaGf', live: 'aula', liberados: 'liberado',
 }
 
 const quando = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ' ·') : '—')
@@ -65,7 +76,9 @@ const entre = (a?: string | null, b?: string | null) => {
   return `${Math.round(s / 86400)} dia(s) depois`
 }
 /** O passo mais adiantado em que a pessoa chegou. */
-const ultimoPasso = (p: PessoaDoFunil): number => { let u = -1; for (let i = 0; i < ORDEM.length; i++) if (p.t[ORDEM[i]]) u = i; return u }
+const ultimoPasso = (p: PessoaDoFunil, passos: Passo[]): number => { let u = -1; for (let i = 0; i < passos.length; i++) if (p.t[passos[i].id]) u = i; return u }
+const ORIGEM: Record<string, string> = { meta: 'Anúncio (Meta)', ig: 'Instagram', instagram: 'Instagram', facebook: 'Facebook', fb: 'Facebook', email: 'E-mail', google: 'Google', whatsapp: 'WhatsApp', manychat: 'ManyChat', tiktok: 'TikTok', youtube: 'YouTube' }
+const origemLegivel = (p: PessoaDoFunil) => (p.anuncioNome ? p.anuncioNome : p.origem ? (ORIGEM[p.origem] ?? p.origem[0].toUpperCase() + p.origem.slice(1)) : 'Direto')
 const nomeDe = (p: PessoaDoFunil) => p.nome || (p.telefone ? telefoneBr(p.telefone) : 'Visitante anônimo')
 const aparelho = (p: PessoaDoFunil) => [p.dispositivo ? p.dispositivo[0].toUpperCase() + p.dispositivo.slice(1) : '', p.navegador ? p.navegador[0].toUpperCase() + p.navegador.slice(1) : ''].filter(Boolean).join(' · ')
 
@@ -77,12 +90,15 @@ function Copiar({ texto }: { texto: string }) {
   return <button type="button" className={`fpe-copiar ${ok ? 'feito' : ''}`} onClick={(e) => { e.stopPropagation(); void navigator.clipboard?.writeText(texto).then(() => { setOk(true); window.setTimeout(() => setOk(false), 1400) }).catch(() => { /* sem permissão */ }) }}>{ok ? 'Copiado' : 'Copiar'}</button>
 }
 
-export function PessoasDoFunil({ api, parceiro, de, ate, periodo, fonte, aoFechar }: {
-  api: FunilApi; parceiro: string; de: string; ate: string; periodo?: string; fonte: string; aoFechar: () => void
+export function PessoasDoFunil({ api, parceiro, de, ate, periodo, fonte, tipo = 'quiz', aoFechar }: {
+  api: FunilApi; parceiro: string; de: string; ate: string; periodo?: string; fonte: string; tipo?: TipoDeFunilDePessoas; aoFechar: () => void
 }) {
+  const PASSOS = passosDo(tipo)          // os passos deste funil (encobre a lista do quiz)
+  const ORDEM = PASSOS.map((p) => p.id)
+  const cadastro = tipo === 'cadastro'
   const [lista, setLista] = useState<PessoaDoFunil[] | null>(null)
   const [erro, setErro] = useState('')
-  const [passo, setPasso] = useState<PassoDaPessoa>(PASSO_DA_FONTE[fonte] ?? 'chegou')
+  const [passo, setPasso] = useState<PassoDaPessoa>(() => { const q = PASSO_DA_FONTE[fonte]; return q && passosDo(tipo).some((x) => x.id === q) ? q : passosDo(tipo)[0].id })
   const [modo, setModo] = useState<'chegou' | 'parou'>('chegou')
   const [busca, setBusca] = useState('')
   const [soContato, setSoContato] = useState(false)
@@ -94,9 +110,9 @@ export function PessoasDoFunil({ api, parceiro, de, ate, periodo, fonte, aoFecha
   useEffect(() => {
     if (!api.pessoas) return
     let vivo = true
-    api.pessoas(parceiro, de, ate).then((l) => { if (vivo) { setLista(l); setErro('') } }).catch((e) => { if (vivo) setErro(e instanceof Error ? e.message : 'Não consegui carregar as pessoas.') })
+    api.pessoas(parceiro, de, ate, tipo).then((l) => { if (vivo) { setLista(l); setErro('') } }).catch((e) => { if (vivo) setErro(e instanceof Error ? e.message : 'Não consegui carregar as pessoas.') })
     return () => { vivo = false }
-  }, [api, parceiro, de, ate])
+  }, [api, parceiro, de, ate, tipo])
 
   useEffect(() => {
     const f = (e: KeyboardEvent) => { if (e.key === 'Escape') { if (aberta) setAberta(null); else aoFechar() } }
@@ -109,12 +125,13 @@ export function PessoasDoFunil({ api, parceiro, de, ate, periodo, fonte, aoFecha
     for (const p of PASSOS) c[p.id] = 0
     for (const x of lista ?? []) for (const p of PASSOS) if (x.t[p.id]) c[p.id]++
     return c
-  }, [lista])
+  }, [lista, tipo]) // eslint-disable-line react-hooks/exhaustive-deps
+  const rotuloDaOrigem = (x: PessoaDoFunil) => (cadastro ? origemLegivel(x) : x.anuncioNome || (x.anuncio ? `Anúncio ${x.anuncio.slice(-6)}` : ''))
   const anuncios = useMemo(() => {
     const m = new Map<string, { nome: string; n: number }>()
-    for (const x of lista ?? []) { const k = x.anuncioNome || (x.anuncio ? `Anúncio ${x.anuncio.slice(-6)}` : ''); if (!k) continue; const a = m.get(k) ?? { nome: k, n: 0 }; a.n++; m.set(k, a) }
+    for (const x of lista ?? []) { const k = rotuloDaOrigem(x); if (!k) continue; const a = m.get(k) ?? { nome: k, n: 0 }; a.n++; m.set(k, a) }
     return [...m.values()].sort((a, b) => b.n - a.n)
-  }, [lista])
+  }, [lista, tipo]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const indice = ORDEM.indexOf(passo)
   const visiveis = useMemo(() => {
@@ -122,31 +139,31 @@ export function PessoasDoFunil({ api, parceiro, de, ate, periodo, fonte, aoFecha
     return (lista ?? []).filter((x) => {
       if (!x.t[passo]) return false
       // "pararam aqui": passou por este passo e não foi a nenhum dos seguintes
-      if (modo === 'parou' && ultimoPasso(x) > indice) return false
+      if (modo === 'parou' && ultimoPasso(x, PASSOS) > indice) return false
       if (soContato && !x.telefone) return false
-      if (anuncio && (x.anuncioNome || (x.anuncio ? `Anúncio ${x.anuncio.slice(-6)}` : '')) !== anuncio) return false
+      if (anuncio && rotuloDaOrigem(x) !== anuncio) return false
       if (!q) return true
       return [x.nome, x.nomeWhatsapp, x.email, x.anuncioNome].some((v) => (v ?? '').toLowerCase().includes(q)) || (qd.length >= 3 && (x.telefone ?? '').includes(qd))
     }).sort((a, b) => Date.parse(b.t[passo] ?? '') - Date.parse(a.t[passo] ?? ''))
-  }, [lista, passo, modo, busca, soContato, anuncio, indice])
+  }, [lista, passo, modo, busca, soContato, anuncio, indice, tipo]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const comContato = visiveis.filter((x) => x.telefone).length
   const noPasso = PASSOS[indice]
   const proximo = PASSOS[indice + 1]
-  const pararam = useMemo(() => (lista ?? []).filter((x) => x.t[passo] && ultimoPasso(x) <= indice).length, [lista, passo, indice])
+  const pararam = useMemo(() => (lista ?? []).filter((x) => x.t[passo] && ultimoPasso(x, PASSOS) <= indice).length, [lista, passo, indice, tipo]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const baixar = useCallback(() => {
-    const cab = ['Nome', 'WhatsApp', 'E-mail', 'Chegou até', 'Quando', 'Anúncio', 'Conjunto', 'Campanha', 'Aparelho', 'Depósito (US$)', ...PASSOS.map((p) => p.nome)]
+    const cab = ['Nome', 'WhatsApp', 'E-mail', 'Chegou até', 'Quando', cadastro ? 'Origem' : 'Anúncio', 'Conjunto', 'Campanha', cadastro ? 'Temperatura' : 'Aparelho', cadastro ? 'Plano' : 'Depósito (US$)', ...PASSOS.map((p) => p.nome)]
     const linhas = visiveis.map((x) => [
-      x.nome ?? '', x.telefone ? `+${x.telefone}` : '', x.email ?? '', PASSOS[ultimoPasso(x)]?.fez ?? '', quando(x.ultimaEm), x.anuncioNome ?? x.anuncio ?? '', x.conjunto ?? '', x.campanha ?? '', aparelho(x),
-      x.deposito != null ? String(x.deposito).replace('.', ',') : '', ...PASSOS.map((p) => (x.t[p.id] ? quando(x.t[p.id]) : '')),
+      x.nome ?? '', x.telefone ? `+${x.telefone}` : '', x.email ?? '', PASSOS[ultimoPasso(x, PASSOS)]?.fez ?? '', quando(x.ultimaEm), cadastro ? origemLegivel(x) : x.anuncioNome ?? x.anuncio ?? '', x.conjunto ?? '', x.campanha ?? '', cadastro ? x.temperatura ?? '' : aparelho(x),
+      cadastro ? x.plano ?? '' : x.deposito != null ? String(x.deposito).replace('.', ',') : '', ...PASSOS.map((p) => (x.t[p.id] ? quando(x.t[p.id]) : '')),
     ])
     const csv = [cab, ...linhas].map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\r\n')
     const a = document.createElement('a')
     a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }))
     a.download = `funil-${noPasso.id}-${modo === 'parou' ? 'pararam' : 'chegaram'}-${ate}.csv`
     a.click(); window.setTimeout(() => URL.revokeObjectURL(a.href), 2000)
-  }, [visiveis, noPasso, modo, ate])
+  }, [visiveis, noPasso, modo, ate, tipo]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const pessoaAberta = aberta ? (lista ?? []).find((x) => x.chave === aberta) ?? null : null
 
@@ -157,17 +174,18 @@ export function PessoasDoFunil({ api, parceiro, de, ate, periodo, fonte, aoFecha
           <small>Pessoas do funil{periodo ? ` · ${periodo}` : ''}</small>
           <h3>{noPasso.nome}</h3>
           <p>{daMeta
-            ? 'A Meta não informa quem viu ou clicou no anúncio. A lista começa em quem chegou na página: dali em diante dá para ver cada pessoa e até onde ela foi.'
-            : 'Cada pessoa que passou por este passo, com o anúncio de onde veio e até onde foi. Quem chegou ao WhatsApp aparece com nome, telefone e e-mail.'}</p>
+            ? `A Meta não informa quem viu ou clicou no anúncio. A lista começa em quem ${cadastro ? 'deixou os dados' : 'chegou na página'}: dali em diante dá para ver cada pessoa e até onde ela foi.`
+            : cadastro ? 'Cada pessoa que deixou os dados, com a origem, o contato e até onde foi no funil.'
+              : 'Cada pessoa que passou por este passo, com o anúncio de onde veio e até onde foi. Quem chegou ao WhatsApp aparece com nome, telefone e e-mail.'}</p>
         </div>
         <button type="button" className="fpe-x" onClick={aoFechar} aria-label="Fechar"><Fechar /></button>
       </header>
 
-      <nav className="fpe-trilha" aria-label="Passos do funil">
+      <nav className="fpe-trilha" aria-label="Passos do funil" style={{ ['--fpe-n' as string]: PASSOS.length }}>
         {PASSOS.map((p, i) => {
           const n = contagem[p.id] ?? 0, antes = i > 0 ? contagem[PASSOS[i - 1].id] ?? 0 : 0
           const taxa = i > 0 && antes > 0 ? Math.round((n / antes) * 100) : null
-          return <button key={p.id} type="button" className={`${p.id === passo ? 'aqui' : ''} ${p.bloco === 'whats' ? 'fpe-w' : 'fpe-q'} ${i === 6 ? 'fpe-virada' : ''}`} onClick={() => setPasso(p.id)} title={p.nome}>
+          return <button key={p.id} type="button" className={`${p.id === passo ? 'aqui' : ''} ${p.bloco === 'whats' ? 'fpe-w' : 'fpe-q'} ${!cadastro && i === 6 ? 'fpe-virada' : ''}`} onClick={() => setPasso(p.id)} title={p.nome}>
             <b>{lista ? n.toLocaleString('pt-BR') : '·'}</b><span>{p.curto}</span>{taxa != null && <em>{taxa}%</em>}
           </button>
         })}
@@ -179,17 +197,17 @@ export function PessoasDoFunil({ api, parceiro, de, ate, periodo, fonte, aoFecha
           <button type="button" role="tab" aria-selected={modo === 'parou'} className={modo === 'parou' ? 'on' : ''} onClick={() => setModo('parou')}>Pararam aqui<em>{pararam}</em></button>
         </div>
         {anuncios.length > 1 && <select className="fpe-sel" value={anuncio} onChange={(e) => setAnuncio(e.target.value)} aria-label="Filtrar por anúncio">
-          <option value="">Todos os anúncios</option>
+          <option value="">{cadastro ? 'Todas as origens' : 'Todos os anúncios'}</option>
           {anuncios.map((a) => <option key={a.nome} value={a.nome}>{a.nome} ({a.n})</option>)}
         </select>}
-        <label className="fpe-chave"><input type="checkbox" checked={soContato} onChange={(e) => setSoContato(e.target.checked)} /><span>Só com WhatsApp</span></label>
+        {!cadastro && <label className="fpe-chave"><input type="checkbox" checked={soContato} onChange={(e) => setSoContato(e.target.checked)} /><span>Só com WhatsApp</span></label>}
         <input className="fpe-busca" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por nome, WhatsApp ou e-mail" aria-label="Buscar pessoa" />
         <button type="button" className="fpe-baixar" onClick={baixar} disabled={!visiveis.length} title="Baixar esta lista em planilha (CSV)"><Baixar />Baixar lista</button>
       </div>
 
       <p className="fpe-leitura">
         {lista ? <>
-          <b>{visiveis.length.toLocaleString('pt-BR')}</b> {visiveis.length === 1 ? 'pessoa' : 'pessoas'}{modo === 'parou' ? ' pararam neste passo' : ''} · <b>{comContato}</b> com WhatsApp
+          <b>{visiveis.length.toLocaleString('pt-BR')}</b> {visiveis.length === 1 ? 'pessoa' : 'pessoas'}{modo === 'parou' ? ' pararam neste passo' : ''} · <b>{comContato}</b> com {cadastro ? 'telefone' : 'WhatsApp'}
           {modo === 'chegou' && proximo && (contagem[passo] ?? 0) > 0 && <> · <b>{pararam}</b> não {proximo.id === 'conversa' ? 'começaram a conversa' : 'seguiram adiante'} ({Math.round((pararam / (contagem[passo] || 1)) * 100)}%)</>}
         </> : 'Carregando as pessoas…'}
       </p>
@@ -198,41 +216,43 @@ export function PessoasDoFunil({ api, parceiro, de, ate, periodo, fonte, aoFecha
         <div className="fpe-lista">
           {erro && <p className="fpe-aviso">{erro}</p>}
           {lista && visiveis.length === 0 && !erro && <p className="fpe-aviso">Ninguém aqui com esse filtro.</p>}
-          {visiveis.slice(0, mostrar).map((x) => <Linha key={x.chave} p={x} passo={passo} aberta={aberta === x.chave} aoAbrir={() => setAberta(aberta === x.chave ? null : x.chave)} />)}
+          {visiveis.slice(0, mostrar).map((x) => <Linha key={x.chave} p={x} passo={passo} passos={PASSOS} cadastro={cadastro} aberta={aberta === x.chave} aoAbrir={() => setAberta(aberta === x.chave ? null : x.chave)} />)}
           {visiveis.length > mostrar && <button type="button" className="fpe-mais" onClick={() => setMostrar((n) => n + 120)}>Mostrar mais {Math.min(120, visiveis.length - mostrar)} de {visiveis.length - mostrar}</button>}
         </div>
-        {pessoaAberta && <Ficha api={api} parceiro={parceiro} p={pessoaAberta} aoFechar={() => setAberta(null)} />}
+        {pessoaAberta && <Ficha api={api} parceiro={parceiro} p={pessoaAberta} passos={PASSOS} cadastro={cadastro} aoFechar={() => setAberta(null)} />}
       </div>
     </div>
   </div>
 }
 
 /** A régua de 12 pontos: até onde a pessoa foi. */
-function Regua({ p }: { p: PessoaDoFunil }) {
-  const u = ultimoPasso(p)
-  return <span className="fpe-regua" aria-hidden="true">{PASSOS.map((s, i) => <i key={s.id} className={`${p.t[s.id] ? 'fez' : ''} ${i === u ? 'fim' : ''} ${s.bloco === 'whats' ? 'fpe-w' : ''}`} />)}</span>
+function Regua({ p, passos }: { p: PessoaDoFunil; passos: Passo[] }) {
+  const u = ultimoPasso(p, passos)
+  return <span className="fpe-regua" aria-hidden="true">{passos.map((s, i) => <i key={s.id} className={`${p.t[s.id] ? 'fez' : ''} ${i === u ? 'fim' : ''} ${s.bloco === 'whats' ? 'fpe-w' : ''}`} />)}</span>
 }
 
-function Linha({ p, passo, aberta, aoAbrir }: { p: PessoaDoFunil; passo: PassoDaPessoa; aberta: boolean; aoAbrir: () => void }) {
-  const u = ultimoPasso(p), nome = nomeDe(p), anonimo = !p.telefone
+function Linha({ p, passo, passos, cadastro, aberta, aoAbrir }: { p: PessoaDoFunil; passo: PassoDaPessoa; passos: Passo[]; cadastro: boolean; aberta: boolean; aoAbrir: () => void }) {
+  const PASSOS = passos
+  const u = ultimoPasso(p, passos), nome = nomeDe(p), anonimo = !p.telefone && !p.email
   return <button type="button" className={`fpe-linha ${aberta ? 'aberta' : ''} ${anonimo ? 'anonimo' : ''}`} onClick={aoAbrir}>
     <span className="fpe-avatar" aria-hidden="true">{anonimo ? '·' : iniciais(p.nome || p.nomeWhatsapp || '?')}</span>
     <span className="fpe-quem">
       <b>{nome}</b>
       <small>{anonimo ? (aparelho(p) || 'Sem contato ainda') : [p.nome && p.telefone ? telefoneBr(p.telefone) : '', p.email].filter(Boolean).join(' · ') || 'Sem e-mail ainda'}</small>
     </span>
-    <span className="fpe-origem" title={[p.campanha, p.conjunto, p.anuncioNome].filter(Boolean).join(' › ')}>{p.anuncioNome || (p.anuncio ? `Anúncio ${p.anuncio.slice(-6)}` : 'Sem anúncio')}</span>
-    <span className="fpe-ate"><Regua p={p} /><small>{PASSOS[u]?.fez ?? '—'}{p.deposito != null ? ` · ${dolar(p.deposito)}` : ''}</small></span>
+    <span className="fpe-origem" title={[p.campanha, p.conjunto, p.anuncioNome].filter(Boolean).join(' › ')}>{cadastro ? origemLegivel(p) : p.anuncioNome || (p.anuncio ? `Anúncio ${p.anuncio.slice(-6)}` : 'Sem anúncio')}</span>
+    <span className="fpe-ate"><Regua p={p} passos={passos} /><small>{PASSOS[u]?.fez ?? '—'}{p.deposito != null ? ` · ${dolar(p.deposito)}` : ''}</small></span>
     <span className="fpe-hora"><b>{quando(p.t[passo])}</b><small>{haQuanto(p.ultimaEm)}</small></span>
   </button>
 }
 
-function Ficha({ api, parceiro, p, aoFechar }: { api: FunilApi; parceiro: string; p: PessoaDoFunil; aoFechar: () => void }) {
+function Ficha({ api, parceiro, p, passos, cadastro, aoFechar }: { api: FunilApi; parceiro: string; p: PessoaDoFunil; passos: Passo[]; cadastro: boolean; aoFechar: () => void }) {
+  const PASSOS = passos
   const [d, setD] = useState<DetalheDaPessoa | null>(null)
   const [urls, setUrls] = useState<Record<string, string>>({})
   useEffect(() => {
     setD(null); setUrls({})
-    if (!api.pessoa) return
+    if (!api.pessoa || cadastro) return
     let vivo = true
     api.pessoa(parceiro, p.visitante ?? null, p.telefone ?? null).then((x) => {
       if (!vivo) return
@@ -243,21 +263,27 @@ function Ficha({ api, parceiro, p, aoFechar }: { api: FunilApi; parceiro: string
       }
     }).catch(() => { if (vivo) setD({ respostas: [], primeiraMsg: null, comprovantes: [], visitas: null, primeiraVisitaEm: null, lembrete2h: null, lembrete20h: null }) })
     return () => { vivo = false }
-  }, [api, parceiro, p.chave, p.visitante, p.telefone])
+  }, [api, parceiro, p.chave, p.visitante, p.telefone, cadastro])
 
-  const u = ultimoPasso(p), nome = nomeDe(p)
+  const u = ultimoPasso(p, passos), nome = nomeDe(p)
   const feitos = PASSOS.filter((s) => p.t[s.id])
   const falta = PASSOS[u + 1]
   return <aside className="fpe-ficha">
     <header>
       <span className="fpe-avatar grande" aria-hidden="true">{p.telefone ? iniciais(p.nome || p.nomeWhatsapp || '?') : '·'}</span>
-      <div><b>{nome}</b><small>{p.telefone ? (p.nomeWhatsapp && p.nomeWhatsapp !== p.nome ? `No WhatsApp: ${p.nomeWhatsapp}` : 'Lead do WhatsApp') : 'Visitante do quiz, ainda sem contato'}</small></div>
+      <div><b>{nome}</b><small>{cadastro ? [p.temperatura ? `Lead ${p.temperatura}` : 'Lead do cadastro', p.pontos != null ? `${p.pontos} pontos` : ''].filter(Boolean).join(' · ') : p.telefone ? (p.nomeWhatsapp && p.nomeWhatsapp !== p.nome ? `No WhatsApp: ${p.nomeWhatsapp}` : 'Lead do WhatsApp') : 'Visitante do quiz, ainda sem contato'}</small></div>
       <button type="button" className="fpe-x pequeno" onClick={aoFechar} aria-label="Fechar a ficha"><Fechar /></button>
     </header>
 
     <dl className="fpe-dados">
       {p.telefone && <div><dt>WhatsApp</dt><dd><a href={`https://wa.me/${p.telefone}`} target="_blank" rel="noreferrer">{telefoneBr(p.telefone)}</a><Copiar texto={p.telefone} /></dd></div>}
-      {p.telefone && <div><dt>E-mail</dt><dd>{p.email ? <><span>{p.email}</span><Copiar texto={p.email} /></> : <span className="fpe-vazio">Não informou</span>}</dd></div>}
+      {(p.telefone || cadastro) && <div><dt>E-mail</dt><dd>{p.email ? <><span>{p.email}</span><Copiar texto={p.email} /></> : <span className="fpe-vazio">Não informou</span>}</dd></div>}
+      {cadastro && <div><dt>Origem</dt><dd>{origemLegivel(p)}{p.meio ? ` · ${p.meio}` : ''}</dd></div>}
+      {cadastro && p.pagina && <div><dt>Página</dt><dd>{p.pagina}</dd></div>}
+      {cadastro && p.exCliente != null && <div><dt>Já foi cliente</dt><dd>{p.exCliente ? `Sim${p.produtos?.length ? `: ${p.produtos.join(', ')}` : ''}` : 'Não'}</dd></div>}
+      {cadastro && p.plano && <div><dt>Plano</dt><dd>{p.plano[0].toUpperCase() + p.plano.slice(1)}</dd></div>}
+      {cadastro && p.acessos != null && <div><dt>Acessos</dt><dd>{p.acessos} {p.acessos === 1 ? 'acesso' : 'acessos'}{p.vistoEm ? ` · último ${haQuanto(p.vistoEm)}` : ''}</dd></div>}
+      {cadastro && p.notificacoes && <div><dt>Avisos</dt><dd>Ativou as notificações</dd></div>}
       {(p.anuncioNome || p.anuncio) && <div><dt>Anúncio</dt><dd>{p.anuncioNome || `Anúncio ${p.anuncio?.slice(-6)}`}</dd></div>}
       {p.conjunto && <div><dt>Conjunto</dt><dd>{p.conjunto}</dd></div>}
       {p.campanha && <div><dt>Campanha</dt><dd>{p.campanha}</dd></div>}
@@ -286,11 +312,11 @@ function Ficha({ api, parceiro, p, aoFechar }: { api: FunilApi; parceiro: string
       </button>)}</div>
     </section>}
 
-    <section>
+    {!cadastro && <section>
       <h4>Respostas do quiz</h4>
       {!d ? <p className="fpe-nota">Carregando…</p>
         : d.respostas.length === 0 ? <p className="fpe-nota">{p.visitante ? 'Não respondeu nenhuma pergunta.' : 'Esta conversa não veio ligada a um visitante do quiz.'}</p>
           : <ol className="fpe-respostas">{d.respostas.map((r) => <li key={r.etapa}><small>{r.pergunta}</small><b>{r.resposta}</b></li>)}</ol>}
-    </section>
+    </section>}
   </aside>
 }

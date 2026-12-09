@@ -109,8 +109,12 @@ function MockWhats({ b, mini }: { b: Bloco; mini?: boolean }) {
 
 function MockEmail({ b }: { b: Bloco }) {
   const c = b.conteudo
+  // 09/12/2026: "quando" costuma ser uma frase ("Quando a conta é aprovada, logo depois…"), não uma hora. Na coluna da
+  // hora ela espremia o remetente e o assunto até quebrar uma palavra por linha. Frase vai numa faixa própria, em cima.
+  const quando = txt(c, 'quando') || 'agora', hora = quando.length <= 12
   return <div className="fm-mail">
-    <div className="fm-mail-lista"><span className="fm-av">GF</span><div><b>GlobalFly Trade</b><strong>{preencher(txt(c, 'assunto') || 'Assunto do e-mail')}</strong><small>{preencher(txt(c, 'espia'))}</small></div><time>{txt(c, 'quando') || 'agora'}</time></div>
+    {!hora && <p className="fm-mail-quando">{quando}</p>}
+    <div className={`fm-mail-lista ${hora ? '' : 'fm-sem-hora'}`}><span className="fm-av">GF</span><div><b>GlobalFly Trade</b><strong>{preencher(txt(c, 'assunto') || 'Assunto do e-mail')}</strong><small>{preencher(txt(c, 'espia'))}</small></div>{hora && <time>{quando}</time>}</div>
     <div className="fm-mail-corpo">
       <div className="fm-mail-cab">GLOBALFLY TRADE</div>
       <h4>{preencher(txt(c, 'titulo') || txt(c, 'assunto'))}</h4>

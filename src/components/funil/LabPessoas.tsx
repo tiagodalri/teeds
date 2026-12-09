@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { PessoasDoFunil, PASSOS } from './Pessoas'
+import { PessoasDoFunil, PASSOS, PASSOS_DO_CADASTRO } from './Pessoas'
 import type { DetalheDaPessoa, FunilApi, PessoaDoFunil } from '../../core/teeds/funil'
 import './editor-funil.css'
 
@@ -29,6 +29,25 @@ function gente(): PessoaDoFunil[] {
   }
   return l
 }
+/** ?tela=pessoas&tipo=cadastro: o funil de cadastro (webinário do Naor) */
+function genteDoCadastro(): PessoaDoFunil[] {
+  const origens = ['meta', 'ig', null, 'email', 'instagram']
+  return Array.from({ length: 48 }, (_, i) => {
+    const ate = i < 6 ? 4 : i < 10 ? 3 : i < 30 ? 2 : i < 40 ? 1 : 0
+    const t: PessoaDoFunil['t'] = {}
+    PASSOS_DO_CADASTRO.forEach((p, k) => { if (k <= ate) t[p.id] = h(60 + i * 95 - k * 20) })
+    const nome = NOMES[i % NOMES.length]
+    return {
+      chave: `lead${i}`, visitante: null, telefone: `55119${String(70000000 + i * 6151).slice(0, 8)}`, nome, nomeWhatsapp: null,
+      email: `${nome.split(' ')[0].toLowerCase()}${i}@exemplo.com`, userId: null,
+      anuncio: i % 5 === 0 ? '120251' : null, anuncioNome: i % 5 === 0 ? 'NB1 · Mil, dois mil' : null, conjunto: null, campanha: i % 5 === 0 ? 'GF | Naor | Cadastro' : null,
+      dispositivo: null, navegador: null, visitas: 1 + (i % 2), t, vslPct: null, deposito: null, msgsRecebidas: null, msgsEnviadas: null, msgsEquipe: null,
+      ultimaEm: t[PASSOS_DO_CADASTRO[ate].id] ?? null,
+      origem: origens[i % origens.length], meio: i % 2 ? 'social' : null, pagina: '/n/inicio', temperatura: ['frio', 'morno', 'quente'][i % 3], pontos: 45 + (i % 4) * 11,
+      exCliente: i % 4 === 0 ? true : i % 4 === 1 ? false : null, produtos: i % 4 === 0 ? ['OMNI'] : [], plano: ate >= 2 ? 'treino' : null, vistoEm: ate >= 2 ? h(30 + i) : null, acessos: ate >= 2 ? 1 + (i % 6) : null, notificacoes: i % 9 === 0,
+    }
+  })
+}
 const DETALHE: DetalheDaPessoa = {
   respostas: [
     { etapa: 1, pergunta: 'Qual a sua idade?', resposta: '36-50 anos' },
@@ -41,14 +60,15 @@ const DETALHE: DetalheDaPessoa = {
 }
 
 export default function LabPessoas() {
-  const [fonte, setFonte] = useState<string | null>('quiz_concluiram')
+  const cadastro = new URLSearchParams(location.search).get('tipo') === 'cadastro'
+  const [fonte, setFonte] = useState<string | null>(cadastro ? 'contas' : 'quiz_concluiram')
   const api = useMemo(() => {
-    const lista = gente()
+    const lista = cadastro ? genteDoCadastro() : gente()
     const espera = <T,>(v: T) => new Promise<T>((r) => setTimeout(() => r(v), 300))
     return { pessoas: () => espera(lista), pessoa: () => espera(DETALHE) } as unknown as FunilApi
-  }, [])
+  }, [cadastro])
   return <div className="fe" style={{ minHeight: '100vh', padding: 40 }}>
-    <button type="button" className="fe-btn" onClick={() => setFonte('quiz_concluiram')}>Abrir as pessoas</button>
-    {fonte && <PessoasDoFunil api={api} parceiro="v" de="2026-12-08" ate="2026-12-09" periodo="desde 08/12" fonte={fonte} aoFechar={() => setFonte(null)} />}
+    <button type="button" className="fe-btn" onClick={() => setFonte(cadastro ? 'contas' : 'quiz_concluiram')}>Abrir as pessoas</button>
+    {fonte && <PessoasDoFunil api={api} parceiro="v" de="2026-12-08" ate="2026-12-09" periodo="desde 08/12" fonte={fonte} tipo={cadastro ? 'cadastro' : 'quiz'} aoFechar={() => setFonte(null)} />}
   </div>
 }

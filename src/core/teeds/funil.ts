@@ -129,6 +129,10 @@ export type AcaoNoComprovante = 'desconsiderar' | 'contar' | 'corrigir'
 
 /** 09/12/2026: os passos do funil de quiz + WhatsApp por onde uma pessoa passa (a janela Pessoas do funil). */
 export type PassoDaPessoa = 'chegou' | 'comecou' | 'aprovado' | 'vsl' | 'botao' | 'clicou' | 'conversa' | 'conta' | 'print' | 'print_ok' | 'acesso' | 'boasvindas'
+  // o funil de cadastro (webinário do Naor): quem deixou os dados e até onde foi
+  | 'cadastro' | 'questionario' | 'contaGf' | 'aula' | 'liberado'
+/** Qual lista de pessoas o funil tem: quiz + WhatsApp (Victor) ou cadastro (Naor). */
+export type TipoDeFunilDePessoas = 'quiz' | 'cadastro'
 /** Uma pessoa do funil: visitante do quiz e/ou lead do WhatsApp, com a hora de cada passo (teeds_funil_pessoas). */
 export interface PessoaDoFunil {
   chave: string; visitante: string | null; telefone: string | null
@@ -139,6 +143,9 @@ export interface PessoaDoFunil {
   vslPct: number | null; deposito: number | null
   msgsRecebidas: number | null; msgsEnviadas: number | null; msgsEquipe: number | null
   ultimaEm: string | null
+  /** só no funil de cadastro: de onde o lead veio e o perfil dele */
+  origem?: string | null; meio?: string | null; pagina?: string | null; temperatura?: string | null; pontos?: number | null
+  exCliente?: boolean | null; produtos?: string[]; plano?: string | null; vistoEm?: string | null; acessos?: number | null; notificacoes?: boolean
 }
 export interface DetalheDaPessoa {
   respostas: Array<{ etapa: number; pergunta: string; resposta: string }>
@@ -181,7 +188,7 @@ export interface FunilApi {
   /** A revisão humana: tirar da soma, voltar a contar ou corrigir o valor. */
   revisarComprovante?: (id: string, acao: AcaoNoComprovante, dados?: { valor?: number; moeda?: 'USD' | 'BRL'; nota?: string }) => Promise<void>
   /** 09/12/2026: as pessoas por trás dos números do funil de quiz + WhatsApp, e o detalhe de uma delas. */
-  pessoas?: (parceiro: string, de: string, ate: string) => Promise<PessoaDoFunil[]>
+  pessoas?: (parceiro: string, de: string, ate: string, tipo?: TipoDeFunilDePessoas) => Promise<PessoaDoFunil[]>
   pessoa?: (parceiro: string, visitante: string | null, telefone: string | null) => Promise<DetalheDaPessoa>
   /** A sessão de quem está olhando: o painel do anúncio pede a prévia da própria Meta com ela. */
   sessao?: SessaoTeeds
@@ -341,8 +348,8 @@ export function funilDoBanco(sessao: SessaoTeeds, marca: string = MARCA.id): Fun
     async revisarComprovante(id, acao, dados) {
       await rpc('teeds_funil_comprovante_revisar', { p_id: id, p_acao: acao, p_valor: dados?.valor ?? null, p_moeda: dados?.moeda ?? null, p_nota: dados?.nota ?? null })
     },
-    async pessoas(parceiro, de, ate) {
-      const r = await rpc<any[]>('teeds_funil_pessoas', { p_marca: marca, p_parceiro: parceiro, p_de: de, p_ate: ate })
+    async pessoas(parceiro, de, ate, tipo = 'quiz') {
+      const r = await rpc<any[]>(tipo === 'cadastro' ? 'teeds_funil_pessoas_cadastro' : 'teeds_funil_pessoas', { p_marca: marca, p_parceiro: parceiro, p_de: de, p_ate: ate })
       const num = (v: unknown) => (v == null || v === '' || Number.isNaN(Number(v)) ? null : Number(v))
       return (Array.isArray(r) ? r : []).map((x): PessoaDoFunil => ({
         chave: String(x.k ?? ''), visitante: x.vis ?? null, telefone: x.tel ?? null,
@@ -352,6 +359,8 @@ export function funilDoBanco(sessao: SessaoTeeds, marca: string = MARCA.id): Fun
         t: x.t && typeof x.t === 'object' ? x.t : {},
         vslPct: num(x.vsl_pct), deposito: num(x.dep),
         msgsRecebidas: num(x.m_in), msgsEnviadas: num(x.m_out), msgsEquipe: num(x.m_eq), ultimaEm: x.ult ?? null,
+        origem: x.origem ?? null, meio: x.meio ?? null, pagina: x.pagina ?? null, temperatura: x.temp ?? null, pontos: num(x.pontos),
+        exCliente: x.ex ?? null, produtos: Array.isArray(x.produtos) ? x.produtos.map(String) : [], plano: x.plano ?? null, vistoEm: x.visto ?? null, acessos: num(x.acessos), notificacoes: x.notif === true,
       }))
     },
     async pessoa(parceiro, visitante, telefone) {

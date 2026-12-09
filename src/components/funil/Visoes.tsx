@@ -55,8 +55,9 @@ export function TotaisDoFunil({ numeros, blocos }: { numeros: Numeros; blocos: B
   const dep = whatsMedido(numeros, blocos) ? numeros.wpp_depositos_usd : undefined, depN = numeros.wpp_depositantes ?? 0
   const comDeposito = dep != null
   if (comDeposito) { itens.push(['Depósitos', '', `${depN} ${depN === 1 ? 'comprovante' : 'comprovantes'} · ver`]); vals.push([dep, dolares]) }
-  // 09/12/2026: no funil de quiz, cada cartão abre a lista das pessoas daquele passo
-  const fontes: Array<string | null> = quiz ? ['meta_gasto', 'meta_impressoes', 'meta_cliques', 'quiz_aprovados', 'quiz_concluiram', whatsMedido(numeros, blocos) ? 'wpp_liberados' : null] : []
+  // 09/12/2026: cada cartão abre a lista das pessoas daquele passo (quiz + WhatsApp do Victor, cadastro do Naor)
+  const fontes: Array<string | null> = quiz ? ['meta_gasto', 'meta_impressoes', 'meta_cliques', 'quiz_aprovados', 'quiz_concluiram', whatsMedido(numeros, blocos) ? 'wpp_liberados' : null]
+    : ['meta_gasto', 'meta_impressoes', 'meta_cliques', 'cadastros', 'live', 'liberados']       // funil de cadastro (Naor)
   const abrir = (i: number) => {
     if (comDeposito && i === itens.length - 1) window.dispatchEvent(new CustomEvent('funil:comprovantes'))
     else if (fontes[i]) window.dispatchEvent(new CustomEvent('funil:pessoas', { detail: { fonte: fontes[i] } }))

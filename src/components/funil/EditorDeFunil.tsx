@@ -26,7 +26,7 @@ import { PixelDetalhado, PixelDoCartao, pixelDoBloco, type PixelDoBloco } from '
 import { lerEtapa, pct, reais, dolares } from './leitura'
 import { ComprovantesDoFunil } from './Comprovantes'
 import { PessoasDoFunil, PASSO_DA_FONTE } from './Pessoas'
-import { TotaisDoFunil, VisaoFunil, VisaoPaginas } from './Visoes'
+import { TotaisDoFunil, VisaoFunil, VisaoPaginas, funilDeQuiz } from './Visoes'
 import { TIPO, TIPOS, type Campo, enderecoParaAbrir, txt } from './tipos'
 import { marcarEmUso } from '../../core/atualizacaoSegura'
 import './editor-funil.css'
@@ -105,6 +105,21 @@ function donoDoBloco(o: Bloco, todos: Record<string, Bloco>): string | null {
   }
   return dono?.id ?? null
 }
+/** 09/12/2026: a barra do funil tem dois desenhos. No celular fica como estava; na tela larga vira duas linhas organizadas. */
+const TELA_ESTREITA = '(max-width: 760px), (pointer: coarse) and (max-height: 520px)'
+function useTelaLarga() {
+  const [larga, setLarga] = useState(() => typeof window === 'undefined' || !window.matchMedia(TELA_ESTREITA).matches)
+  useEffect(() => {
+    const m = window.matchMedia(TELA_ESTREITA)
+    const f = () => setLarga(!m.matches)
+    f(); m.addEventListener('change', f); return () => m.removeEventListener('change', f)
+  }, [])
+  return larga
+}
+const ILapis = () => <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z" /><path d="m13.5 6.5 4 4" /></svg>
+const ILixo = () => <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" /></svg>
+const ICheia = ({ sair }: { sair?: boolean }) => <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={sair ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'} /></svg>
+
 const hojeMenos = (d: number) => { const t = new Date(Date.now() - d * 864e5); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}` }
 const INTEIRO = (n: number) => Math.round(n).toLocaleString('pt-BR')
 const FMT_REAIS = (n: number) => `R$ ${Math.round(n).toLocaleString('pt-BR')}`
@@ -351,6 +366,8 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   const inicio = desdeDoMapa && desdeDoMapa > hojeMenos(periodo - 1) ? desdeDoMapa : hojeMenos(periodo - 1)
   // 09/12/2026: a janela dos comprovantes de depósito (abre no número "em depósitos" da etapa) e o pedido de refazer os números depois de uma conferência
   const [comprovantes, setComprovantes] = useState(false)
+  const telaLarga = useTelaLarga()
+  const [ajuda, setAjuda] = useState(false)
   const [refazNumeros, setRefazNumeros] = useState(0)
   // 09/12/2026: a janela das pessoas por trás de cada número (abre no clique de qualquer métrica do funil de quiz + WhatsApp)
   const [pessoasDa, setPessoasDa] = useState<string | null>(null)
@@ -1064,7 +1081,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   </div>
 
   return <ParceiroDoFunil.Provider value={mapa?.parceiro ?? null}><div ref={raiz} className={`fe ${sel && visao === 'quadro' ? 'com-painel' : ''} ${cheia ? 'cheia' : ''}`}>
-    <div className="fe-barra">
+    <div className={`fe-barra ${telaLarga ? 'fe-b2' : ''}`}>
       <SeletorDeFontes mapas={mapas} atual={mapa} contagem={contagemViva} aoEscolher={escolherFonte}
         ativaForcada={visao === 'emails' ? 'email' : null}
         automatica={api.emails ? { fonte: 'email', nome: 'E-mails enviados', detalhe: emailsEnviados ? `${emailsEnviados.tipos.reduce((a, t) => a + t.enviados, 0).toLocaleString('pt-BR')} enviados no período` : 'Ao vivo, desde 08/12' } : null}
@@ -1077,10 +1094,10 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
             <option value="__novo">+ Novo funil em branco ({fonteDoFunil.nome})</option>
             <option value="__modelo">+ Novo a partir do modelo do Naor</option>
           </select>}
-        <button className="fe-btn icone" title="Renomear" onClick={() => setRenomeando(true)}>✎</button>
+        <button className="fe-btn icone" title="Renomear o funil" aria-label="Renomear o funil" onClick={() => setRenomeando(true)}><ILapis /></button>
         {confirmarApagarMapa && mapa
           ? <span className="fe-confirma">Apagar "{mapa.nome}" e todos os blocos? <button className="fe-btn perigo" onClick={() => { setConfirmarApagarMapa(false); void comSalvar(api.apagarMapa(mapa.id)).then(() => { const resto = mapas.filter((x) => x.id !== mapa.id); setMapas(resto); setMapaId(resto[0]?.id ?? null); setBlocos({}); setLigacoes({}) }).catch(falhou) }}>Apagar</button><button className="fe-btn" onClick={() => setConfirmarApagarMapa(false)}>Cancelar</button></span>
-          : <button className="fe-btn icone" title="Apagar este funil" onClick={() => setConfirmarApagarMapa(true)}>🗑</button>}
+          : <button className="fe-btn icone" title="Apagar este funil" aria-label="Apagar este funil" onClick={() => setConfirmarApagarMapa(true)}><ILixo /></button>}
       </div>
       <div className="fe-visoes" role="tablist" aria-label="Visão">
         {([['quadro', 'Quadro'], ['funil', 'Funil e números'], ['paginas', 'Páginas e mensagens'], ...(api.retencao && medida ? [['vsl', 'Retenção da VSL']] as const : []), ...(api.emails ? [['emails', 'E-mails']] as const : [])] as const).map(([v, nome]) => <button key={v} role="tab" aria-selected={visao === v} className={visao === v ? 'on' : ''} onClick={() => setVisao(v)}>{nome}</button>)}
@@ -1095,7 +1112,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
           {etapas.map((b) => <option key={b.id} value={b.id}>{b.titulo}</option>)}
         </select>
       </div>
-      <div className="fe-grupo fe-g-numeros">
+      {!telaLarga && <div className="fe-grupo fe-g-numeros">
         {parceiros.length > 1 && <select className="fe-sel" value={parceiro} onChange={(e) => setParceiro(e.target.value)} aria-label="Números de">{parceiros.map((p) => <option key={p.codigo} value={p.codigo}>{p.nome}</option>)}</select>}
         <select className="fe-sel" value={periodo} onChange={(e) => setPeriodo(Number(e.target.value))} aria-label="Período dos números">
           <option value={1}>Hoje</option><option value={7}>Últimos 7 dias</option><option value={30}>Últimos 30 dias</option><option value={90}>Últimos 90 dias</option>
@@ -1103,17 +1120,61 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
         {desdeDoMapa && inicio === desdeDoMapa && <span className="fe-desde" title="Este funil começou do zero nesse dia: os números antigos não entram">Contando desde {desdeDoMapa.slice(8, 10)}/{desdeDoMapa.slice(5, 7)}</span>}
         <button className={`fe-btn ${cheia ? 'on' : ''}`} title="Tecla F" onClick={alternarCheia}>{cheia ? '⤡ Sair da tela cheia' : '⤢ Tela cheia'}</button>
         <span className={`fe-salvo ${salvando > 0 ? 'on' : ''}`}>{salvando > 0 ? 'Salvando…' : 'Tudo salvo'}</span>
-      </div>
+      </div>}
     </div>
 
-    <div className="fe-legenda">
-      {(Object.keys(NOME_DA_SITUACAO) as Situacao[]).map((s) => <span key={s} className={`fe-sit ${s}`}>{NOME_DA_SITUACAO[s]} · {contagem[s] ?? 0}</span>)}
-      <span className="fe-dica">{roda === 'zoom' ? 'Role para aproximar · arraste o fundo para andar' : 'Role para andar · Ctrl/⌘ + rolar para aproximar'} · clique no nome da etapa para ir até ela (2 cliques edita) · F tela cheia · 0 enquadra</span>
-      <button className="fe-btn mini fe-so-mouse" onClick={() => setRoda((r) => (r === 'zoom' ? 'mover' : 'zoom'))}>{roda === 'zoom' ? 'Rolar: aproxima' : 'Rolar: move'}</button>
-      <button className="fe-btn mini" onClick={() => void organizar()}>Organizar</button>
-      <button className={`fe-btn mini ${movimento ? 'on' : ''}`} onClick={() => { gravar('funil-movimento-celular', 'escolhido'); setMovimento((m) => !m) }}>{movimento ? 'Movimento: ligado' : 'Movimento: parado'}</button>
-      {medida && <span className="fe-aovivo-sel" title="Os números buscam de novo a cada 30 segundos"><i />Ao vivo{atualizado ? ` · ${atualizado.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : ''}</span>}
-    </div>
+    {telaLarga
+      // tela larga: uma faixa só, em três grupos com nome (números · blocos · quadro); as dicas viram o botão de ajuda
+      ? <div className="fe-legenda fe-faixa">
+        <div className="fe-fx-grupo">
+          <small>Números</small>
+          {parceiros.length > 1 && <select className="fe-sel" value={parceiro} onChange={(e) => setParceiro(e.target.value)} aria-label="Números de">{parceiros.map((p) => <option key={p.codigo} value={p.codigo}>{p.nome}</option>)}</select>}
+          <select className="fe-sel" value={periodo} onChange={(e) => setPeriodo(Number(e.target.value))} aria-label="Período dos números">
+            <option value={1}>Hoje</option><option value={7}>Últimos 7 dias</option><option value={30}>Últimos 30 dias</option><option value={90}>Últimos 90 dias</option>
+          </select>
+          {desdeDoMapa && inicio === desdeDoMapa && <span className="fe-desde" title="Este funil começou do zero nesse dia: os números antigos não entram">Desde {desdeDoMapa.slice(8, 10)}/{desdeDoMapa.slice(5, 7)}</span>}
+          {medida && <span className="fe-aovivo-sel" title="Os números buscam de novo a cada 30 segundos"><i />Ao vivo{atualizado ? ` · ${atualizado.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : ''}</span>}
+        </div>
+        <div className="fe-fx-grupo">
+          <small>Blocos</small>
+          {(Object.keys(NOME_DA_SITUACAO) as Situacao[]).filter((x) => (contagem[x] ?? 0) > 0).map((x) => <span key={x} className={`fe-sit ${x}`}>{NOME_DA_SITUACAO[x]} · {contagem[x]}</span>)}
+          {(Object.keys(NOME_DA_SITUACAO) as Situacao[]).every((x) => !(contagem[x] ?? 0)) && <span className="fe-fx-vazio">Nenhum ainda</span>}
+        </div>
+        <div className="fe-fx-grupo fe-fx-fim">
+          <small>Quadro</small>
+          <div className="fe-seg fe-so-mouse" role="group" aria-label="O que a rolagem do mouse faz">
+            <button type="button" className={roda === 'zoom' ? 'on' : ''} onClick={() => setRoda('zoom')} title="A rolagem aproxima e afasta">Rolar aproxima</button>
+            <button type="button" className={roda === 'mover' ? 'on' : ''} onClick={() => setRoda('mover')} title="A rolagem anda pelo quadro">Rolar move</button>
+          </div>
+          <button className="fe-btn mini" onClick={() => void organizar()} title="Alinha os blocos de cada etapa">Organizar</button>
+          <button className={`fe-btn mini fe-chave ${movimento ? 'on' : ''}`} aria-pressed={movimento} onClick={() => { gravar('funil-movimento-celular', 'escolhido'); setMovimento((m) => !m) }} title="Liga ou desliga a animação das pessoas andando pelo funil"><i />Movimento</button>
+          <button className={`fe-btn mini ${cheia ? 'on' : ''}`} title="Tela cheia (tecla F)" onClick={alternarCheia}><ICheia sair={cheia} />{cheia ? 'Sair' : 'Tela cheia'}</button>
+          <div className="fe-ajuda-ancora">
+            <button className={`fe-btn mini icone ${ajuda ? 'on' : ''}`} aria-label="Atalhos do quadro" aria-expanded={ajuda} title="Atalhos do quadro" onClick={() => setAjuda((a) => !a)}>?</button>
+            {ajuda && <div className="fe-ajuda" role="dialog" aria-label="Atalhos do quadro" onPointerDown={(e) => e.stopPropagation()}>
+              <b>Atalhos do quadro</b>
+              <ul>
+                <li><kbd>Rolagem</kbd>{roda === 'zoom' ? 'aproxima e afasta' : 'anda pelo quadro (Ctrl/⌘ + rolagem aproxima)'}</li>
+                <li><kbd>Arrastar o fundo</kbd>anda pelo quadro</li>
+                <li><kbd>Clique no nome da etapa</kbd>vai até ela</li>
+                <li><kbd>2 cliques</kbd>abre a edição</li>
+                <li><kbd>Clique num número</kbd>mostra as pessoas</li>
+                <li><kbd>F</kbd>tela cheia</li>
+                <li><kbd>0</kbd>enquadra tudo</li>
+              </ul>
+            </div>}
+          </div>
+          <span className={`fe-salvo ${salvando > 0 ? 'on' : ''}`}><i />{salvando > 0 ? 'Salvando…' : 'Tudo salvo'}</span>
+        </div>
+      </div>
+      : <div className="fe-legenda">
+        {(Object.keys(NOME_DA_SITUACAO) as Situacao[]).map((s) => <span key={s} className={`fe-sit ${s}`}>{NOME_DA_SITUACAO[s]} · {contagem[s] ?? 0}</span>)}
+        <span className="fe-dica">{roda === 'zoom' ? 'Role para aproximar · arraste o fundo para andar' : 'Role para andar · Ctrl/⌘ + rolar para aproximar'} · clique no nome da etapa para ir até ela (2 cliques edita) · F tela cheia · 0 enquadra</span>
+        <button className="fe-btn mini fe-so-mouse" onClick={() => setRoda((r) => (r === 'zoom' ? 'mover' : 'zoom'))}>{roda === 'zoom' ? 'Rolar: aproxima' : 'Rolar: move'}</button>
+        <button className="fe-btn mini" onClick={() => void organizar()}>Organizar</button>
+        <button className={`fe-btn mini ${movimento ? 'on' : ''}`} onClick={() => { gravar('funil-movimento-celular', 'escolhido'); setMovimento((m) => !m) }}>{movimento ? 'Movimento: ligado' : 'Movimento: parado'}</button>
+        {medida && <span className="fe-aovivo-sel" title="Os números buscam de novo a cada 30 segundos"><i />Ao vivo{atualizado ? ` · ${atualizado.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : ''}</span>}
+      </div>}
 
     {visao === 'funil' && <VisaoFunil blocos={lista} numeros={numeros} aoAbrir={(b) => { setVisao('quadro'); setSel({ tipo: 'bloco', id: b.id }); window.setTimeout(() => irPara(b), 60) }} />}
     {visao === 'paginas' && <VisaoPaginas blocos={lista} aoAbrir={(b) => { setVisao('quadro'); setSel({ tipo: 'bloco', id: b.id }); setAba('editar'); window.setTimeout(() => irPara(b), 60) }} />}
@@ -1180,7 +1241,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
         <button className="fe-btn perigo" onClick={() => void apagarLigacao(selLig.id)}>Apagar a ligação</button>
       </div>}
     </div>
-    {pessoasDa && api.pessoas && <PessoasDoFunil api={api} parceiro={parceiro} de={inicio} ate={hojeMenos(0)} fonte={pessoasDa}
+    {pessoasDa && api.pessoas && <PessoasDoFunil api={api} parceiro={parceiro} de={inicio} ate={hojeMenos(0)} fonte={pessoasDa} tipo={funilDeQuiz(lista) ? 'quiz' : 'cadastro'}
       periodo={`desde ${inicio.slice(8, 10)}/${inicio.slice(5, 7)}`} aoFechar={() => setPessoasDa(null)} />}
     {comprovantes && api.comprovantes && <ComprovantesDoFunil api={api} parceiro={parceiro} de={inicio} ate={hojeMenos(0)}
       periodo={`desde ${inicio.slice(8, 10)}/${inicio.slice(5, 7)}`} aoFechar={() => setComprovantes(false)} aoMudar={() => setRefazNumeros((n) => n + 1)} />}
