@@ -34,7 +34,10 @@ begin
       left join public.clientes c on c.marca = p_marca and lower(c.email) = l0.email_normalizado
   )
   select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
-      'k', x.id, 'tel', nullif(regexp_replace(coalesce(x.telefone_normalizado, x.telefone, ''), '\D', '', 'g'), ''),
+      'k', x.id,
+      -- telefone sem o 55 (10 ou 11 dígitos) ganha o código do Brasil, para a tela formatar e o link do WhatsApp abrir
+      'tel', (select case when length(t.tel_limpo) in (10, 11) then '55' || t.tel_limpo else nullif(t.tel_limpo, '') end
+                from (select regexp_replace(coalesce(x.telefone_normalizado, x.telefone, ''), '\D', '', 'g') tel_limpo) t),
       'nome', nullif(x.nome, ''), 'email', nullif(x.email, ''), 'uid', x.user_id,
       'an', case when x.de_anuncio then x.anuncio end,
       'an_nome', case when x.de_anuncio then an.dados->>'nome' end,
