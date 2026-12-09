@@ -55,12 +55,19 @@ export function TotaisDoFunil({ numeros, blocos }: { numeros: Numeros; blocos: B
   const dep = whatsMedido(numeros, blocos) ? numeros.wpp_depositos_usd : undefined, depN = numeros.wpp_depositantes ?? 0
   const comDeposito = dep != null
   if (comDeposito) { itens.push(['Depósitos', '', `${depN} ${depN === 1 ? 'comprovante' : 'comprovantes'} · ver`]); vals.push([dep, dolares]) }
+  // 09/12/2026: no funil de quiz, cada cartão abre a lista das pessoas daquele passo
+  const fontes: Array<string | null> = quiz ? ['meta_gasto', 'meta_impressoes', 'meta_cliques', 'quiz_aprovados', 'quiz_concluiram', whatsMedido(numeros, blocos) ? 'wpp_liberados' : null] : []
+  const abrir = (i: number) => {
+    if (comDeposito && i === itens.length - 1) window.dispatchEvent(new CustomEvent('funil:comprovantes'))
+    else if (fontes[i]) window.dispatchEvent(new CustomEvent('funil:pessoas', { detail: { fonte: fontes[i] } }))
+  }
   return <div className="fe-totais" style={comDeposito ? { ['--fe-colunas' as string]: 7 } : undefined}>{itens.map(([r, , d], i) => {
     const miolo = <><small>{r}</small><b><Conta v={vals[i][0]} fmt={vals[i][1]} dur={1200} /></b>{d && <span>{d}</span>}</>
-    return comDeposito && i === itens.length - 1
-      ? <div key={r} role="button" tabIndex={0} className="fe-total-abre" title="Ver cada comprovante de depósito"
-          onPointerDown={(e) => e.stopPropagation()} onClick={() => window.dispatchEvent(new CustomEvent('funil:comprovantes'))}
-          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); window.dispatchEvent(new CustomEvent('funil:comprovantes')) } }}>{miolo}</div>
+    const deposito = comDeposito && i === itens.length - 1
+    return deposito || fontes[i]
+      ? <div key={r} role="button" tabIndex={0} className={deposito ? 'fe-total-abre' : 'fe-kpi-pessoas'} title={deposito ? 'Ver cada comprovante de depósito' : 'Ver as pessoas deste número'}
+          onPointerDown={(e) => e.stopPropagation()} onClick={() => abrir(i)}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrir(i) } }}>{miolo}</div>
       : <div key={r}>{miolo}</div>
   })}</div>
 }

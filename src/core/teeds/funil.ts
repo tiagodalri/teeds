@@ -127,6 +127,26 @@ export interface ComprovanteDoFunil {
 }
 export type AcaoNoComprovante = 'desconsiderar' | 'contar' | 'corrigir'
 
+/** 09/12/2026: os passos do funil de quiz + WhatsApp por onde uma pessoa passa (a janela Pessoas do funil). */
+export type PassoDaPessoa = 'chegou' | 'comecou' | 'aprovado' | 'vsl' | 'botao' | 'clicou' | 'conversa' | 'conta' | 'print' | 'print_ok' | 'acesso' | 'boasvindas'
+/** Uma pessoa do funil: visitante do quiz e/ou lead do WhatsApp, com a hora de cada passo (teeds_funil_pessoas). */
+export interface PessoaDoFunil {
+  chave: string; visitante: string | null; telefone: string | null
+  nome: string | null; nomeWhatsapp: string | null; email: string | null; userId: string | null
+  anuncio: string | null; anuncioNome: string | null; conjunto: string | null; campanha: string | null
+  dispositivo: string | null; navegador: string | null; visitas: number | null
+  t: Partial<Record<PassoDaPessoa | 'email', string>>
+  vslPct: number | null; deposito: number | null
+  msgsRecebidas: number | null; msgsEnviadas: number | null; msgsEquipe: number | null
+  ultimaEm: string | null
+}
+export interface DetalheDaPessoa {
+  respostas: Array<{ etapa: number; pergunta: string; resposta: string }>
+  primeiraMsg: string | null
+  comprovantes: Array<{ id: string; caminho: string | null; mime: string | null; situacao: string | null; recebidoEm: string | null }>
+  visitas: number | null; primeiraVisitaEm: string | null; lembrete2h: string | null; lembrete20h: string | null
+}
+
 export interface FunilApi {
   listarMapas: () => Promise<Mapa[]>
   criarMapa: (nome: string, parceiro: string | null, fonte?: string) => Promise<Mapa>
@@ -160,6 +180,9 @@ export interface FunilApi {
   arquivoDoComprovante?: (caminho: string) => Promise<string>
   /** A revisão humana: tirar da soma, voltar a contar ou corrigir o valor. */
   revisarComprovante?: (id: string, acao: AcaoNoComprovante, dados?: { valor?: number; moeda?: 'USD' | 'BRL'; nota?: string }) => Promise<void>
+  /** 09/12/2026: as pessoas por trás dos números do funil de quiz + WhatsApp, e o detalhe de uma delas. */
+  pessoas?: (parceiro: string, de: string, ate: string) => Promise<PessoaDoFunil[]>
+  pessoa?: (parceiro: string, visitante: string | null, telefone: string | null) => Promise<DetalheDaPessoa>
   /** A sessão de quem está olhando: o painel do anúncio pede a prévia da própria Meta com ela. */
   sessao?: SessaoTeeds
   /** Ao vivo: o que outra pessoa muda chega aqui. Devolve a função que fecha. */
@@ -317,6 +340,30 @@ export function funilDoBanco(sessao: SessaoTeeds, marca: string = MARCA.id): Fun
     },
     async revisarComprovante(id, acao, dados) {
       await rpc('teeds_funil_comprovante_revisar', { p_id: id, p_acao: acao, p_valor: dados?.valor ?? null, p_moeda: dados?.moeda ?? null, p_nota: dados?.nota ?? null })
+    },
+    async pessoas(parceiro, de, ate) {
+      const r = await rpc<any[]>('teeds_funil_pessoas', { p_marca: marca, p_parceiro: parceiro, p_de: de, p_ate: ate })
+      const num = (v: unknown) => (v == null || v === '' || Number.isNaN(Number(v)) ? null : Number(v))
+      return (Array.isArray(r) ? r : []).map((x): PessoaDoFunil => ({
+        chave: String(x.k ?? ''), visitante: x.vis ?? null, telefone: x.tel ?? null,
+        nome: x.nome ?? null, nomeWhatsapp: x.nome_wpp ?? null, email: x.email ?? null, userId: x.uid ?? null,
+        anuncio: x.an ?? null, anuncioNome: x.an_nome ?? null, conjunto: x.conj ?? null, campanha: x.camp ?? null,
+        dispositivo: x.disp ?? null, navegador: x.nav ?? null, visitas: num(x.visitas),
+        t: x.t && typeof x.t === 'object' ? x.t : {},
+        vslPct: num(x.vsl_pct), deposito: num(x.dep),
+        msgsRecebidas: num(x.m_in), msgsEnviadas: num(x.m_out), msgsEquipe: num(x.m_eq), ultimaEm: x.ult ?? null,
+      }))
+    },
+    async pessoa(parceiro, visitante, telefone) {
+      const r = await rpc<any>('teeds_funil_pessoa', { p_marca: marca, p_parceiro: parceiro, p_visitante: visitante, p_telefone: telefone })
+      const lista = (v: unknown): any[] => (Array.isArray(v) ? v : [])
+      return {
+        respostas: lista(r?.respostas).map((x) => ({ etapa: Number(x.etapa) || 0, pergunta: String(x.pergunta ?? ''), resposta: String(x.resposta ?? '') })),
+        primeiraMsg: r?.primeira_msg ?? null,
+        comprovantes: lista(r?.comprovantes).map((x) => ({ id: String(x.id), caminho: x.caminho ?? null, mime: x.mime ?? null, situacao: x.situacao ?? null, recebidoEm: x.recebido_em ?? null })),
+        visitas: r?.visitante?.visitas ?? null, primeiraVisitaEm: r?.visitante?.primeira_em ?? null,
+        lembrete2h: r?.lembretes?.h2 ?? null, lembrete20h: r?.lembretes?.h20 ?? null,
+      }
     },
     async retencao(parceiro, de, ate) {
       const r = await rpc<RetencaoDaVsl>('teeds_vsl_retencao', { p_marca: marca, p_parceiro: parceiro, p_de: de, p_ate: ate })

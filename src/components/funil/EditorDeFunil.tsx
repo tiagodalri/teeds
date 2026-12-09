@@ -25,6 +25,7 @@ import { BarraDaMeta, Conta } from './Vivo'
 import { PixelDetalhado, PixelDoCartao, pixelDoBloco, type PixelDoBloco } from './Pixel'
 import { lerEtapa, pct, reais, dolares } from './leitura'
 import { ComprovantesDoFunil } from './Comprovantes'
+import { PessoasDoFunil, PASSO_DA_FONTE } from './Pessoas'
 import { TotaisDoFunil, VisaoFunil, VisaoPaginas } from './Visoes'
 import { TIPO, TIPOS, type Campo, enderecoParaAbrir, txt } from './tipos'
 import './editor-funil.css'
@@ -337,9 +338,13 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   // 09/12/2026: a janela dos comprovantes de depósito (abre no número "em depósitos" da etapa) e o pedido de refazer os números depois de uma conferência
   const [comprovantes, setComprovantes] = useState(false)
   const [refazNumeros, setRefazNumeros] = useState(0)
+  // 09/12/2026: a janela das pessoas por trás de cada número (abre no clique de qualquer métrica do funil de quiz + WhatsApp)
+  const [pessoasDa, setPessoasDa] = useState<string | null>(null)
   useEffect(() => {
     const f = () => setComprovantes(true)
-    window.addEventListener('funil:comprovantes', f); return () => window.removeEventListener('funil:comprovantes', f)
+    const g = (e: Event) => { const fonte = (e as CustomEvent<{ fonte?: string }>).detail?.fonte; if (fonte) setPessoasDa(fonte) }
+    window.addEventListener('funil:comprovantes', f); window.addEventListener('funil:pessoas', g)
+    return () => { window.removeEventListener('funil:comprovantes', f); window.removeEventListener('funil:pessoas', g) }
   }, [])
   // números do período, ao vivo: buscam de novo a cada 30 s; o que subiu acende por uns segundos
   useEffect(() => {
@@ -1158,6 +1163,8 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
         <button className="fe-btn perigo" onClick={() => void apagarLigacao(selLig.id)}>Apagar a ligação</button>
       </div>}
     </div>
+    {pessoasDa && api.pessoas && <PessoasDoFunil api={api} parceiro={parceiro} de={inicio} ate={hojeMenos(0)} fonte={pessoasDa}
+      periodo={`desde ${inicio.slice(8, 10)}/${inicio.slice(5, 7)}`} aoFechar={() => setPessoasDa(null)} />}
     {comprovantes && api.comprovantes && <ComprovantesDoFunil api={api} parceiro={parceiro} de={inicio} ate={hojeMenos(0)}
       periodo={`desde ${inicio.slice(8, 10)}/${inicio.slice(5, 7)}`} aoFechar={() => setComprovantes(false)} aoMudar={() => setRefazNumeros((n) => n + 1)} />}
   </div></ParceiroDoFunil.Provider>
@@ -1256,12 +1263,19 @@ function EtapaCab({ b, numeros, subiu }: { b: Bloco; numeros: Numeros; subiu: Re
   const fonte = typeof b.conteudo.entrada === 'string' ? b.conteudo.entrada : ''
   const acesa = fonte && subiu[fonte] && Date.now() - subiu[fonte] < 6000
   const desc = typeof b.conteudo.descricao === 'string' ? b.conteudo.descricao : ''
+  // 09/12/2026: o número abre a lista das pessoas daquele passo (só as fontes que têm gente por trás)
+  const abre = (f: unknown) => (typeof f === 'string' && PASSO_DA_FONTE[f] ? {
+    role: 'button', tabIndex: 0, title: 'Ver as pessoas deste número',
+    onPointerDown: (e: { stopPropagation: () => void }) => e.stopPropagation(),
+    onClick: (e: { stopPropagation: () => void }) => { e.stopPropagation(); window.dispatchEvent(new CustomEvent('funil:pessoas', { detail: { fonte: f } })) },
+  } : {})
+  const cls = (f: unknown) => (typeof f === 'string' && PASSO_DA_FONTE[f] ? 'fe-kpi-pessoas' : '')
   return <div className="fe-etapa-cab">
-    {l && l.entrada != null && <span className={`fe-etapa-gente ${acesa ? 'acesa' : ''}`}><i /><Conta v={l.entrada} fmt={INTEIRO} /> <small>pessoas nesta etapa</small></span>}
+    {l && l.entrada != null && <span className={`fe-etapa-gente ${acesa ? 'acesa' : ''} ${cls(b.conteudo.entrada)}`} {...abre(b.conteudo.entrada)}><i /><Conta v={l.entrada} fmt={INTEIRO} /> <small>pessoas nesta etapa</small></span>}
     <b>{b.titulo}</b>{b.subtitulo && <small>{b.subtitulo}</small>}
     {l && <div className={`fe-etapa-kpis tom-${l.tom}`}>
-      <span><em><Conta v={l.entrada} fmt={INTEIRO} /></em>{l.rotuloEntrada}</span>
-      {!l.mesmaFonte && <span><em><Conta v={l.saida} fmt={INTEIRO} /></em>{l.rotuloSaida}</span>}
+      <span className={cls(b.conteudo.entrada)} {...abre(b.conteudo.entrada)}><em><Conta v={l.entrada} fmt={INTEIRO} /></em>{l.rotuloEntrada}</span>
+      {!l.mesmaFonte && <span className={cls(b.conteudo.saida)} {...abre(b.conteudo.saida)}><em><Conta v={l.saida} fmt={INTEIRO} /></em>{l.rotuloSaida}</span>}
       {l.conversao != null && <span className="conv"><em><Conta v={l.conversao} fmt={pct} /></em>{l.meta != null ? `meta ${pct(l.meta)}` : 'conversão'}</span>}
       {l.acimaDaEntrada && <span className="outras"><em>+ outras origens</em>conversão não medível</span>}
       {l.custo != null && <span><em><Conta v={l.custo} fmt={reais} /></em>por {typeof b.conteudo.rotuloCusto === 'string' ? b.conteudo.rotuloCusto : 'resultado'}</span>}

@@ -111,6 +111,7 @@ const LabInicio = lazy(() => import('./components/inicio/LabInicio'))
 const LabOrganizacao = lazy(() => import('./components/organizacao/LabOrganizacao'))
 const LabFunil = lazy(() => import('./components/funil/LabFunil'))
 const LabComprovantes = lazy(() => import('./components/funil/LabComprovantes'))
+const LabPessoas = lazy(() => import('./components/funil/LabPessoas'))
 const LabPlanos = lazy(() => import('./components/LabPlanos'))
 const LabCarteira = lazy(() => import('./components/LabCarteira'))
 function LabSeletor() {
@@ -815,6 +816,8 @@ function Laboratorio() {
   if (qual === 'funil') return <Suspense fallback={null}><LabFunil /></Suspense>
   // ?tela=comprovantes: a janela dos comprovantes de depósito do funil (09/12/2026), com anexos de mentira
   if (qual === 'comprovantes') return <Suspense fallback={null}><LabComprovantes /></Suspense>
+  // ?tela=pessoas: a janela das pessoas por trás de cada número do funil (09/12/2026), com gente de mentira
+  if (qual === 'pessoas') return <Suspense fallback={null}><LabPessoas /></Suspense>
   // ?tela=planos: Administração > Planos com o banco de mentira
   if (qual === 'planos') return <Suspense fallback={null}><LabPlanos /></Suspense>
   // ?tela=carteira (&sem=1): a carteira da Deriv, com e sem a permissão `payment`
