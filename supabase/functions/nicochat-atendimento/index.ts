@@ -326,6 +326,8 @@ Regras:
 - "recusado": conta DEMO/virtual (ex.: "Demo", "Virtual", saldo 10.000,00 USD de demonstração), saldo zero, ou imagem que não tem relação com depósito (selfie, figurinha, meme, outra tela).
 - "duvida": parece depósito mas está ilegível, cortado, sem destino claro, com sinais de edição ou qualquer incerteza. Na dúvida, "duvida" (a equipe confere).
 - Tela de ERRO, aviso de verificação, pedido de documentos ou depósito recusado/pendente na Deriv ou no banco: veredito "duvida" e tipo "erro_ou_verificacao" (o lead está pedindo ajuda; a equipe responde).
+- NÃO prova depósito, e portanto é "duvida" (a equipe confere): tela da Binary.com (plataforma antiga, desativada); extrato ou lista de transações que só mostra retiradas/saques; tela com data visível antiga (mais de 3 dias antes de hoje); print que parece ser de outra pessoa ou reaproveitado. Diga no motivo o que você viu.
+- Em "valor" e "moeda": no comprovante, o valor depositado e a moeda dele (BRL para reais); no print de saldo, o saldo total da conta real e a moeda dele. Nunca some valores nem use saldo de conta demo.
 O valor mínimo da corretora é 10 dólares, mas NÃO recuse por valor baixo: só registre o valor.
 O comprovante pode chegar como imagem ou como arquivo PDF (o que o banco ou a corretora geram): vale igual. Onde este texto diz "imagem", leia "imagem ou PDF".
 Em "motivo", explique em uma frase curta, em português, por que deu esse veredito.
@@ -337,7 +339,7 @@ async function conferirPrint(imagem: { base64: string; tipo: string }) {
   // 08/12/2026: o Pix para a Deriv cai numa instituição de pagamento, e o comprovante do banco não fala "Deriv"
   // (o 1º PDF de verdade, R$ 100 para a Attrus, ficou em dúvida). A lista é trocável em config_servicos.
   const recebedores = ((await config()).NICOCHAT_RECEBEDORES_PIX || 'Attrus Instituição de Pagamento S.A.').trim()
-  const SISTEMA_PRINT = SISTEMA_PRINT_BASE + `\nNo Brasil, o Pix para a Deriv é recebido por uma instituição de pagamento intermediária, então o comprovante do banco NÃO traz o nome "Deriv". Recebedores conhecidos dos depósitos na Deriv: ${recebedores}. Comprovante de Pix para um desses recebedores, com valor e data, vale como comprovante de depósito: "aprovado", tipo "comprovante_deposito". Pix para pessoa física ou para empresa sem relação com esses recebedores: "duvida".`
+  const SISTEMA_PRINT = SISTEMA_PRINT_BASE + `\nNo Brasil, o Pix para a Deriv é recebido por uma instituição de pagamento intermediária, então o comprovante do banco NÃO traz o nome "Deriv". Recebedores conhecidos dos depósitos na Deriv: ${recebedores}. Comprovante de Pix para um desses recebedores, com valor e data, vale como comprovante de depósito: "aprovado", tipo "comprovante_deposito". Pix para pessoa física ou para empresa sem relação com esses recebedores: "duvida".\nHoje é ${new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: 'long', year: 'numeric' })} (horário de Brasília).`
   // a OpenAI primeiro, quando ligada; se falhar, segue a fila de sempre (Gemini e, de reserva, o Claude)
   let erroOpenai = ''
   if (await usaOpenAI()) {
@@ -372,7 +374,7 @@ async function conferirPrint(imagem: { base64: string; tipo: string }) {
 const TIPO_NAO_ACEITO = 'arquivo que não é imagem nem PDF'
 /** Baixa o print (imagem) ou o comprovante em PDF (08/12/2026: lead que manda o PDF do banco em vez da foto da tela).
  *  arquivo = a mensagem veio como arquivo: só serve se for PDF ou imagem de verdade (confere pelos primeiros bytes). */
-async function baixarImagem(url: string, arquivo = false): Promise<{ base64: string; tipo: string }> {
+async function baixarImagem(url: string, arquivo = false): Promise<{ base64: string; tipo: string; bytes: Uint8Array }> {
   const r = await fetch(url)
   if (!r.ok) throw new Error(`imagem ${r.status}`)
   const buf = new Uint8Array(await r.arrayBuffer())
@@ -387,7 +389,45 @@ async function baixarImagem(url: string, arquivo = false): Promise<{ base64: str
   }
   let bin = ''
   for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000))
-  return { base64: btoa(bin), tipo }
+  return { base64: btoa(bin), tipo, bytes: buf }
+}
+
+/**
+ * 09/12/2026: guarda cada print/PDF que o lead manda. O endereço que o WhatsApp dá é temporário, e o Tiago quer abrir
+ * o anexo de cada depósito na janela do Admin › Funil (um print de teste de US$ 2.711 tinha entrado na soma).
+ * O arquivo vai para o bucket privado wpp-comprovantes e a leitura da I.A. para wpp_comprovantes.
+ * Nunca atrapalha a conferência: qualquer falha aqui só fica no registro.
+ */
+async function arquivarComprovante(p: {
+  tel: string; user_ns: string; nome: string; parceiro: string; mid: string; ts: number; url: string
+  anexo: { tipo: string; bytes: Uint8Array } | null; veredito: any
+}): Promise<{ ok: boolean; caminho: string | null; erro?: string }> {
+  try {
+    const mid = (p.mid || `sem-id-${p.ts || Math.floor(Date.now() / 1000)}`).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 80)
+    const quando = Number(p.ts) > 0 ? new Date(Number(p.ts) * 1000) : new Date()
+    let caminho: string | null = null, erro = ''
+    if (p.anexo) {
+      const ext = p.anexo.tipo === 'application/pdf' ? 'pdf' : (p.anexo.tipo.split('/')[1] || 'jpg').replace('jpeg', 'jpg')
+      const destino = `globalfly/${(p.parceiro || 'v').replace(/[^a-z0-9]/gi, '') || 'v'}/${p.tel}/${Math.floor(quando.getTime() / 1000)}-${mid}.${ext}`
+      const r = await fetch(`${SUPABASE_URL}/storage/v1/object/wpp-comprovantes/${destino}`, {
+        method: 'POST', headers: { apikey: SERVICO, Authorization: `Bearer ${SERVICO}`, 'Content-Type': p.anexo.tipo, 'x-upsert': 'true' }, body: p.anexo.bytes as unknown as BodyInit,
+      })
+      if (r.ok) caminho = destino
+      else erro = `arquivo ${r.status}: ${(await r.text()).slice(0, 120)}`
+    }
+    const v = p.veredito ?? null
+    await banco('wpp_comprovantes?on_conflict=telefone,mensagem_id', 'POST', {
+      telefone: p.tel, marca: 'globalfly', parceiro: p.parceiro || 'v', user_ns: p.user_ns, nome_whatsapp: p.nome || null,
+      mensagem_id: mid, origem_url: p.url, ...(caminho ? { caminho } : {}),
+      mime: p.anexo?.tipo ?? null, bytes: p.anexo?.bytes.length ?? null,
+      recebido_em: quando.toISOString(), veredito: v, situacao: v?.veredito ?? null, atualizado_em: new Date().toISOString(),
+    }, { Prefer: 'resolution=merge-duplicates,return=minimal' })
+    if (erro) console.error('arquivar comprovante', erro)
+    return { ok: !erro, caminho, ...(erro ? { erro } : {}) }
+  } catch (e) {
+    console.error('arquivar comprovante', e)
+    return { ok: false, caminho: null, erro: String((e as Error)?.message ?? e).slice(0, 200) }
+  }
 }
 
 /* ------------------------------------------------------------------ a conversa: dúvidas em texto e em áudio */
@@ -545,13 +585,13 @@ async function aoPrint(b: any) {
 
   // a imagem mais nova que o lead mandou (a mensagem pode levar uns segundos para aparecer na API)
   // (vale também o comprovante mandado como ARQUIVO, em geral o PDF do banco; forcar = reprocessar um mais antigo)
-  let url = '', imgId = '', legenda = '', arquivo = false
+  let url = '', imgId = '', legenda = '', arquivo = false, imgTs = 0
   for (let i = 0; i < 4 && !url; i++) {
     if (i) await dormir(4000)
     const l = await mensagens(contato.user_ns).catch(() => [])
     const img = l.find((m) => m.type === 'in' && ['image', 'file'].includes(String(m.msg_type || m.payload?.type)) && m.payload?.url && Number(m.ts) > Number(ja?.reinicio_ts ?? 0))
     if (img && (b.forcar === true || Date.now() / 1000 - Number(img.ts) < 15 * 60)) {
-      url = img.payload.url; imgId = String(img.id ?? ''); arquivo = String(img.msg_type || img.payload?.type) === 'file'; legenda = arquivo ? '' : legendaDe(img)
+      url = img.payload.url; imgId = String(img.id ?? ''); imgTs = Number(img.ts) || 0; arquivo = String(img.msg_type || img.payload?.type) === 'file'; legenda = arquivo ? '' : legendaDe(img)
     }
   }
   if (!url) { await registrar('print', tel, null, false, { motivo: 'imagem não encontrada na API' }); return }
@@ -565,7 +605,9 @@ async function aoPrint(b: any) {
   }
 
   let veredito: any
-  try { veredito = await conferirPrint(await baixarImagem(url, arquivo)) } catch (e) {
+  let anexo: { base64: string; tipo: string; bytes: Uint8Array } | null = null
+  const arquivar = (v: any) => arquivarComprovante({ tel, user_ns: contato.user_ns, nome: contato.name, parceiro: String(ja?.parceiro ?? 'v'), mid: imgId, ts: imgTs, url, anexo, veredito: v })
+  try { anexo = await baixarImagem(url, arquivo); veredito = await conferirPrint(anexo) } catch (e) {
     if (String((e as Error)?.message ?? e) === TIPO_NAO_ACEITO) {
       // arquivo que não é imagem nem PDF (planilha, documento de texto...): pede do jeito que dá para conferir
       await mandarTexto(contato.user_ns, 'Recebi o seu arquivo! Só que por aqui eu consigo conferir imagem ou PDF.\n\nMe manda um print (a foto da tela) do saldo da sua conta real na corretora, ou o comprovante do depósito em PDF?')
@@ -575,6 +617,7 @@ async function aoPrint(b: any) {
     }
     // a conferência inteira falhou (I.A. fora do ar ou imagem que não baixou): o lead não fica sem resposta e a equipe confere
     await guardar(tel, { print_veredito: { veredito: 'duvida', tipo: 'outro', motivo: `conferência falhou: ${String((e as Error)?.message ?? e).slice(0, 160)}` } })
+    await arquivar({ veredito: 'duvida', tipo: 'outro', motivo: 'a conferência automática falhou: a equipe confere' })
     await etiquetar(contato.user_ns, 'print-conferir')
     await mandarTexto(contato.user_ns, `Recebi o seu ${oque}! Vou conferir aqui e já te dou retorno.`)
     await registrar('print', tel, ja?.user_id ?? null, false, { r: 'conferência falhou: equipe confere', erro: String((e as Error)?.message ?? e).slice(0, 300) })
@@ -589,6 +632,7 @@ async function aoPrint(b: any) {
     veredito = { ...veredito, sem_tutorial: true }
     await etiquetar(contato.user_ns, 'etapa-2-enviada')
   }
+  await arquivar(veredito)          // antes de gravar o veredito: quando o depósito for marcado, o comprovante já existe
   await guardar(tel, { user_ns: contato.user_ns, print_em: new Date().toISOString(), print_url: url, print_veredito: veredito })
   const cliente = (await rpc('wpp_cliente_por_telefone', { p_tel: tel, p_marca: 'globalfly' }) as any[])[0] ?? null
   const user_id = cliente?.user_id ?? ja?.user_id ?? null
@@ -1168,6 +1212,16 @@ Deno.serve(async (req) => {
     // tira a pausa de um contato (para conferir o endereço da API do NicoChat sem esperar a ronda)
     try { return json({ ok: true, r: await nico('subscriber/resume-bot', 'POST', { user_ns: String(b.user_ns ?? '') }) }) }
     catch (e) { return json({ erro: String((e as Error)?.message ?? e).slice(0, 300) }) }
+  }
+  if (b.acao === 'arquivar') {
+    // guarda um comprovante que já passou (pelo endereço dele), sem conferir de novo e sem mandar nada a ninguém
+    try {
+      const anexo = await baixarImagem(String(b.url ?? ''), b.arquivo === true)
+      const telDoAnexo = digitos(b.telefone)
+      if (!telDoAnexo) return json({ erro: 'sem telefone' })
+      return json(await arquivarComprovante({ tel: telDoAnexo, user_ns: String(b.user_ns ?? ''), nome: String(b.nome ?? ''), parceiro: String(b.parceiro ?? 'v'),
+        mid: String(b.mensagem_id ?? ''), ts: Number(b.ts) || 0, url: String(b.url ?? ''), anexo, veredito: b.veredito ?? null }))
+    } catch (e) { return json({ erro: String((e as Error)?.message ?? e).slice(0, 300) }) }
   }
   if (b.acao === 'teste-print') {
     // conferência de um print ou PDF pelo endereço dele, sem tocar em conversa nenhuma (para testar antes de valer)
