@@ -49,11 +49,13 @@ export function useSomLigado(): boolean {
 
 // ------------------------------------------------------------------ o áudio
 let ctx: AudioContext | null = null
+// 09/12/2026: se o aparelho não deixa criar o áudio, não tenta de novo a cada toque (era caro em todo toque)
+let semAudio = false
 function contexto(): AudioContext | null {
-  if (ctx) return ctx
+  if (ctx || semAudio) return ctx
   const C = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-  if (!C) return null
-  try { ctx = new C() } catch { ctx = null }
+  if (!C) { semAudio = true; return null }
+  try { ctx = new C() } catch { ctx = null; semAudio = true }
   return ctx
 }
 
@@ -69,8 +71,18 @@ function destravar() {
   } catch { /* sem áudio, sem problema */ }
 }
 if (typeof window !== 'undefined') {
-  const uma = () => destravar()
-  for (const ev of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(ev, uma, { passive: true })
+  // 09/12/2026 (Funil travando no celular): destravar rodava em TODO toque da plataforma, para sempre.
+  // Agora para de ouvir quando o áudio já está tocando (ou quando o aparelho não tem áudio); se o iPhone
+  // suspender o áudio depois (app em segundo plano), volta a ouvir os toques até destravar de novo.
+  const EVENTOS = ['pointerdown', 'touchend', 'keydown']
+  let ouvindo = false
+  const armar = () => { if (ouvindo || semAudio) return; ouvindo = true; for (const ev of EVENTOS) window.addEventListener(ev, uma, { passive: true }) }
+  const uma = () => {
+    destravar()
+    if (!semAudio && ctx && !ctx.onstatechange) ctx.onstatechange = () => { if (ctx && ctx.state !== 'running') armar() }
+    if (semAudio || ctx?.state === 'running') { ouvindo = false; EVENTOS.forEach((ev) => window.removeEventListener(ev, uma)) }
+  }
+  armar()
 }
 
 export type Som = 'ganho' | 'perda' | 'play'

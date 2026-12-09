@@ -1041,12 +1041,15 @@ span.fe-conta.fe-conta { display: inline; font: inherit; color: inherit; letter-
    aba e abre de novo (a tela "atualiza sozinha"). Duas eram gigantes e ficavam prontas o tempo todo:
    - o véu do foco: 100.000 x 100.000 px com will-change (o foco é de mouse: no toque nem aparecia);
    - o "mundo" com todos os cartões, do tamanho do quadro inteiro.
-   No toque: o véu sai, e o mundo só vira camada enquanto o dedo mexe (parado, é desenhado normal). */
+   No toque: o véu sai. O mundo continua pronto na placa de vídeo (criar e desfazer a camada a cada gesto
+   travava o começo de cada arraste), mas só desenha o que está perto da tela (content-visibility).
+   09/12 tarde ("ainda trava"): os cartões fora da tela não são desenhados, as imagens só carregam perto
+   da tela e a capa borrada do anúncio a gravar vira só escurecida (o borrão é caro de desenhar). */
 .fe-veu { will-change: auto; }
 @media (hover: none), (pointer: coarse) {
   .fe-veu { display: none; }
-  .fe-mundo { will-change: auto; backface-visibility: visible; }
-  .fe-area.mexendo .fe-mundo { will-change: transform; }
+  .fe-bloco { content-visibility: auto; contain-intrinsic-size: auto 300px auto 480px; }
+  .fm-ad.a-gravar .fm-ad-midia { filter: brightness(.35); transform: none; }
   /* os cartões entram sem a animação 3D (eram 50+ camadas criadas de uma vez ao abrir o funil) */
   .fe-bloco { animation: none; }
   /* o céu de estrelas que anda atrás do quadro */

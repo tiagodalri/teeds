@@ -48,15 +48,15 @@ function MockPagina({ b, mini, tocar }: { b: Bloco; mini?: boolean; tocar?: bool
       {s.map((x, i) => {
         const midia = txt(x, 'midia').toLowerCase()
         return <section key={i} className={`fm-pg-sec ${i === 0 ? 'heroi' : ''}`}>
-          {i === 0 && <img decoding="async" className="fm-pg-logo" src={LOGO} alt="GlobalFly Trade" draggable={false} />}
+          {i === 0 && <img decoding="async" loading="lazy" className="fm-pg-logo" src={LOGO} alt="GlobalFly Trade" draggable={false} />}
           {txt(x, 'titulo') && (i === 0 ? <h3>{preencher(txt(x, 'titulo'))}</h3> : <h4>{preencher(txt(x, 'titulo'))}</h4>)}
           {midia === 'vsl' && (txt(x, 'video') && !mini
             ? <div className="fm-vsl"><PlayerDoFunil src={txt(x, 'video')} capa={txt(x, 'capa') || undefined} auto={tocar && i === primeiroVideo} rotulo={txt(x, 'rotuloVideo') || undefined} /></div>
-            : <div className={`fm-video ${txt(x, 'video') ? '' : 'sem'}`}><img decoding="async" src={txt(x, 'capa') || FOTO.naor} alt="" draggable={false} />{!txt(x, 'capa') && <img decoding="async" src={FOTO.victor} alt="" draggable={false} />}<span>{txt(x, 'video') ? '▶' : '●'}</span><small>{txt(x, 'video') ? (txt(x, 'rotuloVideo') || 'VSL') : 'Vídeo ainda não gravado'}</small></div>)}
+            : <div className={`fm-video ${txt(x, 'video') ? '' : 'sem'}`}><img decoding="async" loading="lazy" src={txt(x, 'capa') || FOTO.naor} alt="" draggable={false} />{!txt(x, 'capa') && <img decoding="async" loading="lazy" src={FOTO.victor} alt="" draggable={false} />}<span>{txt(x, 'video') ? '▶' : '●'}</span><small>{txt(x, 'video') ? (txt(x, 'rotuloVideo') || 'VSL') : 'Vídeo ainda não gravado'}</small></div>)}
           {midia === 'cabine' && <div className="fm-cabine"><div className="fm-cab-topo"><b>GF Falcon</b><em>+ US$ 16,16</em></div><svg viewBox="0 0 120 40" preserveAspectRatio="none"><polyline points="0,30 12,28 24,32 36,22 48,24 60,15 72,18 84,10 96,12 108,6 120,8" /></svg><div className="fm-cab-ops"><span className="g">+2,79</span><span className="g">+5,67</span><span className="p">−5,00</span><span className="g">+16,16</span></div></div>}
-          {midia === 'fotos' && <div className="fm-fotos"><div><img decoding="async" src={FOTO.naorRosto} alt="" draggable={false} /><small>Naor Bezerra</small></div><div><img decoding="async" src={FOTO.victorRosto} alt="" draggable={false} /><small>Victor Cordeiro</small></div></div>}
+          {midia === 'fotos' && <div className="fm-fotos"><div><img decoding="async" loading="lazy" src={FOTO.naorRosto} alt="" draggable={false} /><small>Naor Bezerra</small></div><div><img decoding="async" loading="lazy" src={FOTO.victorRosto} alt="" draggable={false} /><small>Victor Cordeiro</small></div></div>}
           {midia === 'depoimentos' && <div className="fm-depo">{['“Fiz o primeiro saque em dólar”', '“Copiei ao vivo e deu certo”'].map((d) => <blockquote key={d}>{d}<small>Aluno · autorização pendente</small></blockquote>)}</div>}
-          {midia.startsWith('http') || midia.startsWith('/') ? <img decoding="async" className="fm-img" src={txt(x, 'midia')} alt="" /> : null}
+          {midia.startsWith('http') || midia.startsWith('/') ? <img decoding="async" loading="lazy" className="fm-img" src={txt(x, 'midia')} alt="" /> : null}
           {linhas(txt(x, 'texto')).map((l, j) => l.startsWith('- ') ? <p key={j} className="fm-li">{l.slice(2)}</p> : <p key={j}>{l}</p>)}
           {txt(x, 'botao') && <span className="fm-botao">{preencher(txt(x, 'botao'))}</span>}
         </section>
@@ -81,7 +81,7 @@ function MockAgenda({ b }: { b: Bloco }) {
   const horas = (txt(b.conteudo, 'horarios') || '17h, 19h, 21h').split(',').map((h) => h.trim()).filter(Boolean)
   const vagas = [2, 1, 3]
   return <Celular><div className="fm-form"><div className="fm-folha"><span className="fm-alca" />
-    <div className="fm-ag-topo"><span className="fm-av foto"><img decoding="async" src="/aulas-globalfly/funil/naor-avatar.webp" alt="" /></span><div><b>Sessão de Ativação GFT</b><small>Aula online · cerca de 65 min</small></div></div>
+    <div className="fm-ag-topo"><span className="fm-av foto"><img decoding="async" loading="lazy" src="/aulas-globalfly/funil/naor-avatar.webp" alt="" /></span><div><b>Sessão de Ativação GFT</b><small>Aula online · cerca de 65 min</small></div></div>
     <h4>{preencher(txt(b.conteudo, 'titulo') || 'Escolha o seu horário')}</h4>
     <div className="fm-slots">{horas.slice(0, 3).map((h, i) => <div key={h} className={`fm-slot ${i === 0 ? 'sel' : ''}`}><b>{i < 2 ? 'Hoje' : 'Amanhã'} · {h}</b><em>{vagas[i] ?? 2} {vagas[i] === 1 ? 'vaga' : 'vagas'}</em></div>)}</div>
     <div className="fm-mes">{Array.from({ length: 28 }, (_, i) => <span key={i} className={i < 2 ? 'enc' : i === 25 || i === 27 ? 'liv' : 'esg'}>{i + 1}</span>)}</div>
@@ -98,7 +98,7 @@ function MockWhats({ b, mini }: { b: Bloco; mini?: boolean }) {
   // 04/12/2026 (Tiago: "só tá o áudio e o vídeo, tá faltando o link e o áudio"): o vídeo em pé ocupava o
   // celular inteiro e o resto ficava escondido numa rolagem sem barra. No painel o celular cresce até caber a
   // conversa toda; no cartão do quadro, vídeo e imagem ficam mais baixos para a etapa caber inteira.
-  return <Celular escuro={false} extra={mini ? '' : 'fw-alto'} barra={<div className="fm-wa-topo">{contato ? <span className="fm-av foto"><img decoding="async" src={contato.foto} alt="" /></span> : <span className="fm-av wa">GF</span>}<div><b>{contato?.nome ?? 'GlobalFly Trade'}</b><small>online</small></div></div>}>
+  return <Celular escuro={false} extra={mini ? '' : 'fw-alto'} barra={<div className="fm-wa-topo">{contato ? <span className="fm-av foto"><img decoding="async" loading="lazy" src={contato.foto} alt="" /></span> : <span className="fm-av wa">GF</span>}<div><b>{contato?.nome ?? 'GlobalFly Trade'}</b><small>online</small></div></div>}>
     <div className={`fm-wa ${mini ? 'fw-mini' : ''}`}>
       {txt(b.conteudo, 'quando') && <div className="fm-wa-dia">{txt(b.conteudo, 'quando')}</div>}
       {m.length === 0 && <p className="fm-vazio">Escreva as mensagens no painel.</p>}
@@ -143,7 +143,7 @@ function MockAnuncio({ b, mini, tocar }: { b: Bloco; mini?: boolean; tocar?: boo
   return <Celular>
     <div className={`fm-ad ${aGravar ? 'a-gravar' : ''} ${formato === 'organico' ? 'organico' : ''}`}>
       {v ? <PlayerDoFunil src={v} capa={capa || undefined} auto={tocar} topo /> : capa ? <img className="fm-ad-midia" decoding="async" src={capa} alt="" draggable={false} /> : null}
-      <div className="fm-ad-topo"><span className="fm-av foto"><img decoding="async" src={perfil.foto} alt="" /></span><span className="fm-ad-nome"><b>{nome}</b><small>{formato === 'organico' ? 'Vídeo' : rede === 'google' ? 'Anúncio' : 'Patrocinado'}</small></span>{formato === 'organico' && <span className="fm-ad-seguir">Seguir</span>}<LogoDaRede rede={rede} className="fm-ad-rede" /></div>
+      <div className="fm-ad-topo"><span className="fm-av foto"><img decoding="async" loading="lazy" src={perfil.foto} alt="" /></span><span className="fm-ad-nome"><b>{nome}</b><small>{formato === 'organico' ? 'Vídeo' : rede === 'google' ? 'Anúncio' : 'Patrocinado'}</small></span>{formato === 'organico' && <span className="fm-ad-seguir">Seguir</span>}<LogoDaRede rede={rede} className="fm-ad-rede" /></div>
       {aGravar && <div className="fm-ad-vazio"><b>{formato === 'organico' ? 'Vídeo a gravar' : 'Criativo a gravar'}</b>{txt(b.conteudo, 'notas') && <small>{txt(b.conteudo, 'notas')}</small>}</div>}
       {formato === 'organico' && <div className="fm-ad-trilho" aria-hidden="true"><span>♥</span><span>💬</span><span>↗</span></div>}
       <div className="fm-ad-pe">
@@ -164,9 +164,9 @@ function MockLive({ b, rede, nome, foto }: { b: Bloco; rede: Rede; nome: string;
   return <Celular>
     <div className={`fm-ad fm-live ${batalha ? 'batalha' : ''}`}>
       {batalha
-        ? <div className="fm-live-pk"><div><img decoding="async" src={FOTO.victorRosto} alt="" draggable={false} /><small>Victor</small></div><div><img decoding="async" src={FOTO.naorRosto} alt="" draggable={false} /><small>Naor</small></div><b className="fm-live-vs">VS</b><span className="fm-live-placar" aria-hidden="true"><i /></span></div>
+        ? <div className="fm-live-pk"><div><img decoding="async" loading="lazy" src={FOTO.victorRosto} alt="" draggable={false} /><small>Victor</small></div><div><img decoding="async" loading="lazy" src={FOTO.naorRosto} alt="" draggable={false} /><small>Naor</small></div><b className="fm-live-vs">VS</b><span className="fm-live-placar" aria-hidden="true"><i /></span></div>
         : capa ? <img className="fm-ad-midia" decoding="async" src={capa} alt="" draggable={false} /> : null}
-      <div className="fm-ad-topo"><span className="fm-av foto"><img decoding="async" src={foto} alt="" /></span><span className="fm-ad-nome"><b>{nome}</b><small>{notas || 'Ao vivo agora'}</small></span><span className="fm-live-selo">LIVE</span><LogoDaRede rede={rede} className="fm-ad-rede" /></div>
+      <div className="fm-ad-topo"><span className="fm-av foto"><img decoding="async" loading="lazy" src={foto} alt="" /></span><span className="fm-ad-nome"><b>{nome}</b><small>{notas || 'Ao vivo agora'}</small></span><span className="fm-live-selo">LIVE</span><LogoDaRede rede={rede} className="fm-ad-rede" /></div>
       <div className="fm-ad-pe fm-live-pe">
         <div className="fm-live-chat">{chat.map((x, i) => <p key={i}><b>{txt(x, 'nome')}</b> {txt(x, 'texto')}</p>)}</div>
         {fixado && <div className="fm-live-fixado">📌 {fixado}</div>}
@@ -206,7 +206,7 @@ function MockRetrato({ b, mini, rolar, tocar }: { b: Bloco; mini?: boolean; rola
 function MockAula({ b }: { b: Bloco }) {
   const bl = lista(b.conteudo, 'blocos'), chat = lista(b.conteudo, 'chat')
   return <div className="fm-aula">
-    <div className="fm-aula-video"><span className="fm-aovivo">● AO VIVO</span><div className="fm-aula-duo"><img decoding="async" src={FOTO.naor} alt="" draggable={false} /><img decoding="async" src={FOTO.victor} alt="" draggable={false} /></div><small>{txt(b.conteudo, 'apresentam') || 'Naor e Victor'} · {txt(b.conteudo, 'duracao') || '65 min'}</small>
+    <div className="fm-aula-video"><span className="fm-aovivo">● AO VIVO</span><div className="fm-aula-duo"><img decoding="async" loading="lazy" src={FOTO.naor} alt="" draggable={false} /><img decoding="async" loading="lazy" src={FOTO.victor} alt="" draggable={false} /></div><small>{txt(b.conteudo, 'apresentam') || 'Naor e Victor'} · {txt(b.conteudo, 'duracao') || '65 min'}</small>
       <div className="fm-aula-oferta"><span className="fm-botao cheio">Quero garantir</span><span className="fm-botao">Tenho dúvida</span></div></div>
     <div className="fm-aula-chat"><b>Chat · 1.284 assistindo</b>{(chat.length ? chat : [{ nome: 'Carla', texto: 'Boa noite' }]).map((x, i) => <p key={i}><b>{txt(x, 'nome')}</b> {txt(x, 'texto')}</p>)}</div>
     {bl.length > 0 && <ol className="fm-aula-trilho">{bl.map((x, i) => <li key={i}><b>{txt(x, 'titulo')}</b><small>{txt(x, 'tempo')}</small></li>)}</ol>}
