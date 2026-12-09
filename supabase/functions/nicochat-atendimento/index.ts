@@ -1170,11 +1170,22 @@ async function aoConversa(b: any): Promise<Record<string, any>> {
  * Não retoma quem está com "precisa-humano": esse caso é da equipe.
  */
 const ESPERA_DA_EQUIPE = 120
+let nomesGravados = ''          // a última lista de nomes do WhatsApp que foi para o banco (só regrava quando muda)
 async function aoRonda(): Promise<Record<string, unknown>> {
   // UMA chamada por ronda: a API do NicoChat dá 1.000 chamadas por hora para o canal inteiro (atendimento incluído), e
   // olhar contato por contato de minuto em minuto comeria esse teto. A lista já traz pausa, etiquetas e quem falou por último.
   const d = await nico('subscribers?limit=100&is_last_message_in_last_24h=yes')
   const lista = ((d?.data ?? []) as any[]).filter((x) => Number(x.paused_diff_seconds ?? 0) > 0 && x.last_message_type === 'in')
+  // 09/12/2026: aproveita a mesma lista para guardar o nome que cada contato usa no WhatsApp (wpp_nomes): o Admin › Funil
+  // mostra a pessoa pelo nome mesmo antes de ela informar o nome completo. Sem chamada a mais ao NicoChat.
+  try {
+    const nomes = ((d?.data ?? []) as any[]).map((x) => ({ telefone: digitos(x.phone), user_ns: String(x.user_ns ?? ''), nome: String(x.name ?? '').trim().slice(0, 80) })).filter((n) => n.telefone && n.nome)
+    const assinatura = JSON.stringify(nomes)
+    if (nomes.length && assinatura !== nomesGravados) {
+      await banco('wpp_nomes?on_conflict=telefone', 'POST', nomes.map((n) => ({ ...n, atualizado_em: new Date().toISOString() })), { Prefer: 'resolution=merge-duplicates,return=minimal' })
+      nomesGravados = assinatura
+    }
+  } catch (e) { console.error('nomes do whatsapp', e) }
   const retomados: string[] = []
   for (const x of lista) {
     if (retomados.length >= 3) break                                                        // o resto fica para a ronda do minuto seguinte
