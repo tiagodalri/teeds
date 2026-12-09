@@ -381,3 +381,27 @@
     96%, 100% { -webkit-mask-image: linear-gradient(180deg, transparent, #000 28px); mask-image: linear-gradient(180deg, transparent, #000 28px); }
   }
 }
+
+/* 09/12/2026 (Tiago: "precisa ser semelhante app nativo... organize menus"; mockup aprovado): topo do celular
+   com a barra de baixo. Uma linha só, de 52 px abaixo da hora: a marca à esquerda; conexão, plano e você à
+   direita. O ☰ sai (o "Mais" da barra e o avatar abrem a tela "Mais", components/mais) e o nome da tela
+   também (as telas sem título próprio têm o título grande, components/titulo). Sem a barra (Teeds, OMNI,
+   computador) nada muda. */
+.workspace-app .topbar > .tmx-logo-topo { display: none; }
+@media (max-width: 900px) {
+  body:has(.barra-inferior) .workspace-app { --topo-h: calc(52px + var(--sat)); }
+  body:has(.barra-inferior) .workspace-app .workspace-mobile-toggle { display: none; }
+  body:has(.barra-inferior) .workspace-app .topbar {
+    padding-top: var(--sat); padding-left: max(16px, var(--sal)); padding-right: max(12px, var(--sar)); align-items: center;
+  }
+  body:has(.barra-inferior) .workspace-app .topbar > .tmx-logo-topo { display: block; flex: none; width: auto; height: 22px; }
+  body:has(.barra-inferior) .workspace-app .topbar .workspace-heading { display: none; }
+  /* o "Conectar Deriv" em pílula, sem o brilho vermelho: o toque continua com 44 px, o desenho tem 34 */
+  body:has(.barra-inferior) .workspace-app .topbar .btn-deriv {
+    position: relative; isolation: isolate; height: 44px; padding: 0 13px; gap: 6px; border-radius: 17px;
+    background: none; box-shadow: none; font-size: 14px;
+  }
+  body:has(.barra-inferior) .workspace-app .topbar .btn-deriv::before {
+    content: ''; position: absolute; inset: 5px 0; z-index: -1; border-radius: 17px; background: #ff444f;
+  }
+}

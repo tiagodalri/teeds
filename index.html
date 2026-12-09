@@ -17,7 +17,11 @@
     <meta name="theme-color" content="%THEME%" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <!-- 09/12/2026: barra da hora sólida (default), não mais translúcida. Desde o iOS 26.1 o iPhone pinta um
+         degradê cinza por cima da hora em todo app instalado com black-translucent, e nada na página tira
+         (WebKit 301994). Com default a barra fica na cor do app (theme-color). O iPhone lê isto ao instalar:
+         quem já tinha o app precisa apagar o ícone e instalar de novo. -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="%NOME%" />
     <meta name="format-detection" content="telephone=no" />
     <meta name="description" content="%NOME% — plataforma de operações manuais e automatizadas." />

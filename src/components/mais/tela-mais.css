@@ -1,0 +1,67 @@
+/* A tela "Mais" do celular (TelaMais.tsx, 09/12/2026), como os Ajustes do iPhone. Prefixo tmx-.
+   Cobre a página e o topo; a barra de baixo (z-index 140) continua por cima, com o "Mais" aceso. */
+.tmx {
+  position: fixed; inset: 0; z-index: 135; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  background: var(--bg); color: var(--text);
+  padding: calc(var(--sat, 0px) + 10px) max(16px, var(--sar, 0px)) calc(96px + var(--sab, 0px)) max(16px, var(--sal, 0px));
+  animation: tmx-entra .18s ease-out;
+}
+@keyframes tmx-entra { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .tmx { animation: none; } }
+
+.tmx-titulo { margin: 4px 2px 14px; font-size: 32px; font-weight: 750; line-height: 1.1; letter-spacing: -.025em; color: var(--text); }
+
+/* você, no topo: toca e abre o perfil */
+.tmx-perfil {
+  display: flex; align-items: center; gap: 14px; width: 100%; margin: 0 0 22px; padding: 14px; text-align: left;
+  border: 1px solid var(--border); border-radius: 16px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer;
+}
+.tmx-perfil-av {
+  display: grid; place-items: center; flex: none; width: 52px; height: 52px; overflow: hidden; border-radius: 50%;
+  border: 2px solid var(--gf-ouro, var(--primary)); background: var(--text); color: var(--bg); font-size: 17px; font-weight: 700;
+}
+.tmx-perfil-av img { width: 100%; height: 100%; object-fit: cover; }
+.tmx-perfil-txt { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.tmx-perfil-txt b { overflow: hidden; font-size: 17px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.tmx-perfil-txt small { overflow: hidden; color: var(--muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.tmx-plano {
+  justify-self: start; margin-top: 5px; padding: 3px 9px; border-radius: 10px; font-size: 11.5px; font-weight: 700; letter-spacing: .02em;
+  background: color-mix(in srgb, var(--gf-ouro, var(--primary)) 16%, transparent); color: var(--gf-ouro, var(--primary));
+}
+
+/* os grupos, em cartões, como nos Ajustes */
+.tmx-grupo { margin: 0 0 22px; }
+.tmx-grupo > h2 { margin: 0 4px 8px; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.tmx-lista { overflow: hidden; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.tmx-linha {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 0 12px 0 14px; text-align: left;
+  border: 0; border-top: 1px solid var(--border); background: none; color: var(--text); font: inherit; font-size: 16px; font-weight: 500; cursor: pointer;
+}
+.tmx-lista > .tmx-linha:first-child { border-top: 0; }
+.tmx-ic {
+  display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 8px;
+  background: color-mix(in srgb, var(--gf-ouro, var(--primary)) 14%, transparent); color: var(--gf-ouro, var(--primary));
+}
+.tmx-ic svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tmx-rot { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tmx-atual .tmx-rot { color: var(--gf-ouro, var(--primary)); font-weight: 700; }
+.tmx-seta { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; opacity: .7; }
+.tmx-vivo {
+  flex: none; padding: 2px 7px; border-radius: 6px; background: var(--ao-vivo, #E5383B); color: #fff;
+  font-size: 10px; font-style: normal; font-weight: 800; letter-spacing: .08em; text-transform: uppercase;
+}
+.tmx-chave { position: relative; flex: none; width: 50px; height: 30px; border-radius: 15px; background: color-mix(in srgb, var(--muted) 45%, transparent); transition: background .2s; }
+.tmx-chave::after { content: ''; position: absolute; top: 2px; left: 2px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 2px 5px rgba(0, 0, 0, .3); transition: transform .2s; }
+.tmx-chave.tmx-ligada { background: var(--gf-ouro, var(--primary)); }
+.tmx-chave.tmx-ligada::after { transform: translateX(20px); }
+@media (prefers-reduced-motion: reduce) { .tmx-chave, .tmx-chave::after { transition: none; } }
+
+.tmx-sair {
+  display: grid; place-items: center; width: 100%; min-height: 50px; margin: 0 0 14px;
+  border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: #FF6B6B; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer;
+}
+.tmx .relogio-topo.tmx-relogio { display: flex; justify-content: center; margin: 2px 0 0; height: 32px; border: 0; background: none; }
+
+/* com a tela aberta, os flutuantes do pé (suporte, mini-cabine, convite) saem, como com o menu lateral */
+body:has(.tmx) :is(.mcb, .sp-lancador-area, .eq-lancador-area, .app-convite, .av-pilula) { display: none !important; }
+.tmx:focus { outline: none; }

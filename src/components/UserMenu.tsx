@@ -5,6 +5,8 @@ import { alternarSom, useSomLigado } from '../core/som'
 import { alternarMenuAdmin, useMenuAdminOculto } from '../core/menuDeAdmin'
 import { abrirFerramenta, IconeCifrao, IconeCalculadora } from './ferramentas/Ferramentas'
 import { ligarModoSimulado, useModoSimulado, usePodeSimular } from '../core/teeds/modoSimulado'
+import { abrirMais, fecharMais, usaTelaMais } from '../core/menuMais'
+import { ChaveMais, GrupoMais, LinhaMais } from './mais/TelaMais'
 
 interface Props {
   usuario: Usuario
@@ -56,7 +58,8 @@ export function UserMenu({ usuario, onSair, onPerfil, foto, admin = false, tema,
   return (
     <div className="conta" ref={caixa} data-tour="usuario">
       <button className={`avatar-botao ${aberto ? 'aberto' : ''}`}
-        onClick={() => setAberto((a) => !a)}
+        // 09/12/2026: no celular com a barra de baixo, o avatar abre a tela "Mais" (você, preferências e Sair)
+        onClick={() => { if (usaTelaMais()) abrirMais(); else setAberto((a) => !a) }}
         aria-expanded={aberto} aria-haspopup="menu"
         title={usuario.email}>
         <span className="avatar">{foto ? <img src={foto} alt="" /> : iniciais(usuario.nome ?? '', usuario.email)}</span>
@@ -163,4 +166,47 @@ export function UserMenu({ usuario, onSair, onPerfil, foto, admin = false, tema,
       )}
     </div>
   )
+}
+
+/**
+ * A conta na tela "Mais" do celular (09/12/2026): as mesmas ações deste menu, no jeito dos Ajustes do
+ * iPhone. `parte="topo"`: você (toca e abre o perfil); `parte="fim"`: preferências, modo administrador e Sair.
+ */
+export function ContaNoMais({ parte, usuario, onSair, onPerfil, foto, admin = false, tema, aoAlternarTema, plano }: Props & { parte: 'topo' | 'fim'; plano?: string | null }) {
+  const som = useSomLigado()
+  const adminOculto = useMenuAdminOculto()
+  const podeSimular = usePodeSimular()
+  const simulando = useModoSimulado()
+  const ic = (d: string) => <svg viewBox="0 0 24 24"><path d={d} /></svg>
+  if (parte === 'topo') return (
+    <button type="button" className="tmx-perfil" onClick={() => { fecharMais(); onPerfil() }} aria-label={`${usuario.nome || usuario.email}: abrir ${MARCA.inicio ? 'meu perfil' : 'minha conta'}`}>
+      <span className="tmx-perfil-av">{foto ? <img src={foto} alt="" /> : iniciais(usuario.nome ?? '', usuario.email)}</span>
+      <span className="tmx-perfil-txt">
+        <b>{usuario.nome || usuario.email.split('@')[0]}</b>
+        <small>{usuario.email}</small>
+        {plano && <span className="tmx-plano">{plano}</span>}
+      </span>
+      <svg className="tmx-seta" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+    </button>
+  )
+  return <>
+    <GrupoMais titulo="Preferências">
+      {aoAlternarTema && <ChaveMais icone={ic('M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z')} rotulo="Modo escuro" ligada={tema !== 'claro'} aoMudar={aoAlternarTema} />}
+      <ChaveMais icone={ic('M11 5L6 9H3v6h3l5 4zM15.5 8.5a5 5 0 010 7')} rotulo="Sons das operações" ligada={som} aoMudar={alternarSom} />
+    </GrupoMais>
+    {admin && (
+      <GrupoMais titulo="Modo administrador">
+        {podeSimular && !simulando && !adminOculto && (
+          <LinhaMais icone={ic('M9 3h6M10 3v6l-5 9a2 2 0 002 3h10a2 2 0 002-3l-5-9V3M7.5 15h9')} rotulo="Simular" aoTocar={() => {
+            ligarModoSimulado()
+            // abre o painel do modo simulado (saldo, conta real/demo e sair), como o botão do topo
+            window.setTimeout(() => window.dispatchEvent(new CustomEvent('modo-simulado:abrir')), 0)
+          }} />
+        )}
+        {/* esconde da tela os itens de administrador (para gravar a tela como um cliente) */}
+        <ChaveMais icone={ic('M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 100-6 3 3 0 000 6z')} rotulo="Itens de admin visíveis" ligada={!adminOculto} aoMudar={alternarMenuAdmin} />
+      </GrupoMais>
+    )}
+    <button type="button" className="tmx-sair" onClick={() => { fecharMais(); onSair() }}>Sair da {MARCA.prosa}</button>
+  </>
 }

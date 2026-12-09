@@ -555,6 +555,7 @@ body.rel-painel-aberto { overflow: hidden; }
    a linha própria do botão sai. Mesmas condições de titulo-da-tela.css. */
 @media (max-width: 900px) {
   .workspace-app:has(> .topbar .btn-deriv) .rel .rsim-linha-celular { display: none; }
+  body:has(.barra-inferior) .rel .rsim-linha-celular { display: none; }
 }
 @media (max-width: 599px) {
   .workspace-app:has(> .topbar .workspace-heading.titulo-nao-cabe) .rel .rsim-linha-celular { display: none; }

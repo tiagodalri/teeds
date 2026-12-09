@@ -9,6 +9,8 @@ import { GF_MEMBRO } from '../marca'
 export type Categoria = 'silver' | 'gold' | 'black' | 'prestige'
 
 const NOME: Record<Categoria, string> = { silver: 'Silver', gold: 'Gold', black: 'Black', prestige: 'Prestige' }
+/** O nome da categoria ("Gold"), para quem escreve o plano fora do selo (a tela "Mais", 09/12/2026). */
+export const nomeDaCategoria = (c: Categoria): string => NOME[c]
 
 /** 05/11/2026: o selo é o subplano do GF Member (Gold, Black, Prestige) e abre "Meu plano". */
 export function SeloCategoria({ categoria, aoAbrir }: { categoria: Categoria; aoAbrir?: () => void }) {

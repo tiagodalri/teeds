@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { Fragment, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { abrirAvisoDaLive } from '../core/teeds/lancamento'
 import { assinarTransmissao, transmissaoNoAr } from '../core/teeds/transmissao'
 import { useMenuAdminOculto } from '../core/menuDeAdmin'
@@ -7,6 +7,8 @@ import { MARCA, FAMILIA_GF } from '../marca'
 import './workspace.css'
 import { RelogioTopo } from './RelogioTopo'
 import { abrirFerramenta, IconeCifrao, IconeCalculadora } from './ferramentas/Ferramentas'
+import { abrirMais, fecharMais, useMaisAberto, usaTelaMais } from '../core/menuMais'
+import { TelaMais, type GrupoDoMais } from './mais/TelaMais'
 
 export type WorkspacePage = 'inicio' | 'operar' | 'multiplicadores' | 'robos' | 'assistente' | 'gestao' | 'insights' | 'monitoramento' | 'gerenciamento' | 'marketplace' | 'aulas' | 'aovivo' | 'noticias' | 'perfil' | 'ajuda' | 'laboratorio' | 'divulgacao' | 'relatorios'
 export const PAGE_NAMES: Record<WorkspacePage, string> = { inicio: 'Início', operar: 'Manual', multiplicadores: 'Multiplicadores', robos: 'Robôs', assistente: 'Assistente', gestao: 'Administração', insights: 'Insights', monitoramento: 'Monitoramento ao vivo', gerenciamento: 'Gerenciamento', marketplace: 'Marketplace', aulas: 'Aulas', aovivo: 'Ao vivo', noticias: 'Notícias', perfil: 'Meu perfil', ajuda: 'Ajuda', laboratorio: 'Laboratório de I.A.', divulgacao: 'Divulgação', relatorios: 'Relatórios', ...(MARCA.menu?.nomes ?? {}) }
@@ -33,7 +35,7 @@ const paths: Record<string, string> = {
   // a marca pode trocar o desenho de um item (ver `menu` em marcas.ts)
   ...(MARCA.menu?.icones ?? {}),
 }
-export function WorkspaceNav({ page, admin, onNavigate, aoVivoAgora = false, mostrarAoVivo = true, mostrarInicio = false, mostrarDivulgacao = false, mostrarAssistente = true }: { page: WorkspacePage; admin: boolean; onNavigate: (page: WorkspacePage) => void; aoVivoAgora?: boolean; mostrarAoVivo?: boolean; mostrarInicio?: boolean; mostrarDivulgacao?: boolean; /** O Assistente só para quem pode usar (admin ou acesso já liberado): para os outros era uma porta trancada. */ mostrarAssistente?: boolean }) {
+export function WorkspaceNav({ page, admin, onNavigate, aoVivoAgora = false, mostrarAoVivo = true, mostrarInicio = false, mostrarDivulgacao = false, mostrarAssistente = true, contaNoMais }: { page: WorkspacePage; /** Celular com a barra de baixo: você no topo e preferências/Sair no fim da tela "Mais" (UserMenu, ContaNoMais). */ contaNoMais?: { topo: ReactNode; fim: ReactNode }; admin: boolean; onNavigate: (page: WorkspacePage) => void; aoVivoAgora?: boolean; mostrarAoVivo?: boolean; mostrarInicio?: boolean; mostrarDivulgacao?: boolean; /** O Assistente só para quem pode usar (admin ou acesso já liberado): para os outros era uma porta trancada. */ mostrarAssistente?: boolean }) {
   const [compact, setCompact] = useState(false)
   const [open, setOpen] = useState(false)
   // o olhinho do menu do avatar: o admin esconde os itens dele para gravar a tela como um cliente
@@ -42,21 +44,67 @@ export function WorkspaceNav({ page, admin, onNavigate, aoVivoAgora = false, mos
   const verDivulgacao = mostrarDivulgacao && !(admin && adminOculto)
   // transmissão ao vivo no ar (12/11/2026): o clique no Ao vivo reabre o popup com o link
   const transmissao = useSyncExternalStore(assinarTransmissao, transmissaoNoAr)
-  // o "Mais" da barra inferior (celular) abre este mesmo menu
-  useEffect(() => { const abrir = () => setOpen(true); window.addEventListener('menu:abrir', abrir); return () => window.removeEventListener('menu:abrir', abrir) }, [])
+  // o "Mais" da barra inferior (celular) abre este mesmo menu; desde 09/12/2026, no celular com a barra,
+  // ele vira a tela "Mais" (core/menuMais.ts), no lugar da gaveta lateral
+  useEffect(() => { const abrir = () => { if (usaTelaMais()) abrirMais(); else setOpen(true) }; window.addEventListener('menu:abrir', abrir); return () => window.removeEventListener('menu:abrir', abrir) }, [])
+  const maisAberto = useMaisAberto()
+  // a tela "Mais" fecha quando a pessoa troca de tela por outro caminho (um link, a barra de baixo)
+  useEffect(() => { fecharMais() }, [page])
   const navigate = (next: WorkspacePage) => { onNavigate(next); setOpen(false) }
   const estaSelecionado = (id: WorkspacePage) => page === id || (id === 'gestao' && (page === 'monitoramento' || page === 'insights'))
   const item = (id: WorkspacePage) => <button key={id} data-tour={`nav-${id}`} className={`workspace-link ${estaSelecionado(id) ? 'selected' : ''} ${id === 'aovivo' && aoVivoAgora ? 'no-ar' : ''}`} aria-current={estaSelecionado(id) ? 'page' : undefined} title={PAGE_NAMES[id]} onClick={() => { if (id === 'aovivo' && transmissao) { abrirAvisoDaLive(); setOpen(false) } else navigate(id) }}>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[id]} /></svg>
     <span className="workspace-label">{PAGE_NAMES[id]}</span>{id === 'aovivo' && aoVivoAgora && <i className="workspace-aovivo" aria-label="Transmissão no ar agora" title="Transmissão no ar agora"><b className="workspace-label">ao vivo</b></i>}{id === 'assistente' && !FAMILIA_GF && <small className="workspace-lock workspace-label" aria-label="Acesso restrito" title="Acesso restrito"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg></small>}
   </button>
+  /* As seções do menu (09/12/2026): a mesma lista desenha o menu lateral (igual a antes) e a tela "Mais"
+     do celular. A ordem e quem vê cada item ficam só aqui. */
+  type Entrada = WorkspacePage | 'cambio' | 'calculadora'
+  const doCelular: Entrada[] = FAMILIA_GF ? ['cambio', 'calculadora'] : []
+  const se = <T,>(condicao: unknown, itens: T[]): T[] => (condicao ? itens : [])
+  const secoes: Array<{ id: string; titulo?: string; admin?: boolean; itens: Entrada[] }> = [
+    // a home (20/10/2026): primeiro item, quando a marca liga
+    { id: 'inicio', itens: se(mostrarInicio, ['inicio']) },
+    /* Robôs primeiro, e o terminal manual depois (Tiago, 02/10/2026): quem entra na plataforma vem para
+       ligar um robô; operar na mão é a exceção. O id da tela continua 'operar' de propósito.
+       Multiplicadores (30/10/2026): por enquanto só administradores. */
+    { id: 'operacoes', titulo: 'Operações', itens: ['robos', 'operar', ...se<Entrada>(verAdmin, ['multiplicadores'])] },
+    /* 03/11/2026 (Tiago): para os clientes da GF, Ferramentas = Ao vivo, Aulas, Gerenciamento, Relatórios;
+       Explorar = Notícias, Marketplace, Ajuda e o Assistente por último (com o cadeado: pede o código).
+       O admin (com o olhinho aberto) continua com a ordem de sempre. */
+    ...(MARCA.menu?.ordemDoCliente && !verAdmin ? [
+      { id: 'ferramentas', titulo: 'Ferramentas', itens: [...se<Entrada>(MARCA.aoVivo && mostrarAoVivo, ['aovivo']), 'aulas', 'gerenciamento', ...se<Entrada>(MARCA.relatorios, ['relatorios']), ...doCelular] as Entrada[] },
+      { id: 'explorar', titulo: 'Explorar', itens: [...se<Entrada>(MARCA.noticias, ['noticias']), 'marketplace', ...se<Entrada>(MARCA.suporte, ['ajuda']), 'assistente'] as Entrada[] },
+    ] : [
+      { id: 'ferramentas', titulo: 'Ferramentas', itens: [...se<Entrada>(MARCA.relatorios, ['relatorios']), 'gerenciamento', ...se<Entrada>(mostrarAssistente, ['assistente']), ...doCelular] as Entrada[] },
+      { id: 'explorar', titulo: 'Explorar', itens: [...se<Entrada>(MARCA.aoVivo && mostrarAoVivo, ['aovivo']), ...se<Entrada>(MARCA.noticias, ['noticias']), 'marketplace', 'aulas', ...se<Entrada>(MARCA.suporte, ['ajuda'])] as Entrada[] },
+    ]),
+    // parceiros de divulgação (27/10/2026): só quem é parceiro, e o admin geral
+    { id: 'parceiro', titulo: 'Parceiro', itens: se(verDivulgacao, ['divulgacao']) },
+    { id: 'admin', titulo: 'Administração', admin: true, itens: se(verAdmin, [...se<Entrada>(MARCA.laboratorioIA, ['laboratorio']), 'gestao']) },
+  ]
+  const entrada = (e: Entrada) => e === 'cambio' || e === 'calculadora' ? ferramenta(e) : item(e)
   /* conversor e calculadora (11/11/2026): no computador ficam no topo; no celular em pé o topo não tem
      largura, então entram aqui, em Ferramentas (só aparecem no menu do celular: .so-celular) */
-  const ferramentas = FAMILIA_GF && <>
-    <button className="workspace-link so-celular" onClick={() => { setOpen(false); abrirFerramenta('cambio') }}><span className="workspace-ferr-icone"><IconeCifrao /></span><span className="workspace-label">Conversor de moedas</span></button>
-    <button className="workspace-link so-celular" onClick={() => { setOpen(false); abrirFerramenta('calculadora') }}><span className="workspace-ferr-icone"><IconeCalculadora /></span><span className="workspace-label">Calculadora</span></button>
-  </>
+  const ferramenta = (e: 'cambio' | 'calculadora') => <button key={e} className="workspace-link so-celular" onClick={() => { setOpen(false); abrirFerramenta(e) }}><span className="workspace-ferr-icone">{e === 'cambio' ? <IconeCifrao /> : <IconeCalculadora />}</span><span className="workspace-label">{e === 'cambio' ? 'Conversor de moedas' : 'Calculadora'}</span></button>
+  /* A tela "Mais" (celular com a barra de baixo): sem o que já está na barra (Início, I.A., Manual, Aulas) */
+  const NA_BARRA: Entrada[] = ['inicio', 'robos', 'operar', 'aulas']
+  const icone = (e: Entrada) => e === 'cambio' ? <IconeCifrao /> : e === 'calculadora' ? <IconeCalculadora /> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d={paths[e]} /></svg>
+  const gruposDoMais: GrupoDoMais[] = secoes.filter((g) => g.titulo).map((g) => ({
+    id: g.id, titulo: g.titulo!,
+    linhas: g.itens.filter((e) => !NA_BARRA.includes(e)).map((e) => ({
+      id: e, icone: icone(e),
+      rotulo: e === 'cambio' ? 'Conversor de moedas' : e === 'calculadora' ? 'Calculadora' : PAGE_NAMES[e],
+      selecionada: e !== 'cambio' && e !== 'calculadora' && estaSelecionado(e),
+      aoVivo: e === 'aovivo' && aoVivoAgora,
+      aoTocar: () => {
+        if (e === 'cambio' || e === 'calculadora') abrirFerramenta(e)
+        else if (e === 'aovivo' && transmissao) abrirAvisoDaLive()
+        else onNavigate(e)
+      },
+    })),
+  }))
   return <>
+    {maisAberto && <TelaMais grupos={gruposDoMais} topo={contaNoMais?.topo} fim={contaNoMais?.fim} />}
     <button className={`workspace-mobile-toggle ${aoVivoAgora && !open ? 'no-ar' : ''}`} aria-expanded={open} aria-controls="workspace-navigation" aria-label={open ? 'Fechar menu' : 'Abrir menu'} title={open ? 'Fechar menu' : 'Menu'} onClick={() => setOpen(!open)}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">{open ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}</svg>
     </button>
@@ -64,29 +112,9 @@ export function WorkspaceNav({ page, admin, onNavigate, aoVivoAgora = false, mos
     <aside className={`workspace-sidebar ${compact ? 'compact' : ''} ${open ? 'mobile-open' : ''}`} onKeyDown={e => { if (e.key === 'Escape') setOpen(false) }}>
       <button className="workspace-brand" aria-label="Página inicial" onClick={() => navigate(MARCA.inicio ? 'inicio' : 'operar')}><Brand assinatura /></button>
       <nav id="workspace-navigation" aria-label="Navegação principal">
-        {/* Robôs primeiro, e o terminal manual depois (Tiago, 02/10/2026):
-            quem entra na plataforma vem para ligar um robô; operar na mão é a
-            exceção. O id da tela continua 'operar' de propósito — trocar o id
-            quebraria o que já está gravado em sessões e links. */}
-        {/* a home (20/10/2026): primeiro item, quando a marca liga */}
-        {mostrarInicio && item('inicio')}
-        <p className="workspace-label">Operações</p>
-        {item('robos')}{item('operar')}
-        {/* Multiplicadores (30/10/2026): por enquanto só administradores */}
-        {verAdmin && item('multiplicadores')}
-        {/* 03/11/2026 (Tiago): para os clientes da GF, Ferramentas = Ao vivo, Aulas, Gerenciamento, Relatórios;
-            Explorar = Notícias, Marketplace, Ajuda e o Assistente por último (com o cadeado: pede o código).
-            O admin (com o olhinho aberto) continua com a ordem de sempre. */}
-        {MARCA.menu?.ordemDoCliente && !verAdmin ? <>
-          <p className="workspace-label">Ferramentas</p>{MARCA.aoVivo && mostrarAoVivo && item('aovivo')}{item('aulas')}{item('gerenciamento')}{MARCA.relatorios && item('relatorios')}{ferramentas}
-          <p className="workspace-label">Explorar</p>{MARCA.noticias && item('noticias')}{item('marketplace')}{MARCA.suporte && item('ajuda')}{item('assistente')}
-        </> : <>
-          <p className="workspace-label">Ferramentas</p>{MARCA.relatorios && item('relatorios')}{item('gerenciamento')}{mostrarAssistente && item('assistente')}{ferramentas}
-          <p className="workspace-label">Explorar</p>{MARCA.aoVivo && mostrarAoVivo && item('aovivo')}{MARCA.noticias && item('noticias')}{item('marketplace')}{item('aulas')}{MARCA.suporte && item('ajuda')}
-        </>}
-        {/* parceiros de divulgação (27/10/2026): só quem é parceiro, e o admin geral */}
-        {verDivulgacao && <><p className="workspace-label">Parceiro</p>{item('divulgacao')}</>}
-        {verAdmin && <div className="workspace-admin">{MARCA.laboratorioIA && item('laboratorio')}{item('gestao')}</div>}
+        {secoes.map((g) => g.admin
+          ? g.itens.length > 0 && <div key={g.id} className="workspace-admin">{g.itens.map(entrada)}</div>
+          : <Fragment key={g.id}>{g.titulo && g.itens.length > 0 && <p className="workspace-label">{g.titulo}</p>}{g.itens.map(entrada)}</Fragment>)}
       </nav>
       {/* no celular o topo não tem espaço: a data e a hora ficam no pé do menu */}
       <RelogioTopo className="no-menu" />

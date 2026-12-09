@@ -27,7 +27,7 @@ const MonitoramentoPanel = lazy(() => import('./components/MonitoramentoPanel').
 import { RobotsPanel } from './components/RobotsPanel'
 import { WorkspaceNav, PAGE_NAMES, type WorkspacePage } from './components/WorkspaceNav'
 import { AccountSwitcher } from './components/AccountSwitcher'
-import { UserMenu } from './components/UserMenu'
+import { UserMenu, ContaNoMais } from './components/UserMenu'
 import { ProfilePanel } from './components/ProfilePanel'
 import { DerivLogo, IconeElo } from './components/DerivMarca'
 import { LoginScreen } from './components/LoginScreen'
@@ -79,7 +79,7 @@ import { comprarSimulado, encerrarSimulado, limparContratosSimulados, useContrat
 import { permitirRoteiroManual } from './core/teeds/roteiroManual'
 import { abandonarPlanos } from './core/teeds/precoSimulado'
 import { ControleDaManual } from './components/roteiroManual/ControleDaManual'
-import { SeloCategoria, type Categoria } from './components/SeloCategoria'
+import { SeloCategoria, nomeDaCategoria, type Categoria } from './components/SeloCategoria'
 import { LimiteDoSimulador } from './components/plano/LimiteDoSimulador'
 import { TravaDaConta } from './components/plano/TravaDaConta'
 import { AULAS_DA_ATIVACAO, abrirLiberarConta, telaLivre, useAtivacaoPendente, useContaTravada } from './core/teeds/liberacao'
@@ -877,8 +877,10 @@ export default function App() {
     const atual = (history.state as { tela?: WorkspacePage } | null)?.tela
     if (atual === tela) { if (location.pathname !== caminhoDaTela(tela)) history.replaceState(history.state, '', url); return }
     if (atual === undefined) history.replaceState({ ...(history.state ?? {}), tela }, '', url)
-    // a entrada do chat da equipe (eq) não passa para a tela nova (18/11/2026)
-    else { const { eq: _eq, ...resto } = (history.state ?? {}) as { eq?: number }; history.pushState({ ...resto, tela }, '', url) }
+    // a entrada do chat da equipe (eq) não passa para a tela nova (18/11/2026); nem a marca de tela cheia
+    // (telaDeApp.ts, 09/12/2026): copiada, quem a empilhou (o "Mais", um story) via a marca ainda no topo ao
+    // fechar e dava um Voltar, e o Android caía de novo na tela de antes
+    else { const { eq: _eq, telaCheia: _tc, ...resto } = (history.state ?? {}) as { eq?: number; telaCheia?: string }; history.pushState({ ...resto, tela }, '', url) }
   }, [tela])
 
   useEffect(() => {
@@ -1708,7 +1710,12 @@ export default function App() {
   return (
     <div className={`app workspace-app${JANELA ? ` em-janela-solta janela-${JANELA}` : ''}`}>
       {!JANELA && <AbasDaPlataforma telaPrincipal={tela} />}
-      {!JANELA && <WorkspaceNav page={tela} admin={admin === true} aoVivoAgora={aoVivoAgora} mostrarAoVivo={mostrarAoVivo} mostrarInicio={!!MARCA.inicio} mostrarDivulgacao={!!linksDeParceiro} mostrarAssistente={FAMILIA_GF ? admin === true : admin === true || assistenteLiberado} onNavigate={next => {
+      {!JANELA && <WorkspaceNav contaNoMais={teeds.usuario ? (() => {
+        // a tela "Mais" do celular (09/12/2026): você no topo, preferências e Sair no fim (as ações do menu do avatar)
+        const cat = MARCA.seloCategoria && (meuSubplano?.atual || categoria) ? (meuSubplano?.admin || adminParaTranca === true ? 'prestige' : meuSubplano?.atual ?? categoria) as Categoria : null
+        const conta = { usuario: teeds.usuario, onSair: sairDeTudo, foto: fotoPerfil, admin: admin === true, onPerfil: () => (MARCA.inicio ? setTela('perfil') : setVerPerfil(true)), tema, aoAlternarTema: alternarTema, plano: cat ? `${GF_MEMBRO} ${nomeDaCategoria(cat)}` : null }
+        return { topo: <ContaNoMais parte="topo" {...conta} />, fim: <ContaNoMais parte="fim" {...conta} /> }
+      })() : undefined} page={tela} admin={admin === true} aoVivoAgora={aoVivoAgora} mostrarAoVivo={mostrarAoVivo} mostrarInicio={!!MARCA.inicio} mostrarDivulgacao={!!linksDeParceiro} mostrarAssistente={FAMILIA_GF ? admin === true : admin === true || assistenteLiberado} onNavigate={next => {
         setVerPerfil(false)
         if (next === 'assistente') abrirAssistente()
         else setTela(next)
@@ -1716,6 +1723,8 @@ export default function App() {
       <header className="topbar">
         {/* 01/12/2026: faixa da hora no iPhone (ver o fim de workspace.css) */}
         <span className="faixa-da-hora" aria-hidden="true" />
+        {/* 09/12/2026: no celular com a barra de baixo o topo começa com a marca (o ☰ saiu: o "Mais" faz esse papel) */}
+        {!JANELA && <img className="tmx-logo-topo" aria-hidden="true" alt="" src={`${import.meta.env.BASE_URL}${MARCA.id === 'globalfly' ? 'globalfly-gf-escuro.png' : MARCA.emblema}`} />}
         {JANELA ? (
           <div className="workspace-heading"><strong>{PAGE_NAMES[tela]}</strong><span className="js-subtitulo">Janela solta · arraste para onde quiser</span></div>
         ) : <div className="workspace-heading" ref={caixaDoTitulo}><strong>{PAGE_NAMES[tela]}</strong><span>{tela === 'inicio' ? 'Sua mesa de operações' : tela === 'operar' ? 'Seu terminal de operação manual' : tela === 'multiplicadores' ? 'Sem prazo: fecha quando quiser, e a perda para na entrada' : tela === 'robos' ? 'Estratégias e acompanhamento' : tela === 'gestao' ? 'Controle da plataforma' : tela === 'relatorios' ? 'O seu resultado, com os números da corretora' : tela === 'insights' ? 'Inteligência da plataforma' : tela === 'laboratorio' ? 'Monte, entenda e teste um robô sem escrever código' : tela === 'divulgacao' ? 'Seus links para divulgar a plataforma' : tela === 'monitoramento' ? 'Cabines dos clientes, ao vivo e somente leitura' : tela === 'aovivo' ? (LIVES_AO_VIVO ? 'Transmissões com a equipe, em tempo real' : 'Sala de treino da equipe, em tempo real') : tela === 'noticias' ? 'Cotações e as principais notícias do mercado' : tela === 'perfil' ? 'Seus dados, seu plano e sua segurança' : tela === 'ajuda' ? 'Respostas rápidas e o suporte da equipe' : tela === 'aulas' ? 'O treinamento completo da plataforma' : tela === 'marketplace' ? 'Estratégias e pacotes para a sua conta' : tela === 'gerenciamento' ? 'Simule entradas, limites e objetivos' : 'Seu espaço de trabalho'}</span></div>}

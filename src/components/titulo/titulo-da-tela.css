@@ -4,6 +4,9 @@
 .tt-grande { display: none; }
 @media (max-width: 900px) {
   .workspace-app:has(> .topbar .btn-deriv) .tt-grande { display: flex; }
+  /* 09/12/2026: com a barra de baixo, o topo do celular nunca mostra o nome da tela (workspace.css) */
+  body:has(.barra-inferior) .tt-grande { display: flex; }
+  body:has(.barra-inferior) .go-consultoria .go-hero h2 { display: none; }
 }
 @media (max-width: 599px) {
   .workspace-app:has(> .topbar .workspace-heading.titulo-nao-cabe) .tt-grande { display: flex; }
