@@ -188,6 +188,8 @@ export const ATENDIMENTO_DOS_PARCEIROS: Record<string, AtendimentoDoParceiro> = 
   // corretora = o link de afiliado da Deriv direto (08/12/2026, Tiago: "pode tirar o bitly"); era bit.ly/aberturadecontaderiv,
   // que só encaminhava para este mesmo endereço
   v: { campanha: 'atendimento-victor', corretora: 'https://t.deriv.link/?t=AYTXZHG2MTKA', comunidade: 'https://chat.whatsapp.com/KWk0g33mPzYL6ZUqU89Xue' },
+  // 09/12/2026: o funil do WhatsApp do Naor (11 92706-7387), cópia do do Victor: afiliado e grupo dele (os de marcas.ts)
+  n: { campanha: 'atendimento-naor', corretora: 'https://t.deriv.link?t=X8KDME25M85P', comunidade: 'https://chat.whatsapp.com/L3ITpIcORkG57tf1aIYnlp' },
 }
 
 /** As marcações que o link curto de uma mensagem do atendimento põe no destino. */
