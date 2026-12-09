@@ -24,6 +24,7 @@ import { Mockup, ParceiroDoFunil } from './Mockups'
 import { BarraDaMeta, Conta } from './Vivo'
 import { PixelDetalhado, PixelDoCartao, pixelDoBloco, type PixelDoBloco } from './Pixel'
 import { lerEtapa, pct, reais, dolares } from './leitura'
+import { ComprovantesDoFunil } from './Comprovantes'
 import { TotaisDoFunil, VisaoFunil, VisaoPaginas } from './Visoes'
 import { TIPO, TIPOS, type Campo, enderecoParaAbrir, txt } from './tipos'
 import './editor-funil.css'
@@ -333,6 +334,13 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   // 08/12/2026: o funil pode começar do zero num dia (metricasDesde): o período nunca volta antes dele
   const desdeDoMapa = mapas.find((m) => m.id === mapaId)?.metricasDesde ?? null
   const inicio = desdeDoMapa && desdeDoMapa > hojeMenos(periodo - 1) ? desdeDoMapa : hojeMenos(periodo - 1)
+  // 09/12/2026: a janela dos comprovantes de depósito (abre no número "em depósitos" da etapa) e o pedido de refazer os números depois de uma conferência
+  const [comprovantes, setComprovantes] = useState(false)
+  const [refazNumeros, setRefazNumeros] = useState(0)
+  useEffect(() => {
+    const f = () => setComprovantes(true)
+    window.addEventListener('funil:comprovantes', f); return () => window.removeEventListener('funil:comprovantes', f)
+  }, [])
   // números do período, ao vivo: buscam de novo a cada 30 s; o que subiu acende por uns segundos
   useEffect(() => {
     gravar('funil-periodo', String(periodo)); if (parceiro) gravar('funil-parceiro', parceiro)
@@ -350,7 +358,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     void buscar()
     const t = window.setInterval(() => { if (document.visibilityState === 'visible') void buscar() }, 30000)
     return () => { vivo = false; window.clearInterval(t) }
-  }, [api, inicio, parceiro, medida])
+  }, [api, inicio, parceiro, medida, refazNumeros])
   // 01/12/2026: os números detalhados de cada cartão (pixel das páginas, vídeo, anúncios), a cada 5 min
   useEffect(() => {
     if (!api.detalhes) return
@@ -1150,6 +1158,8 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
         <button className="fe-btn perigo" onClick={() => void apagarLigacao(selLig.id)}>Apagar a ligação</button>
       </div>}
     </div>
+    {comprovantes && api.comprovantes && <ComprovantesDoFunil api={api} parceiro={parceiro} de={inicio} ate={hojeMenos(0)}
+      periodo={`desde ${inicio.slice(8, 10)}/${inicio.slice(5, 7)}`} aoFechar={() => setComprovantes(false)} aoMudar={() => setRefazNumeros((n) => n + 1)} />}
   </div></ParceiroDoFunil.Provider>
 }
 
@@ -1255,7 +1265,11 @@ function EtapaCab({ b, numeros, subiu }: { b: Bloco; numeros: Numeros; subiu: Re
       {l.conversao != null && <span className="conv"><em><Conta v={l.conversao} fmt={pct} /></em>{l.meta != null ? `meta ${pct(l.meta)}` : 'conversão'}</span>}
       {l.acimaDaEntrada && <span className="outras"><em>+ outras origens</em>conversão não medível</span>}
       {l.custo != null && <span><em><Conta v={l.custo} fmt={reais} /></em>por {typeof b.conteudo.rotuloCusto === 'string' ? b.conteudo.rotuloCusto : 'resultado'}</span>}
-      {l.valor != null && <span className="fe-kpi-valor"><em><Conta v={l.valor} fmt={l.moedaDoValor === 'brl' ? reais : dolares} /></em>{l.rotuloValor}</span>}
+      {l.valor != null && (b.conteudo.valor === 'wpp_depositos_usd'
+        // 09/12/2026: o total de depósitos abre a janela com cada print/PDF para conferir
+        ? <button type="button" className="fe-kpi-abre" title="Ver cada comprovante" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); window.dispatchEvent(new CustomEvent('funil:comprovantes')) }}>
+          <em><Conta v={l.valor} fmt={dolares} /></em>{l.rotuloValor}<small>Ver os comprovantes ›</small></button>
+        : <span className="fe-kpi-valor"><em><Conta v={l.valor} fmt={l.moedaDoValor === 'brl' ? reais : dolares} /></em>{l.rotuloValor}</span>)}
     </div>}
     {l && <BarraDaMeta l={l} />}
     {(l?.frase || desc) && <p className="fe-etapa-leitura">{l?.frase || desc}</p>}

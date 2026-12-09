@@ -107,6 +107,26 @@ export interface RetencaoDaVsl {
   desde: string | null
 }
 
+/**
+ * 09/12/2026: um anexo (print ou PDF) que um lead mandou no atendimento do WhatsApp para provar o depósito,
+ * com o que a I.A. leu e, quando é ele que vale como depósito do lead, o valor que entra na soma.
+ */
+export interface ComprovanteDoFunil {
+  id: string; telefone: string; nome: string | null; nomeWhatsapp: string | null; email: string | null; userId: string | null
+  campanha: string | null; conjunto: string | null; anuncio: string | null
+  recebidoEm: string; caminho: string | null; mime: string | null; bytes: number | null
+  situacao: 'aprovado' | 'duvida' | 'recusado' | null
+  ia: { tipo: string | null; valor: number | null; moeda: string | null; motivo: string | null; descricao: string | null; contaDemo: boolean | null }
+  /** este é o comprovante que prova o depósito marcado no lead */
+  doDeposito: boolean
+  ativadoEm: string | null; contaNova: boolean | null
+  deposito: null | {
+    conta: boolean; valor: number | null; moeda: string | null; usd: number | null; cotacao: number | null; tipo: string | null
+    em: string | null; nota: string | null; lidoValor: number | null; lidoMoeda: string | null; revisadoEm: string | null; revisadoPor: string | null
+  }
+}
+export type AcaoNoComprovante = 'desconsiderar' | 'contar' | 'corrigir'
+
 export interface FunilApi {
   listarMapas: () => Promise<Mapa[]>
   criarMapa: (nome: string, parceiro: string | null, fonte?: string) => Promise<Mapa>
@@ -134,6 +154,12 @@ export interface FunilApi {
   /** 08/12/2026: os e-mails enviados por tipo (parceiro null = todos) e quem recebeu cada tipo. */
   emails?: (parceiro: string | null, de: string, ate: string) => Promise<EmailsDoFunil>
   pessoasDoEmail?: (parceiro: string | null, tipo: string, de: string, ate: string) => Promise<PessoaDoEmail[]>
+  /** 09/12/2026: os anexos de depósito do WhatsApp (janela que abre no número "em depósitos" da etapa). */
+  comprovantes?: (parceiro: string, de: string, ate: string) => Promise<ComprovanteDoFunil[]>
+  /** Endereço temporário (1 h) do arquivo guardado, para mostrar a imagem ou o PDF. */
+  arquivoDoComprovante?: (caminho: string) => Promise<string>
+  /** A revisão humana: tirar da soma, voltar a contar ou corrigir o valor. */
+  revisarComprovante?: (id: string, acao: AcaoNoComprovante, dados?: { valor?: number; moeda?: 'USD' | 'BRL'; nota?: string }) => Promise<void>
   /** A sessão de quem está olhando: o painel do anúncio pede a prévia da própria Meta com ela. */
   sessao?: SessaoTeeds
   /** Ao vivo: o que outra pessoa muda chega aqui. Devolve a função que fecha. */
@@ -261,6 +287,36 @@ export function funilDoBanco(sessao: SessaoTeeds, marca: string = MARCA.id): Fun
     async pessoasDoEmail(parceiro, tipo, de, ate) {
       const r = await rpc<any>('teeds_funil_emails_pessoas', { p_marca: marca, p_parceiro: parceiro, p_tipo: tipo, p_de: de, p_ate: ate })
       return Array.isArray(r) ? r as PessoaDoEmail[] : []
+    },
+    async comprovantes(parceiro, de, ate) {
+      const r = await rpc<any[]>('teeds_funil_comprovantes', { p_marca: marca, p_parceiro: parceiro, p_de: de, p_ate: ate })
+      const num = (v: unknown) => (v == null || v === '' || Number.isNaN(Number(v)) ? null : Number(v))
+      return (Array.isArray(r) ? r : []).map((x): ComprovanteDoFunil => ({
+        id: String(x.id), telefone: String(x.telefone ?? ''), nome: x.nome ?? null, nomeWhatsapp: x.nome_whatsapp ?? null, email: x.email ?? null, userId: x.user_id ?? null,
+        campanha: x.campanha ?? null, conjunto: x.conjunto ?? null, anuncio: x.anuncio ?? null,
+        recebidoEm: String(x.recebido_em ?? ''), caminho: x.caminho ?? null, mime: x.mime ?? null, bytes: num(x.bytes),
+        situacao: ['aprovado', 'duvida', 'recusado'].includes(x.situacao) ? x.situacao : null,
+        ia: { tipo: x.ia?.tipo ?? null, valor: num(x.ia?.valor), moeda: x.ia?.moeda ?? null, motivo: x.ia?.motivo ?? null, descricao: x.ia?.descricao ?? null, contaDemo: x.ia?.conta_demo ?? null },
+        doDeposito: x.do_deposito === true, ativadoEm: x.ativado_em ?? null, contaNova: x.conta_nova ?? null,
+        deposito: x.deposito ? {
+          conta: x.deposito.conta !== false, valor: num(x.deposito.valor), moeda: x.deposito.moeda ?? null, usd: num(x.deposito.usd), cotacao: num(x.deposito.cotacao), tipo: x.deposito.tipo ?? null,
+          em: x.deposito.em ?? null, nota: x.deposito.nota ?? null, lidoValor: num(x.deposito.lido_valor), lidoMoeda: x.deposito.lido_moeda ?? null,
+          revisadoEm: x.deposito.revisado_em ?? null, revisadoPor: x.deposito.revisado_por ?? null,
+        } : null,
+      }))
+    },
+    async arquivoDoComprovante(caminho) {
+      const r = await fetch(`${SUPABASE.url}/storage/v1/object/sign/wpp-comprovantes/${caminho.split('/').map(encodeURIComponent).join('/')}`, {
+        method: 'POST', headers: { apikey: SUPABASE.anonKey, Authorization: `Bearer ${sessao.token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ expiresIn: 3600 }),
+      })
+      const d = await r.json().catch(() => null)
+      const assinado = d?.signedURL ?? d?.signedUrl
+      if (!r.ok || !assinado) throw new Error('Não consegui abrir o arquivo guardado.')
+      return `${SUPABASE.url}/storage/v1${assinado}`
+    },
+    async revisarComprovante(id, acao, dados) {
+      await rpc('teeds_funil_comprovante_revisar', { p_id: id, p_acao: acao, p_valor: dados?.valor ?? null, p_moeda: dados?.moeda ?? null, p_nota: dados?.nota ?? null })
     },
     async retencao(parceiro, de, ate) {
       const r = await rpc<RetencaoDaVsl>('teeds_vsl_retencao', { p_marca: marca, p_parceiro: parceiro, p_de: de, p_ate: ate })
