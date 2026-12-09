@@ -49,6 +49,26 @@ export interface QuizDoParceiro {
   whatsapp: string | null
   /** A mensagem pronta do WhatsApp (sem ela, a do Naor: MENSAGEM_DO_WHATSAPP). */
   mensagem?: string
+  /** A primeira tela do quiz, quando o parceiro tem a sua; sem ela, a de sempre ("R$ 100 a R$ 7.000 por mês"). */
+  abertura?: AberturaDoQuiz
+}
+
+/**
+ * A primeira tela do quiz (09/12/2026, Tiago: "esses valores e essa promessa possa estar prejudicando a
+ * aprovação da Meta... um texto mais direto, só pra iniciar o quiz"). O único anúncio do Victor aprovado
+ * nesse dia (Sabor Cordeiro 3) foi o que não fala nenhum valor em dinheiro: a abertura também não fala.
+ */
+export interface AberturaDoQuiz {
+  /** A primeira linha do título, em dourado. */
+  destaque: string
+  /** A segunda linha do título, em marfim. */
+  resto: string
+  /** A frase de baixo, em cinza claro. */
+  desc: string
+  /** O texto do botão. */
+  botao: string
+  /** O aviso pequeno no pé do cartão. */
+  aviso?: string
 }
 
 export interface PaginaDeTrafego {
@@ -116,6 +136,14 @@ export const PAGINAS_DE_TRAFEGO: Record<string, PaginaDeTrafego> = {
       videos: [{ src: '/aulas-globalfly/vsl/victor-v2/index.m3u8', capa: '/aulas-globalfly/vsl/victor.webp', botaoAos: 488, duracao: 553, previa: `${PASTA}/victor-v5-funil-540.mp4` }],
       whatsapp: '5511915181394',
       mensagem: 'Oi Victor, assisti o vídeo e quero fazer parte do projeto!',
+      // 09/12/2026 (Tiago escolheu a opção C do mockup): sem valores e sem promessa de ganho, com o aviso de risco
+      abertura: {
+        destaque: 'Você tem perfil',
+        resto: 'para ser meu sócio?',
+        desc: 'Descubra em menos de 1 minuto.',
+        botao: 'Fazer o teste',
+        aviso: 'Operar no mercado envolve risco. Resultados variam de pessoa para pessoa.',
+      },
     },
   },
 

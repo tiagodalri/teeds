@@ -441,13 +441,28 @@ function QuizComEtapas({ pagina, aoConcluir, semRegistro = false }: { pagina: Pa
               <AvatarDoParceiro codigo={pagina.codigo} nome={pagina.nome} tamanho={52} />
               <div><b>{pagina.nome}</b><span>Seu futuro sócio</span></div>
             </div>
-            <h1>
-              <em>Você pode lucrar de R$&nbsp;100 a R$&nbsp;7.000 por mês</em>{' '}
-              <span>começando do zero e sem experiência</span>
-            </h1>
-            <p className="qzt-sub">E o melhor: você será meu sócio. Quanto mais você ganha, mais eu ganho também.</p>
-            <p className="qzt-desc">Responda um quiz rápido para descobrir se está apto a essa sociedade. Leva menos de 1 minuto. Vamos lá!</p>
-            <button type="button" className="qzt-btn qzt-btn-ouro qzt-grande" onClick={comecar}>Começar o teste <Seta /></button>
+            {pagina.quiz.abertura ? (
+              <>
+                {/* a abertura do parceiro (quizDoTrafego.ts, AberturaDoQuiz): sem valores em dinheiro */}
+                <h1>
+                  <em>{pagina.quiz.abertura.destaque}</em>{' '}
+                  <span>{pagina.quiz.abertura.resto}</span>
+                </h1>
+                <p className="qzt-desc">{pagina.quiz.abertura.desc}</p>
+                <button type="button" className="qzt-btn qzt-btn-ouro qzt-grande" onClick={comecar}>{pagina.quiz.abertura.botao} <Seta /></button>
+                {pagina.quiz.abertura.aviso && <p className="qzt-aviso">{pagina.quiz.abertura.aviso}</p>}
+              </>
+            ) : (
+              <>
+                <h1>
+                  <em>Você pode lucrar de R$&nbsp;100 a R$&nbsp;7.000 por mês</em>{' '}
+                  <span>começando do zero e sem experiência</span>
+                </h1>
+                <p className="qzt-sub">E o melhor: você será meu sócio. Quanto mais você ganha, mais eu ganho também.</p>
+                <p className="qzt-desc">Responda um quiz rápido para descobrir se está apto a essa sociedade. Leva menos de 1 minuto. Vamos lá!</p>
+                <button type="button" className="qzt-btn qzt-btn-ouro qzt-grande" onClick={comecar}>Começar o teste <Seta /></button>
+              </>
+            )}
           </section>
         )}
 

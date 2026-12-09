@@ -59,6 +59,8 @@
 .qzt-abertura h1 span { color: var(--cpl-marfim); margin-top: .12em; }
 .qzt-abertura .qzt-sub { max-width: 34ch; }
 .qzt-abertura .qzt-btn { margin-top: 10px; }
+/* 09/12/2026: o aviso de risco no pé da abertura do Victor (AberturaDoQuiz.aviso) */
+.qzt-aviso { font-size: 12.5px; color: #8E9DB0; line-height: 1.45; max-width: 46ch; margin-top: 4px; }
 
 /* ---------- perguntas */
 .qzt-opcoes { display: grid; gap: 12px; margin-top: 26px; }
