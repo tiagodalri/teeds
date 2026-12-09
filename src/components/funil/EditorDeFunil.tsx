@@ -41,6 +41,8 @@ const ZMIN = 0.08, ZMAX = 2
 const dentro = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
 const novoId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`)
 const ler = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }
+/** 09/12/2026: aparelho de toque (celular, tablet): o quadro desenha menos coisas para não travar. */
+const TOQUE = typeof matchMedia !== 'undefined' && matchMedia('(hover: none), (pointer: coarse)').matches
 const gravar = (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* sem armazenamento */ } }
 /** Blocos que mostram o mockup dentro do próprio cartão (quando o zoom deixa ver). */
 const COM_VITRINE = new Set<TipoBloco>(['pagina', 'formulario', 'agenda', 'whatsapp', 'email', 'aula', 'oferta', 'anuncio'])
@@ -224,8 +226,12 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     if (camadaRotulos.current) camadaRotulos.current.style.transform = tr
     // o céu de pontos anda mais devagar que o quadro: dá a sensação de profundidade (só transform, nada repinta)
     if (fundo.current) fundo.current.style.transform = `translate3d(${((v.x * 0.3) % 640) - 640}px, ${((v.y * 0.3) % 640) - 640}px, 0)`
-    if (grade.current) { grade.current.style.backgroundSize = `${24 * v.z}px ${24 * v.z}px`; grade.current.style.backgroundPosition = `${v.x}px ${v.y}px` }
-    if (rotuloZoom.current) rotuloZoom.current.textContent = `${Math.round(v.z * 100)}%`
+    // 09/12/2026 (celular travando): a grade de pontos repintava a área inteira a cada quadro do gesto; no
+    // toque ela fica escondida e nem é atualizada. O texto do zoom só é reescrito quando muda (reescrever o
+    // mesmo texto também repinta).
+    if (grade.current && !TOQUE) { grade.current.style.backgroundSize = `${24 * v.z}px ${24 * v.z}px`; grade.current.style.backgroundPosition = `${v.x}px ${v.y}px` }
+    const pctZoom = `${Math.round(v.z * 100)}%`
+    if (rotuloZoom.current && rotuloZoom.current.textContent !== pctZoom) rotuloZoom.current.textContent = pctZoom
     const mi = miniRef.current, j = janelaMini.current, t = tamRef.current
     if (mi && j) { j.style.left = `${6 + (-v.x / v.z - mi.minX) * mi.k}px`; j.style.top = `${6 + (-v.y / v.z - mi.minY) * mi.k}px`; j.style.width = `${(t.w / v.z) * mi.k}px`; j.style.height = `${(t.h / v.z) * mi.k}px` }
   }

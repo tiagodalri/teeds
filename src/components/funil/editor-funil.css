@@ -1049,6 +1049,15 @@ span.fe-conta.fe-conta { display: inline; font: inherit; color: inherit; letter-
 @media (hover: none), (pointer: coarse) {
   .fe-veu { display: none; }
   .fe-bloco { content-visibility: auto; contain-intrinsic-size: auto 300px auto 480px; }
+  /* 09/12 ("trava tudo: arrastar, dar zoom, tirar zoom"). A cada quadro do gesto o navegador repintava a
+     página inteira (393x1005), a grade de pontos e a barra do zoom; na pinça, as bolinhas que pulsam sem
+     parar nas etapas. No iPhone essa pintura é feita pelo processador: daí o travamento. */
+  .fe-grade { display: none; }
+  .fe-etapa-gente i::after, .fe-aovivo-sel i::after { animation: none; opacity: 0; }
+  /* mini-mapa e barra do zoom em camada própria: mexer neles não repinta a página */
+  .fe-mini, .fe-zoom { will-change: transform; contain: layout paint; }
+  /* as sombras grandes e borradas são o que mais custa para redesenhar a cada nível de zoom */
+  .fe-bloco, .fe-etapa, .fm-cel, .fe-vitrine, .fe-etapa-gente, .fe-rotulo { box-shadow: none !important; }
   .fm-ad.a-gravar .fm-ad-midia { filter: brightness(.35); transform: none; }
   /* os cartões entram sem a animação 3D (eram 50+ camadas criadas de uma vez ao abrir o funil) */
   .fe-bloco { animation: none; }
