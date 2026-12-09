@@ -1,4 +1,11 @@
-// A ponte entre a plataforma da GlobalFly e o NicoChat do Victor (canal "Atendimento DERIV", f320695).
+// A ponte entre a plataforma da GlobalFly e o NicoChat do atendimento no WhatsApp.
+// 09/12/2026: atende DUAS contas do NicoChat, cada uma com a sua chave, os seus fluxos, a sua persona e os seus links:
+//   - Victor Cordeiro: canal "Atendimento DERIV" f320695 (Z-API), chave NICOCHAT_API_KEY, base NICOCHAT_BASE_VICTOR;
+//   - Naor Bezerra: canal "Atendimento Naor - Deriv" f319203 (WhatsApp Cloud), chave NICOCHAT_API_KEY_NAOR, base
+//     NICOCHAT_BASE_NAOR (sem ela, a do Victor com o nome trocado), fluxos em NICOCHAT_SUBFLUXOS_NAOR (JSON). A conta do
+//     Naor só entra quando a chave e os fluxos estão em config_servicos; antes disso, chamada do canal dele é recusada.
+// A conta de cada chamada sai do canal no user_ns (f320695u… / f319203u…) ou, sem ele, do telefone em wpp_atendimento,
+// e vale para tudo o que a chamada faz (AsyncLocalStorage), inclusive o trabalho em segundo plano.
 // 07/12/2026, Tiago: "crie os webhooks necessários pra essas integrações. preciso de tudo resolvido."
 //
 // Quem chama (sempre com o cabeçalho x-segredo = NICOCHAT_WEBHOOK_SEGREDO de config_servicos):
@@ -35,24 +42,62 @@
 // Nenhuma chave volta na resposta. O que acontece fica em wpp_atendimento e wpp_atendimento_log.
 
 import Anthropic from 'npm:@anthropic-ai/sdk'
+import { AsyncLocalStorage } from 'node:async_hooks'
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SERVICO = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 const NICO = 'https://app.nicochat.com/api'
 const MODELO = 'claude-opus-5-5'
-const SUBFLUXO = {
-  etapa2: 'f320695s5221745',
-  etapa3: 'f320695s5221749',
-  credenciais: 'f320695s5221827',
-  resposta: 'f320695s5222263',     // "Resposta do atendimento": manda o texto do campo resposta_ia
+type Subfluxos = { etapa2: string; etapa3: string; credenciais: string; resposta: string }
+type Conta = { canal: string; parceiro: string; pessoa: string; primeiro: string; chave: string; base: string; comunidade: string; subfluxo: Subfluxos }
+const VICTOR: Conta = {
+  canal: 'f320695', parceiro: 'v', pessoa: 'Victor Cordeiro', primeiro: 'Victor', chave: 'NICOCHAT_API_KEY', base: 'NICOCHAT_BASE_VICTOR',
+  // o convite do grupo vai direto (08/12/2026): pelo link curto o lead sairia do WhatsApp e tocaria mais duas vezes para entrar
+  comunidade: 'https://chat.whatsapp.com/KWk0g33mPzYL6ZUqU89Xue',
+  subfluxo: {
+    etapa2: 'f320695s5221745',
+    etapa3: 'f320695s5221749',
+    credenciais: 'f320695s5221827',
+    resposta: 'f320695s5222263',     // "Resposta do atendimento": manda o texto do campo resposta_ia
+  },
+}
+const NAOR_SEM_FLUXOS = {
+  canal: 'f319203', parceiro: 'n', pessoa: 'Naor Bezerra', primeiro: 'Naor', chave: 'NICOCHAT_API_KEY_NAOR', base: 'NICOCHAT_BASE_NAOR',
+  comunidade: 'https://chat.whatsapp.com/L3ITpIcORkG57tf1aIYnlp',
+}
+/** As contas ligadas agora. A do Naor entra quando config_servicos tem a chave dele e os 4 fluxos (NICOCHAT_SUBFLUXOS_NAOR). */
+async function contas(): Promise<Conta[]> {
+  const c = await config()
+  let sf: Partial<Subfluxos> | null = null
+  try { sf = JSON.parse(c.NICOCHAT_SUBFLUXOS_NAOR || 'null') } catch { sf = null }
+  const naorPronto = !!c.NICOCHAT_API_KEY_NAOR && !!sf?.etapa2 && !!sf?.etapa3 && !!sf?.credenciais && !!sf?.resposta
+  return naorPronto ? [VICTOR, { ...NAOR_SEM_FLUXOS, subfluxo: sf as Subfluxos }] : [VICTOR]
+}
+const CONTA = new AsyncLocalStorage<Conta>()
+/** A conta desta chamada (o padrão é o Victor, como sempre foi). */
+const conta = (): Conta => CONTA.getStore() ?? VICTOR
+const canalDoNs = (ns: unknown) => /^(f\d+)u\d+/.exec(String(ns ?? ''))?.[1] ?? ''
+// os fluxos da conta desta chamada (o nome antigo continua valendo no resto do arquivo)
+const SUBFLUXO = new Proxy({} as Subfluxos, { get: (_t, k) => (conta().subfluxo as Record<string, string>)[String(k)] })
+/**
+ * Os textos da I.A. foram escritos para o Victor. Na conta do Naor troca o nome, os links /v e o grupo.
+ * Na do Victor devolve igual (nada muda no que já funciona).
+ */
+function personalizar(t: string): string {
+  const k = conta()
+  if (k.parceiro === VICTOR.parceiro || !t) return t
+  return t.split(VICTOR.comunidade).join(k.comunidade)
+    .split('globalflytrade.com/v/').join(`globalflytrade.com/${k.parceiro}/`)
+    .split('Victor Cordeiro').join(k.pessoa)
+    .split('Victor').join(k.primeiro)
 }
 const ETIQUETAS_DO_FUNIL = ['etapa-1-enviada', 'etapa-2-enviada']
-const UTM = 'utm_source=whatsapp&utm_medium=atendimento&utm_campaign=atendimento-victor'
+const utm = () => `utm_source=whatsapp&utm_medium=atendimento&utm_campaign=atendimento-${conta().parceiro === 'n' ? 'naor' : 'victor'}`
 // Links curtos do atendimento (08/12/2026, Tiago: "tudo trackeado e no formato de link mais curto"). Cada um é uma
 // página do site (src/core/teeds/linkCurto.ts, LINKS_DO_ATENDIMENTO) que põe as marcações da mensagem e anota o clique.
 // O que vai depois do "?" é o código do lead: 3 caracteres (letra-número-letra, tipo a7k), um por contato, dado pelo
 // banco (wpp_codigo_do_lead). É assim que se sabe quem clicou. Sem "https://": o WhatsApp reconhece o link do mesmo jeito.
-const CURTO = (codigo: string) => `globalflytrade.com/v/${codigo}`
+const CURTO = (codigo: string) => `globalflytrade.com/${conta().parceiro}/${codigo}`
 const CURTOS = ['corretora', 'entrar', 'acesso', 'grupo', 'plataforma', 'conta']
 async function codigoDoLead(user_ns: string): Promise<string> {
   if (!user_ns) return ''
@@ -62,8 +107,8 @@ async function codigoDoLead(user_ns: string): Promise<string> {
 async function comRastreio(texto: string, user_ns: string): Promise<string> {
   const t = texto
     .replace(/https?:\/\/bit\.ly\/aberturadecontaderiv/gi, CURTO('corretora'))
-    .replace(/https?:\/\/globalflytrade\.com\/v\/inicio[^\s)]*/gi, CURTO('plataforma'))
-  const curto = new RegExp(`(?:https?://)?globalflytrade\\.com/v/(${CURTOS.join('|')})(?:\\?[A-Za-z0-9]*)?(?![A-Za-z0-9_/?-])`, 'g')
+    .replace(/https?:\/\/globalflytrade\.com\/[vn]\/inicio[^\s)]*/gi, CURTO('plataforma'))
+  const curto = new RegExp(`(?:https?://)?globalflytrade\\.com/[vn]/(${CURTOS.join('|')})(?:\\?[A-Za-z0-9]*)?(?![A-Za-z0-9_/?-])`, 'g')
   if (!curto.test(t)) return t
   const c = await codigoDoLead(user_ns)
   return t.replace(curto, (_m, pagina) => `${CURTO(pagina)}${c ? `?${c}` : ''}`)
@@ -90,7 +135,7 @@ let configEm = 0
 async function config(): Promise<Record<string, string>> {
   // vale 60 s: dá para trocar a base, o roteiro ou a ordem dos modelos em config_servicos sem republicar
   if (configCache && Date.now() - configEm < 60_000) return configCache
-  const linhas = await banco('config_servicos?chave=in.(NICOCHAT_API_KEY,NICOCHAT_WEBHOOK_SEGREDO,ANTHROPIC_API_KEY,GEMINI_API_KEY,NICOCHAT_BASE_VICTOR,NICOCHAT_PROMPT,NICOCHAT_MODELOS_CONVERSA,NICOCHAT_MODELOS_VISAO,NICOCHAT_MODELOS_AUDIO,NICOCHAT_MENSAGENS_QUERY,NICOCHAT_PROIBIDAS,OPENAI_API_KEY,NICOCHAT_IA,NICOCHAT_OPENAI_MODELO,NICOCHAT_OPENAI_MODELO_VISAO,NICOCHAT_OPENAI_MODELO_AUDIO,NICOCHAT_OPENAI_ESFORCO)&select=chave,valor') as Array<{ chave: string; valor: string }>
+  const linhas = await banco('config_servicos?chave=in.(NICOCHAT_API_KEY,NICOCHAT_API_KEY_NAOR,NICOCHAT_BASE_NAOR,NICOCHAT_SUBFLUXOS_NAOR,NICOCHAT_WEBHOOK_SEGREDO,ANTHROPIC_API_KEY,GEMINI_API_KEY,NICOCHAT_BASE_VICTOR,NICOCHAT_PROMPT,NICOCHAT_MODELOS_CONVERSA,NICOCHAT_MODELOS_VISAO,NICOCHAT_MODELOS_AUDIO,NICOCHAT_MENSAGENS_QUERY,NICOCHAT_PROIBIDAS,OPENAI_API_KEY,NICOCHAT_IA,NICOCHAT_OPENAI_MODELO,NICOCHAT_OPENAI_MODELO_VISAO,NICOCHAT_OPENAI_MODELO_AUDIO,NICOCHAT_OPENAI_ESFORCO)&select=chave,valor') as Array<{ chave: string; valor: string }>
   configCache = Object.fromEntries(linhas.map((l) => [l.chave, (l.valor ?? '').trim()]))
   configEm = Date.now()
   if (!configCache.ANTHROPIC_API_KEY) configCache.ANTHROPIC_API_KEY = Deno.env.get('ANTHROPIC_API_KEY') ?? ''
@@ -101,7 +146,9 @@ async function registrar(acao: string, telefone: string | null, user_id: string 
   try { await banco('wpp_atendimento_log', 'POST', { acao, telefone, user_id, ok, detalhe }, { Prefer: 'return=minimal' }) } catch (e) { console.error('log', e) }
 }
 async function guardar(telefone: string, campos: Record<string, unknown>) {
-  await banco('wpp_atendimento?on_conflict=telefone', 'POST', { telefone, ...campos, atualizado_em: new Date().toISOString() },
+  // a linha guarda de qual parceiro é o lead (a conta do NicoChat de onde ele veio), junto do user_ns
+  const extra = campos.user_ns && !('parceiro' in campos) ? { parceiro: conta().parceiro } : {}
+  await banco('wpp_atendimento?on_conflict=telefone', 'POST', { telefone, ...extra, ...campos, atualizado_em: new Date().toISOString() },
     { Prefer: 'resolution=merge-duplicates,return=minimal' })
 }
 /** marca a linha só se o filtro ainda bater: true = esta chamada ganhou a vez */
@@ -130,10 +177,11 @@ function variantes(p: unknown): string[] {
 
 /* ------------------------------------------------------------------ NicoChat */
 async function nico(caminho: string, metodo = 'GET', corpo?: unknown) {
-  const { NICOCHAT_API_KEY } = await config()
+  const chave = (await config())[conta().chave]
+  if (!chave) throw new Error(`nicochat: sem a chave da conta ${conta().pessoa}`)
   const r = await fetch(`${NICO}/${caminho}`, {
     method: metodo,
-    headers: { Authorization: `Bearer ${NICOCHAT_API_KEY}`, Accept: 'application/json', 'Content-Type': 'application/json' },
+    headers: { Authorization: `Bearer ${chave}`, Accept: 'application/json', 'Content-Type': 'application/json' },
     body: corpo === undefined ? undefined : JSON.stringify(corpo),
   })
   const t = await r.text()
@@ -168,7 +216,7 @@ const campo = (user_ns: string, field_name: string, value: string) => nico('subs
  * do contato por 30 minutos; o lead fica sem resposta nenhuma até a pausa acabar (07/12/2026, teste do Tiago).
  */
 async function mandarTexto(user_ns: string, content: string) {
-  await campo(user_ns, 'resposta_ia', (await comRastreio(content, user_ns)).slice(0, 1900))
+  await campo(user_ns, 'resposta_ia', (await comRastreio(personalizar(content), user_ns)).slice(0, 1900))
   await mandarFluxo(user_ns, SUBFLUXO.resposta)
   await dormir(1200)               // o fluxo lê o campo: dá tempo antes de um próximo texto regravar
 }
@@ -442,12 +490,12 @@ const ESQUEMA_CONVERSA = {
   },
   required: ['intencao', 'resposta'],
 }
+// Os links que a I.A. pode mandar. Escritos com os do Victor no roteiro; personalizar() troca para os da conta.
+// O convite do grupo vai direto (08/12/2026); a página /v/grupo existe: para rastrear esse clique, trocar por CURTO('grupo').
 const LINKS = {
-  corretora: CURTO('corretora'),
-  entrar: CURTO('plataforma'),
-  // o convite do grupo vai direto (08/12/2026): pelo link curto o lead sairia do WhatsApp e tocaria mais duas vezes
-  // para entrar. A página /v/grupo já existe: para rastrear esse clique, trocar por CURTO('grupo').
-  comunidade: 'https://chat.whatsapp.com/KWk0g33mPzYL6ZUqU89Xue',
+  corretora: 'globalflytrade.com/v/corretora',
+  entrar: 'globalflytrade.com/v/plataforma',
+  comunidade: VICTOR.comunidade,
 }
 // O roteiro do atendimento (as regras do arquivo Prompt_NicoChat_Global_Fly_Trade.md, 07/12/2026, menos a de se
 // identificar como assistente virtual: o Tiago pediu que a conversa pareça ser do próprio Victor). A base de perguntas e
@@ -504,7 +552,9 @@ Um objeto JSON {"intencao": ..., "resposta": ..., "nome": ...}. Em "resposta" va
 
 async function roteiro(): Promise<string> {
   const c = await config()
-  return `${c.NICOCHAT_PROMPT || SISTEMA_CONVERSA}\n\nBASE DO VICTOR\n${c.NICOCHAT_BASE_VICTOR || '(base não carregada: responda só com o que está no roteiro e passe o resto para a equipe)'}`
+  // a base da conta (a do Naor, sem a dele, é a do Victor com o nome trocado: os fatos do projeto são os mesmos)
+  const base = c[conta().base] || (conta().parceiro !== VICTOR.parceiro ? personalizar(c.NICOCHAT_BASE_VICTOR || '') : '')
+  return `${personalizar(c.NICOCHAT_PROMPT || SISTEMA_CONVERSA)}\n\nBASE DO ${conta().primeiro.toUpperCase()}\n${base || '(base não carregada: responda só com o que está no roteiro e passe o resto para a equipe)'}`
 }
 
 /**
@@ -519,8 +569,9 @@ async function proibidosEm(texto: string): Promise<string[]> {
   return lista.filter((x) => t.includes(x))
 }
 
-async function responderConversa(pedido: string): Promise<{ intencao: string; resposta: string; modelo: string; nome?: string }> {
+async function responderConversa(pedidoBruto: string): Promise<{ intencao: string; resposta: string; modelo: string; nome?: string }> {
   const sistema = await roteiro()
+  const pedido = personalizar(pedidoBruto)
   const validas = ['abriu_conta', 'duvida_respondida', 'precisa_humano', 'sem_resposta']
   // a OpenAI primeiro, quando ligada; se falhar, o lead não fica sem resposta: segue a fila de sempre
   if (await usaOpenAI()) {
@@ -608,7 +659,7 @@ async function aoPrint(b: any) {
 
   let veredito: any
   let anexo: { base64: string; tipo: string; bytes: Uint8Array } | null = null
-  const arquivar = (v: any) => arquivarComprovante({ tel, user_ns: contato.user_ns, nome: contato.name, parceiro: String(ja?.parceiro ?? 'v'), mid: imgId, ts: imgTs, url, anexo, veredito: v })
+  const arquivar = (v: any) => arquivarComprovante({ tel, user_ns: contato.user_ns, nome: contato.name, parceiro: String(ja?.parceiro ?? conta().parceiro), mid: imgId, ts: imgTs, url, anexo, veredito: v })
   try { anexo = await baixarImagem(url, arquivo); veredito = await conferirPrint(anexo) } catch (e) {
     if (String((e as Error)?.message ?? e) === TIPO_NAO_ACEITO) {
       // arquivo que não é imagem nem PDF (planilha, documento de texto...): pede do jeito que dá para conferir
@@ -812,6 +863,11 @@ const MIDIAS: Array<[string, string]> = [
   ['wa-05-video', 'vídeo: como depositar por Pix na Deriv'],
   ['wa-06-audio', 'áudio do Victor: o compartilhamento do lucro depois de 30 dias e o pedido do print do depósito'],
   ['08-arte-bem-vindo', 'arte "Bem-vindo a bordo"'],
+  // as do Naor (09/12/2026, as que ele já usava no NicoChat dele)
+  ['CR2_-_INTRO', 'áudio do Victor: boas-vindas, o projeto e o pedido do nome e do e-mail'],
+  ['WhatsApp_Video_2026-11-17', 'vídeo do Victor: a plataforma, o grupo, os resultados e como funcionam os 10%'],
+  ['CR2_-_CRIAR_CONTA', 'áudio do Victor: pede para criar a conta na corretora agora e avisar'],
+  ['CR2_-_DEPOSITO', 'áudio do Victor: é preciso ter saldo na conta real (recomenda começar com 100 a 300 reais) e o pedido do print'],
 ]
 // seletor de variação (FE0F) e junção (200D) montados por código: escape de unicode no fonte muda no envio da função
 const SELETOR = String.fromCodePoint(0xfe0f), JUNCAO = String.fromCodePoint(0x200d)
@@ -925,13 +981,13 @@ async function criarAcesso(contato: Contato, tel: string): Promise<string> {
       await mandarTexto(contato.user_ns, `Tudo conferido! Vi aqui que o e-mail ${email} já tem acesso na plataforma, então é só entrar com ele e a sua senha. Se não lembrar da senha, toque em "Esqueci a senha" na tela de entrar.`)
       return `e-mail já tinha conta: ${await liberarEMandarEtapa3(contato, ja.user_id, 'print-ia', tel)}`
     }
-    const parceiro = String(reg.parceiro || 'v')
+    const parceiro = String(reg.parceiro || conta().parceiro)
     const nome = String(reg.nome_informado || contato.name || '').replace(/\s+/g, ' ').trim()
     await banco('leads_capturados?on_conflict=marca,email_normalizado', 'POST', {
       marca: 'globalfly', nome: nome.length >= 3 ? nome.slice(0, 120) : email.split('@')[0], email, telefone: `+${tel}`,
       email_normalizado: email, telefone_normalizado: tel, parceiro,
       origem: 'whatsapp', meio: 'atendimento', campanha: `atendimento-${parceiro === 'n' ? 'naor' : 'victor'}`, conteudo: 'print-e-email',
-      pagina: `https://globalflytrade.com/${parceiro}/inicio?parceiro=${parceiro}&o=wpp-atendimento&${UTM}&utm_content=print-e-email`,
+      pagina: `https://globalflytrade.com/${parceiro}/inicio?parceiro=${parceiro}&o=wpp-atendimento&${utm()}&utm_content=print-e-email`,
       tempo_na_pagina: 0, profundidade: 0, visitas: 1, pontuacao: 95, temperatura: 'quente', consentiu_contato: false,
       atualizado_em: new Date().toISOString(), inscricao_recebida_em: new Date().toISOString(),
     }, { Prefer: 'resolution=merge-duplicates,return=minimal' })
@@ -1170,8 +1226,16 @@ async function aoConversa(b: any): Promise<Record<string, any>> {
  * Não retoma quem está com "precisa-humano": esse caso é da equipe.
  */
 const ESPERA_DA_EQUIPE = 120
-let nomesGravados = ''          // a última lista de nomes do WhatsApp que foi para o banco (só regrava quando muda)
+const nomesGravados: Record<string, string> = {}          // a última lista de nomes do WhatsApp que foi para o banco (só regrava quando muda)
 async function aoRonda(): Promise<Record<string, unknown>> {
+  // 09/12/2026: cada conta do NicoChat tem a sua lista e o seu teto de chamadas
+  const saida: Record<string, unknown> = {}
+  for (const k of await contas()) {
+    saida[k.parceiro] = await CONTA.run(k, () => rondaDaConta()).catch((e) => ({ erro: String((e as Error)?.message ?? e).slice(0, 200) }))
+  }
+  return saida
+}
+async function rondaDaConta(): Promise<Record<string, unknown>> {
   // UMA chamada por ronda: a API do NicoChat dá 1.000 chamadas por hora para o canal inteiro (atendimento incluído), e
   // olhar contato por contato de minuto em minuto comeria esse teto. A lista já traz pausa, etiquetas e quem falou por último.
   const d = await nico('subscribers?limit=100&is_last_message_in_last_24h=yes')
@@ -1181,9 +1245,9 @@ async function aoRonda(): Promise<Record<string, unknown>> {
   try {
     const nomes = ((d?.data ?? []) as any[]).map((x) => ({ telefone: digitos(x.phone), user_ns: String(x.user_ns ?? ''), nome: String(x.name ?? '').trim().slice(0, 80) })).filter((n) => n.telefone && n.nome)
     const assinatura = JSON.stringify(nomes)
-    if (nomes.length && assinatura !== nomesGravados) {
+    if (nomes.length && assinatura !== nomesGravados[conta().canal]) {
       await banco('wpp_nomes?on_conflict=telefone', 'POST', nomes.map((n) => ({ ...n, atualizado_em: new Date().toISOString() })), { Prefer: 'resolution=merge-duplicates,return=minimal' })
-      nomesGravados = assinatura
+      nomesGravados[conta().canal] = assinatura
     }
   } catch (e) { console.error('nomes do whatsapp', e) }
   const retomados: string[] = []
@@ -1229,6 +1293,29 @@ Deno.serve(async (req) => {
   if (!NICOCHAT_WEBHOOK_SEGREDO || req.headers.get('x-segredo') !== NICOCHAT_WEBHOOK_SEGREDO) return json({ erro: 'não autorizado' }, 401)
   const b = await req.json().catch(() => ({})) as Record<string, any>
   b.recebido_em = Math.floor(Date.now() / 1000)
+  const qual = await contaDaChamada(b)
+  if (!qual) return json({ erro: 'o canal deste contato ainda não está ligado na ponte' })
+  return await CONTA.run(qual, () => tratar(b))
+})
+
+/** De qual conta do NicoChat é esta chamada: o canal no user_ns; sem ele, o do lead guardado pelo telefone ou pela conta. */
+async function contaDaChamada(b: Record<string, any>): Promise<Conta | null> {
+  const lista = await contas()
+  const porCanal = (canal: string) => lista.find((k) => k.canal === canal) ?? null
+  if (b.canal) return porCanal(String(b.canal))
+  const doNs = canalDoNs(b.user_ns)
+  if (doNs) return porCanal(doNs)
+  const tel = digitos(b.telefone)
+  const filtro = tel ? `telefone=eq.${tel}` : b.user_id ? `user_id=eq.${encodeURIComponent(String(b.user_id))}` : ''
+  if (filtro) {
+    const l = await banco(`wpp_atendimento?${filtro}&select=user_ns&limit=1`).catch(() => []) as Array<{ user_ns: string | null }>
+    const c = canalDoNs(l?.[0]?.user_ns)
+    if (c) return porCanal(c)
+  }
+  return VICTOR
+}
+
+async function tratar(b: Record<string, any>): Promise<Response> {
   const tarefas: Record<string, (b: any) => Promise<void>> = {
     aprovado: aoAprovar, print: aoPrint, etapa3: aoEtapa3, 'etapa3-enviada': aoEtapa3Enviada, etapa2: aoEtapa2, 'aprovar-print': aoAprovarPrint, 'cadastro-atrasado': aoCadastroAtrasado, reiniciar: aoReiniciar,
   }
@@ -1316,4 +1403,4 @@ Deno.serve(async (req) => {
   // @ts-ignore EdgeRuntime existe no Supabase
   if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(trabalho); else await trabalho
   return json({ ok: true })
-})
+}
