@@ -393,7 +393,9 @@ async function prepararMidia(f: Fonte) {
   const el = document.createElement(f.tipo === 'video' ? 'video' : 'audio')
   // vídeo da nuvem (outro endereço): sem isso a imagem "suja" a tela e a transmissão não sai (23/11/2026)
   if (!u.doArquivo && /^https?:/.test(u.url) && !u.url.startsWith(location.origin)) el.crossOrigin = 'anonymous'
-  el.preload = 'auto'; el.loop = !!f.repetir
+  // 10/12/2026: na abertura do painel baixa só o começo (o quadro da miniatura); o vídeo inteiro vem quando a
+  // tela vai ao ar ou é a próxima (atualizarReproducao). Antes eram ~40 MB de vídeo baixando ao abrir o painel.
+  el.preload = cenasAtivas().has(cenaDaFonte(f.id) ?? '') ? 'auto' : 'metadata'; el.loop = !!f.repetir
   if (el instanceof HTMLVideoElement) el.playsInline = true
   el.src = u.url
   noBastidor(el)
@@ -711,15 +713,34 @@ function cenasAtivas(): Set<string> {
 function atualizarReproducao() {
   const ativas = cenasAtivas()
   const tocando = new Set<string>()
-  for (const cena of estado.config.cenas) {
-    if (!ativas.has(cena.id)) continue
-    for (const f of cena.fontes) if ((f.tipo === 'video' || f.tipo === 'musica') && f.visivel) tocando.add(f.id)
+  const adiantar = new Set<string>()
+  const cenas = estado.config.cenas
+  // a próxima tela da fila (o botão "Próxima tela" / barra de espaço): o vídeo dela já vem carregando, para a troca ser na hora
+  const proxima = cenas[cenas.findIndex((c) => c.id === estado.config.programa) + 1]?.id
+  for (const cena of cenas) {
+    const ativa = ativas.has(cena.id)
+    if (!ativa && cena.id !== proxima) continue
+    for (const f of cena.fontes) if ((f.tipo === 'video' || f.tipo === 'musica') && f.visivel) (ativa ? tocando : adiantar).add(f.id)
   }
   for (const [id, m] of midias) {
     if (!m.url) continue
+    if ((tocando.has(id) || adiantar.has(id)) && m.el.preload !== 'auto') m.el.preload = 'auto'
     if (tocando.has(id)) { if (m.el.paused && !(m.el.ended && !m.el.loop)) void m.el.play().catch(() => undefined) }
     else if (!m.el.paused) m.el.pause()
   }
+}
+
+/**
+ * 10/12/2026: a tela mostra algo que muda sozinho agora? (câmera ou tela compartilhada ligada, vídeo tocando).
+ * As outras miniaturas ficam paradas: com a tela larga todas aparecem, e redesenhar 21 delas sem parar travava o computador.
+ */
+export function telaEstaViva(id: string): boolean {
+  for (const f of cenaPorId(id)?.fontes ?? []) {
+    if (!f.visivel) continue
+    if (f.tipo === 'camera' || f.tipo === 'tela') { const k = chaveDaCaptura(f); if (k && estado.capturas[k] === 'ok') return true }
+    if (f.tipo === 'video') { const m = midias.get(f.id); if (m?.url && !m.el.paused) return true }
+  }
+  return false
 }
 
 function reiniciarMidiasDa(cenaId: string) {

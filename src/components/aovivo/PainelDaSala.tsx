@@ -2,7 +2,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { igualRaso } from '../../core/live/parte'
 import { marcarProtegida } from '../../core/abas'
 import {
-  alternarAparelho, aplicarModelo, apagarCena, cenaPorId, colocarNoAr as colocarNoArAqui, criarTela, espelharPrograma, faixasDosAparelhos, ouvirEstudio, silenciarRetorno, telaDeConversa, desenharMiniatura, duplicarTela, enviarArquivo,
+  telaEstaViva, alternarAparelho, aplicarModelo, apagarCena, cenaPorId, colocarNoAr as colocarNoArAqui, criarTela, espelharPrograma, faixasDosAparelhos, ouvirEstudio, silenciarRetorno, telaDeConversa, desenharMiniatura, duplicarTela, enviarArquivo,
   estudioAgora, fecharAviso, iniciarEstudio, videoNoAr, liberarSom, microfoneMudo, moverCena, nivelDoCanal, saidaDoEstudio, situacaoDoAparelho, telaAoVivo, useEstudio,
   type Aparelho,
 } from '../../core/live/estudio/motor'
@@ -69,8 +69,6 @@ function Monitor({ pronto }: { pronto: boolean }) {
 /* ------------------------------------------------------ miniaturas das telas */
 
 const LARGURA_MINI = 320
-/** A tela muda sozinha (câmera, tela compartilhada ou vídeo)? As outras são paradas: desenhar de vez em quando basta. */
-const telaViva = (c: Cena | undefined) => !!c?.fontes.some((f) => f.visivel && (f.tipo === 'camera' || f.tipo === 'tela' || f.tipo === 'video'))
 
 /**
  * 04/12/2026 (Tiago: "muito lento na hora de abrir... travando"): antes, todas as miniaturas eram
@@ -100,7 +98,8 @@ function useMiniaturas(ids: string[]) {
         const c = telas.current.get(id)
         if (!c || (olho.current && !aVista.current.has(id))) continue
         const ultima = desenhadaEm.current.get(id) ?? 0
-        if (!forcar && !telaViva(cenaPorId(id)) && agora - ultima < 3000) continue
+        // 10/12/2026: viva (câmera/tela ligada, vídeo tocando) 1 vez por segundo; parada a cada 3 s (a foto que acabou de carregar)
+        if (!forcar && agora - ultima < (telaEstaViva(id) ? 950 : 3000)) continue
         const x = c.getContext('2d')
         if (!x) continue
         desenharMiniatura(id, x, LARGURA_MINI)
@@ -109,8 +108,8 @@ function useMiniaturas(ids: string[]) {
     }
     desenhar(true)
     const t = window.setInterval(() => desenhar(false), 600)
-    // mexeu numa tela (texto, foto, ordem): redesenha na hora
-    const parar = ouvirEstudio(() => desenhadaEm.current.clear())
+    // mexeu numa tela (texto, foto, ordem): redesenha no próximo giro (e não na hora, a cada mudança do motor)
+    const parar = ouvirEstudio(() => { for (const k of desenhadaEm.current.keys()) desenhadaEm.current.set(k, 0) })
     return () => { window.clearInterval(t); parar() }
   }, [ids.join('|')]) // eslint-disable-line react-hooks/exhaustive-deps
   return (id: string) => (el: HTMLCanvasElement | null) => {
