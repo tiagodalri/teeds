@@ -48,13 +48,14 @@ const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SERVICO = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 const NICO = 'https://app.nicochat.com/api'
 const MODELO = 'claude-opus-5-5'
-type Subfluxos = { etapa2: string; etapa3: string; credenciais: string; resposta: string }
+type Subfluxos = { etapa2: string; etapa3: string; credenciais: string; resposta: string; etapa1?: string }
 type Conta = { canal: string; parceiro: string; pessoa: string; primeiro: string; chave: string; base: string; comunidade: string; subfluxo: Subfluxos }
 const VICTOR: Conta = {
   canal: 'f320695', parceiro: 'v', pessoa: 'Victor Cordeiro', primeiro: 'Victor', chave: 'NICOCHAT_API_KEY', base: 'NICOCHAT_BASE_VICTOR',
   // o convite do grupo vai direto (08/12/2026): pelo link curto o lead sairia do WhatsApp e tocaria mais duas vezes para entrar
   comunidade: 'https://chat.whatsapp.com/KWk0g33mPzYL6ZUqU89Xue',
   subfluxo: {
+    etapa1: 'f320695s5221741',       // "Etapa 1 · primeira mensagem" (o mesmo fluxo da palavra-chave do botão)
     etapa2: 'f320695s5221745',
     etapa3: 'f320695s5221749',
     credenciais: 'f320695s5221827',
@@ -1067,6 +1068,74 @@ async function situacaoDoLead(c: Contato, tel: string): Promise<{ texto: string;
   return { texto: l.join('\n'), etapa2 }
 }
 
+/* ------------------------------------------------------------------ a primeira mensagem com outra frase */
+/*
+ * 10/12/2026, Tiago: "as vezes o cliente muda a mensagem de inicio quando chega no wpp… crie uma regra pra qdo o
+ * cliente mandar uma mensagem inicial que dê a entender que ele esta querendo fazer parte do projeto, o fluxo seja
+ * iniciado mesmo assim". Caso real: "boa noite queria saber sobre a sala" (sem "assisti o vídeo") ficou sem resposta,
+ * porque a resposta padrão só atende quem já está no funil.
+ * Agora a resposta padrão, para quem NÃO está no funil, chama { acao:'primeira' }. Só segue se o contato é novo de
+ * verdade (nenhuma mensagem nossa ou da equipe na conversa e a 1ª mensagem dele de menos de 24 h): assim os contatos
+ * pessoais e antigos do número nunca são abordados. A I.A. lê o que ele escreveu e, se é alguém querendo saber do
+ * projeto, manda a Etapa 1 (o mesmo fluxo da frase do botão). Senão, não manda nada (a equipe responde).
+ */
+const ESQUEMA_PRIMEIRA = {
+  type: 'object', additionalProperties: false,
+  properties: { quer_projeto: { type: 'boolean' }, motivo: { type: 'string' } },
+  required: ['quer_projeto', 'motivo'],
+}
+const sistemaPrimeira = () => `Você lê a PRIMEIRA mensagem (ou as primeiras) que um contato NOVO mandou para o WhatsApp comercial de ${conta().pessoa}, da GlobalFly Trade.
+Esse número recebe quem viu um anúncio, um vídeo ou uma live: o projeto de compartilhamento de receita, a sala de operações ao vivo, as I.A. que operam na corretora Deriv, o curso de day trade gratuito.
+Responda "quer_projeto": true quando a mensagem mostra interesse, mesmo com outras palavras ou com erros de digitação: querer saber como funciona, participar, entrar, a sala, a live, o ao vivo, operar junto, o projeto, as vagas, o compartilhamento, ganhar em dólar, a corretora, "vi seu vídeo/anúncio/story", "tenho interesse", "quero saber mais", "me explica", "como faço", ou um cumprimento sozinho ("oi", "olá", "boa noite", "oi ${conta().primeiro}") sem outro assunto.
+Responda false quando o assunto é outro: pessoal ou de família, cobrança, fornecedor, proposta comercial ou parceria, número errado, propaganda, ou alguém que já é aluno pedindo suporte da conta.
+Em "motivo", uma frase curta em português dizendo o que você entendeu.`
+async function classificarPrimeira(texto: string): Promise<{ quer_projeto: boolean; motivo: string; modelo: string }> {
+  const pedido = `Mensagem do contato:\n${texto.slice(0, 1500)}`
+  if (await usaOpenAI()) {
+    try {
+      const r = await openaiJson(sistemaPrimeira(), [{ type: 'input_text', text: pedido }], ESQUEMA_PRIMEIRA, 'primeira', (await config()).NICOCHAT_OPENAI_MODELO || OPENAI_MODELO)
+      if (typeof r?.quer_projeto !== 'boolean') throw new Error('openai: resposta inválida')
+      return { quer_projeto: r.quer_projeto, motivo: String(r.motivo ?? ''), modelo: String(r.modelo ?? 'openai') }
+    } catch (e) { console.error('openai primeira', e) }
+  }
+  try {
+    const r = await geminiJson(sistemaPrimeira() + '\nResponda só o JSON {"quer_projeto": true|false, "motivo": "..."}.', [{ text: pedido }], await modelosDe('NICOCHAT_MODELOS_CONVERSA'))
+    if (typeof r?.quer_projeto !== 'boolean') throw new Error('gemini: resposta inválida')
+    return { quer_projeto: r.quer_projeto, motivo: String(r.motivo ?? ''), modelo: String(r.modelo ?? 'gemini') }
+  } catch (e) {
+    console.error('gemini primeira', e)
+    const r = await claudeJson(sistemaPrimeira(), [{ type: 'text', text: pedido }], ESQUEMA_PRIMEIRA, 'low')
+    return { quer_projeto: r.quer_projeto === true, motivo: String(r.motivo ?? ''), modelo: MODELO }
+  }
+}
+async function aoPrimeira(b: any) {
+  const c = b.user_ns ? await contatoPorNs(String(b.user_ns)) : await contatoPorTelefone(b.telefone)
+  const tel = digitos(c?.phone || b.telefone)
+  if (!c || !tel) return
+  if (doFunil(c) || c.pausado) return                                   // já é do funil, ou a equipe assumiu
+  const etapa1 = conta().subfluxo.etapa1
+  if (!etapa1) { await registrar('primeira', tel, null, false, { motivo: 'conta sem o fluxo da Etapa 1' }); return }
+  await dormir(6000)                                                      // junta as mensagens seguidas
+  const todas = await mensagens(c.user_ns, 30)                            // da mais nova para a mais antiga
+  if (todas.some((m) => m.type === 'out' || m.type === 'agent')) {
+    await registrar('primeira', tel, null, false, { motivo: 'contato que já conversou antes: a equipe responde' }); return
+  }
+  const entradas = todas.filter((m) => m.type === 'in')
+  const agora = Date.now() / 1000
+  if (!entradas.length || agora - Number(entradas[entradas.length - 1].ts) > 24 * 3600) {
+    await registrar('primeira', tel, null, false, { motivo: 'contato antigo: a equipe responde' }); return
+  }
+  const texto = [...entradas].reverse().filter((m) => tipoDe(m) === 'text' && textoDe(m)).map(textoDe).join('\n')
+  if (!texto) return
+  // várias mensagens seguidas chamam a resposta padrão várias vezes: só a primeira chamada decide
+  const ts = Math.floor(Number(entradas[0].ts))
+  await guardar(tel, { user_ns: c.user_ns })
+  if (!(await reservar(tel, `or=(respondido_ts.is.null,respondido_ts.lt.${ts})`, { respondido_ts: ts }))) return
+  const r = await classificarPrimeira(texto)
+  if (r.quer_projeto) await mandarFluxo(c.user_ns, etapa1)
+  await registrar('primeira', tel, null, true, { etapa1: r.quer_projeto, motivo: r.motivo, modelo: r.modelo, texto: texto.slice(0, 300) })
+}
+
 /**
  * A conversa (07/12/2026, Tiago: "escutar um áudio e responder do jeito certo com base no conhecimento").
  * Chamada pelo NicoChat em toda mensagem de texto ou de áudio de um lead do funil que não seja gatilho de etapa.
@@ -1318,7 +1387,7 @@ async function contaDaChamada(b: Record<string, any>): Promise<Conta | null> {
 
 async function tratar(b: Record<string, any>): Promise<Response> {
   const tarefas: Record<string, (b: any) => Promise<void>> = {
-    aprovado: aoAprovar, print: aoPrint, etapa3: aoEtapa3, 'etapa3-enviada': aoEtapa3Enviada, etapa2: aoEtapa2, 'aprovar-print': aoAprovarPrint, 'cadastro-atrasado': aoCadastroAtrasado, reiniciar: aoReiniciar,
+    aprovado: aoAprovar, print: aoPrint, etapa3: aoEtapa3, 'etapa3-enviada': aoEtapa3Enviada, etapa2: aoEtapa2, 'aprovar-print': aoAprovarPrint, 'cadastro-atrasado': aoCadastroAtrasado, reiniciar: aoReiniciar, primeira: aoPrimeira,
   }
   if (b.acao === 'codigo') {
     // síncrono: o fluxo do NicoChat guarda o que volta e cola no fim dos links curtos (vazio = link sem código, que funciona igual)
@@ -1332,6 +1401,11 @@ async function tratar(b: Record<string, any>): Promise<Response> {
     // @ts-ignore EdgeRuntime existe no Supabase
     if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(trabalho); else await trabalho
     return json({ ok: true })
+  }
+  if (b.acao === 'teste-primeira') {
+    // só a leitura da I.A. sobre um texto (b.texto), sem contato e sem mandar nada: para conferir a regra
+    try { return json(await classificarPrimeira(String(b.texto ?? ''))) }
+    catch (e) { return json({ erro: String((e as Error)?.message ?? e).slice(0, 300) }) }
   }
   if (b.acao === 'teste-retomar') {
     // tira a pausa de um contato (para conferir o endereço da API do NicoChat sem esperar a ronda)
