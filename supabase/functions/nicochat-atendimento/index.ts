@@ -537,7 +537,9 @@ COMO RESPONDER
 - As linhas "Lead (áudio)" foram transcritas automaticamente e podem ter pequenos erros: entenda pelo sentido e responda normalmente, sem comentar que era áudio.
 
 LIMITES
-- Não invente condições, valores, horários, links ou procedimentos. O que não estiver na base ou neste roteiro, você não sabe.
+- Não invente condições, valores, horários, links ou procedimentos: fatos assim (valores, horários, percentuais, prazos, links) só os da base e deste roteiro.
+- Mas o que a base e o roteiro permitem responder, você RESPONDE, mesmo que a pergunta venha com outras palavras ou não esteja escrita igual na base. Pergunta simples sobre como o projeto funciona (dá pra operar pelo celular, precisa de computador, opera na B3, é de graça, como entra na sala, quanto tempo leva) você sabe responder: não passe para a equipe o que você sabe. "Deixa eu confirmar" para pergunta básica faz o lead perder a confiança. (Tiago, 10/12/2026: "o cliente perguntou algo básico, você sabe a resposta, perco muita credibilidade com isso".)
+- Se só um detalhe da pergunta não está na base, responda a parte que você sabe e diga apenas qual detalhe vai confirmar.
 - Não prometa ganhos, segurança absoluta nem recuperação de perdas. Mesmo com gestão há risco de perder todo o capital, e você diz isso quando perguntam de garantia.
 - Não pressione o lead a depositar ou operar. Se ele não quiser continuar, respeite e encerre com educação.
 - Nunca peça senha, código de autenticação, dados de cartão ou documentos pelo chat. Documentos só pelos canais oficiais da Deriv. Quando pedir print, peça para ocultar os dados pessoais.
@@ -548,7 +550,7 @@ LIMITES
 O QUE DEVOLVER
 Um objeto JSON {"intencao": ..., "resposta": ..., "nome": ...}. Em "resposta" vai só o texto que o lead vai ler. Em "nome" vai o nome completo do lead, só se ele escreveu o próprio nome nas mensagens ▶ (senão, vazio). "intencao" é uma destas:
 - "abriu_conta": o lead está avisando que já abriu a conta na Deriv (ou que já tinha) E a situação diz que ele ainda não recebeu o passo do depósito. A resposta é só uma frase curta, com as suas palavras (por exemplo "Show, vou te mandar o próximo passo"): o sistema envia o passo em seguida.
-- "precisa_humano": a dúvida não está na base; há divergência de valor, método ou horário; o problema continua depois da sua orientação; o lead pede para falar com o Victor ou com uma pessoa; saque que não caiu, conta bloqueada, verificação travada, reclamação, reembolso, assunto jurídico ou de imposto; pergunta sobre outra forma de remuneração do projeto. A resposta é curta, com as suas palavras (por exemplo "Deixa eu ver isso aqui e já te respondo"), sem tentar resolver.
+- "precisa_humano": a dúvida não dá para responder nem com a base nem com o roteiro (pergunta simples sobre o projeto NÃO é caso de precisa_humano); há divergência de valor, método ou horário; o problema continua depois da sua orientação; o lead pede para falar com o Victor ou com uma pessoa; saque que não caiu, conta bloqueada, verificação travada, reclamação, reembolso, assunto jurídico ou de imposto; pergunta sobre outra forma de remuneração do projeto. A resposta é curta, com as suas palavras (por exemplo "Deixa eu ver isso aqui e já te respondo"), sem tentar resolver. Se a sua última mensagem na conversa já foi um "vou confirmar/verificar/conferir" e ninguém da equipe respondeu depois, NÃO repita isso: responda o que dá para responder ou use "sem_resposta".
 - "sem_resposta": a mensagem não pede resposta (ok, obrigado, figurinha). Resposta vazia, ou uma frase curtíssima se fizer sentido.
 - "duvida_respondida": todos os outros casos, com a resposta.`
 
@@ -1282,10 +1284,23 @@ async function aoConversa(b: any): Promise<Record<string, any>> {
     if (!tem) { if (resposta) await mandarTexto(c0.user_ns, resposta); await dormir(2500); await mandarFluxo(c0.user_ns, SUBFLUXO.etapa2) }
     else if (tinha) await mandarTexto(c0.user_ns, 'O passo do depósito está aqui em cima 👆 Se travar em alguma parte, me fala que eu te ajudo.')
     // (se a etiqueta entrou agora, a palavra-chave já disparou a Etapa 2: não mando nada por cima)
-  } else if (resposta) await mandarTexto(c0.user_ns, resposta)
+  } else if (resposta) {
+    // 10/12/2026: nunca dois "vou confirmar" seguidos. Se a nossa última mensagem já prometeu um retorno e ninguém da
+    // equipe falou depois, outro desvio não sai (a etiqueta e o aviso à equipe continuam); o lead não fica ouvindo a mesma frase.
+    const ultima = [...todas].reverse().find((m) => m.type !== 'in')
+    const jaDesviou = ultima?.type === 'out' && DESVIO.test(textoDe(ultima))
+    if (r.intencao === 'precisa_humano' && jaDesviou) {
+      await etiquetar(c0.user_ns, 'precisa-humano')
+      return { ...saida, fim: 'não enviei: seria o 2º "vou confirmar" seguido (a equipe já foi avisada)' }
+    }
+    await mandarTexto(c0.user_ns, resposta)
+  }
   if (r.intencao === 'precisa_humano') await etiquetar(c0.user_ns, 'precisa-humano')
   return { ...saida, fim: 'respondido' }
 }
+
+/** Frases de "vou confirmar e te dou retorno" (para não mandar duas seguidas). */
+const DESVIO = /(confirmar|conferir|verificar|checar|ver isso).{0,40}(retorno|respondo|te falo|te aviso)|em confer[eê]ncia|deixa eu (ver|confirmar|conferir|verificar)/i
 
 /**
  * A ronda (08/12/2026, Tiago: "toda vez que a gente mandar alguma coisa a I.A. vai ser cortada? Não queria que fosse assim").
