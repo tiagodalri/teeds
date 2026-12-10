@@ -217,11 +217,12 @@ export const progressoDaEtapa = (n: number) => (n >= TOTAL_DO_QUIZ ? 100 : Math.
  * A mensagem pronta do anúncio de origem (08/12/2026, Tiago: "em vez de usar um código feio na mensagem do cliente,
  * por que não cria diferentes mensagens? ... pra ser uma identificação nossa, sutil"). Cada anúncio da Meta ganha uma
  * versão da frase (saudação, jeito de dizer que viu o vídeo, final), dada pelo banco (teeds_wpp_mensagem); a 1ª mensagem
- * do lead no WhatsApp diz de que anúncio ele veio (função nicochat-marcos). Por enquanto só o /v. Sem anúncio ou se o
- * banco não responder: null, e vale a mensagem de sempre.
+ * do lead no WhatsApp diz de que anúncio ele veio (função nicochat-marcos). Desde 10/12/2026 também o /n (Tiago:
+ * "Sim, ligue"): as frases do Naor têm todas "próxima live", a palavra que abre a Etapa 1 no NicoChat dele. Sem anúncio ou
+ * se o banco não responder: null, e vale a mensagem de sempre.
  */
 export async function mensagemDoAnuncio(pagina: PaginaDeTrafego, anuncio: string): Promise<string | null> {
-  if (pagina.codigo !== 'v' || !pagina.quiz?.whatsapp || !/^\d{10,25}$/.test(anuncio)) return null
+  if ((pagina.codigo !== 'v' && pagina.codigo !== 'n') || !pagina.quiz?.whatsapp || !/^\d{10,25}$/.test(anuncio)) return null
   try {
     const r = await fetch(`${SUPABASE.url}/rest/v1/rpc/teeds_wpp_mensagem`, {
       method: 'POST', headers: { apikey: SUPABASE.anonKey, Authorization: `Bearer ${SUPABASE.anonKey}`, 'Content-Type': 'application/json' },
