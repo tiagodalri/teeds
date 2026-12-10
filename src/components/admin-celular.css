@@ -1,0 +1,72 @@
+/* A Administração no celular como app nativo (10/12/2026, Tiago: "o menu de adm tá meio confuso... os botões
+   pra clicar e ir arrastando pro lado"). Antes era uma fila de abas que rolava de lado, com mais de 20 escondidas.
+   Agora, como os Ajustes do iPhone e a tela "Mais":
+   - .adm-na-lista: só a lista, em grupos (os mesmos do menu lateral), cada linha com o ícone, o número de
+     pendências e a seta; a aba fica escondida;
+   - .adm-na-secao: só a aba, com "‹ Administração" no alto para voltar; a lista fica escondida.
+   AdminPanel.tsx (naLista). Só até 900 px: no computador nada muda. */
+.admin-shell > .adm-voltar { display: none; }
+
+@media (max-width: 900px) {
+  .admin-shell.adm-na-lista > .admin-main { display: none; }
+  .admin-shell.adm-na-secao > .admin-sidebar { display: none; }
+
+  /* ---------- a lista */
+  .admin-shell.adm-na-lista > .admin-sidebar {
+    position: static; display: block; height: auto; overflow: visible;
+    padding: 6px max(16px, var(--sar, 0px)) 28px max(16px, var(--sal, 0px));
+    border: 0; background: none;
+  }
+  .admin-shell.adm-na-lista > .admin-sidebar > div { display: block; margin: 0 2px 16px; }
+  .admin-shell.adm-na-lista > .admin-sidebar > div .rot { display: none; }
+  .admin-shell.adm-na-lista > .admin-sidebar > div h2 { margin: 4px 0 4px; font-size: 32px; font-weight: 750; line-height: 1.1; letter-spacing: -.025em; color: var(--text); }
+  .admin-shell.adm-na-lista > .admin-sidebar > div p { font-size: 14px; color: var(--muted); }
+  .admin-shell.adm-na-lista > .admin-sidebar > small { display: block; margin: 4px 2px 0; color: var(--muted); font-size: 12px; text-align: center; }
+
+  .admin-shell.adm-na-lista .admin-sidebar nav {
+    display: block; overflow: visible; padding: 0; gap: 0;
+    -webkit-mask-image: none; mask-image: none; animation: none; scroll-snap-type: none;
+  }
+  .admin-shell.adm-na-lista .admin-sidebar .adm-grupo { display: block; margin: 0 0 22px; }
+  .admin-shell.adm-na-lista .admin-sidebar nav .adm-grupo-tit {
+    display: block; min-width: 0; min-height: 0; margin: 0 4px 8px; padding: 0; border: 0;
+    color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; pointer-events: none;
+  }
+  .admin-shell.adm-na-lista .admin-sidebar nav .adm-grupo-tit svg { display: none; }
+  .admin-shell.adm-na-lista .admin-sidebar .adm-grupo-itens,
+  .admin-shell.adm-na-lista .admin-sidebar .adm-grupo-itens[data-fechado] {
+    display: block; overflow: hidden; border: 1px solid var(--border); border-radius: 14px; background: var(--surface);
+  }
+  .admin-shell.adm-na-lista .admin-sidebar nav .adm-grupo-itens > button {
+    display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; min-height: 50px; margin: 0;
+    padding: 0 12px 0 14px; border: 0; border-top: 1px solid var(--border); border-radius: 0; background: none;
+    color: var(--text); font-size: 16px; font-weight: 500; text-align: left; scroll-snap-align: none;
+  }
+  .admin-shell.adm-na-lista .admin-sidebar nav .adm-grupo-itens > button:first-child { border-top: 0; }
+  .admin-shell.adm-na-lista .admin-sidebar nav .adm-grupo-itens > button > i {
+    display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 8px;
+    background: color-mix(in srgb, var(--gf-ouro, var(--primary)) 14%, transparent); color: var(--gf-ouro, var(--primary));
+  }
+  .admin-shell.adm-na-lista .admin-sidebar nav .adm-grupo-itens > button > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* o número de pendências volta a aparecer (no celular ele estava escondido na fila de abas) */
+  .admin-shell.adm-na-lista .admin-sidebar nav .adm-grupo-itens > button > b {
+    display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 12px;
+    background: var(--surface-alt, var(--border)); color: var(--text); font-size: 12.5px; font-weight: 700;
+  }
+  .admin-shell.adm-na-lista .admin-sidebar nav .adm-grupo-itens > button > b.admin-fila-suporte { background: var(--ao-vivo, #E5383B); color: #fff; }
+  .admin-shell.adm-na-lista .admin-sidebar nav .adm-grupo-itens > button > .adm-sai { flex: none; font-size: 15px; }
+  /* a seta de "abre" no fim de cada linha (a que leva para outra tela já tem a ↗) */
+  .admin-shell.adm-na-lista .admin-sidebar nav .adm-grupo-itens > button:not(:has(> .adm-sai))::after {
+    content: ''; flex: none; width: 8px; height: 8px; margin: 0 4px 0 2px;
+    border-top: 2px solid var(--muted); border-right: 2px solid var(--muted); transform: rotate(45deg); opacity: .7;
+  }
+
+  /* ---------- a aba aberta: "‹ Administração" no alto, preso abaixo do topo */
+  .admin-shell.adm-na-secao .adm-voltar {
+    position: sticky; top: var(--topo-h, 56px); z-index: 21; display: flex; align-items: center; gap: 2px;
+    width: 100%; min-height: 44px; margin: 0; padding: 0 max(12px, var(--sal, 0px));
+    border: 0; border-bottom: 1px solid var(--border); background: var(--bg);
+    color: var(--gf-ouro, var(--primary)); font: inherit; font-size: 16px; font-weight: 600; cursor: pointer;
+  }
+  .admin-shell.adm-na-secao .adm-voltar svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+}
