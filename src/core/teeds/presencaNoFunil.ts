@@ -22,6 +22,11 @@ const LOCAL = typeof location !== 'undefined' && /^(localhost|127\.|\[::1\])/.te
 /** A página conta como funil quando não é a raiz do app: "/", "/n" e "/v" são a plataforma logada ou a vitrine. */
 const ehPaginaDoFunil = (caminho: string) => !/^\/([a-z]{1,3}\/?)?$/i.test(caminho)
 
+/** Tem conta entrada neste navegador (só lê; quem cuida da sessão é conta.ts). */
+function logado(): boolean {
+  try { return !!JSON.parse(localStorage.getItem(`${MARCA.id}.conta`) || 'null')?.token } catch { return false }
+}
+
 function emPrevia(): boolean {
   try {
     if (new URLSearchParams(location.search).get('previa') === 'admin') sessionStorage.setItem('gf.previa', '1')
@@ -44,7 +49,8 @@ export function ligarPresencaNoFunil(): void {
   let timer = 0, ultima = '', ativo = false
   const bater = () => {
     const caminho = location.pathname
-    if (document.visibilityState !== 'visible' || !ehPaginaDoFunil(caminho)) {
+    // quem está logado está na plataforma (/v/inicio, /v/operar…): ela tem a própria presença
+    if (document.visibilityState !== 'visible' || !ehPaginaDoFunil(caminho) || logado()) {
       // saiu da página do funil (entrou no app) ou escondeu: deixa de contar na hora
       if (ativo) { sinal(false, ultima); ativo = false }
       return
