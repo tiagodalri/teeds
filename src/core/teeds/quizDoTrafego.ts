@@ -111,6 +111,15 @@ export const PAGINAS_DE_TRAFEGO: Record<string, PaginaDeTrafego> = {
       ],
       // 18/11/2026 (Tiago): o novo número do atendimento, para onde todas as campanhas vão (era 5511994437461)
       whatsapp: '5511927067387',
+      // 10/12/2026 (Tiago: "Sim, aplique"): a mesma abertura neutra do Victor (09/12), sem valores e sem promessa.
+      // Os 7 anúncios do Naor de 10/12 foram reprovados no /n/trafego; o mesmo vídeo passou no /n/cadastro.
+      abertura: {
+        destaque: 'Você tem perfil',
+        resto: 'para ser meu sócio?',
+        desc: 'Descubra em menos de 1 minuto.',
+        botao: 'Fazer o teste',
+        aviso: 'Operar no mercado envolve risco. Resultados variam de pessoa para pessoa.',
+      },
     },
   },
 
