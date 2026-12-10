@@ -13,9 +13,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { normalizarAssunto, type Bloco, type EmailsDoFunil, type FunilApi, type PessoaDoEmail, type TipoDeEmail } from '../../core/teeds/funil'
 import { LogoDaRede } from './SeloDoBloco'
 import { txt } from './tipos'
+import type { Janela } from './periodo'
 import './visao-emails.css'
 
-const hojeMenos = (d: number) => { const x = new Date(Date.now() - d * 864e5); return new Date(x.getTime() - x.getTimezoneOffset() * 6e4).toISOString().slice(0, 10) }
 const INT = (x: number) => Math.round(x).toLocaleString('pt-BR')
 const pct = (a: number, b: number) => (b > 0 ? `${Math.round((a / b) * 100)}%` : '—')
 const hora = (s: string | null) => {
@@ -48,16 +48,16 @@ function Degraus({ t, compacto }: { t: Pick<TipoDeEmail, 'enviados' | 'entregues
 }
 
 /** Quem recebeu um tipo de e-mail. */
-function Pessoas({ api, parceiro, tipo, periodo }: { api: FunilApi; parceiro: string | null; tipo: string; periodo: number }) {
+function Pessoas({ api, parceiro, tipo, janela }: { api: FunilApi; parceiro: string | null; tipo: string; janela: Janela }) {
   const [lista, setLista] = useState<PessoaDoEmail[] | null>(null)
   const [erro, setErro] = useState('')
   useEffect(() => {
     if (!api.pessoasDoEmail) return
     let vivo = true
     setLista(null); setErro('')
-    api.pessoasDoEmail(parceiro, tipo, hojeMenos(periodo - 1), hojeMenos(0)).then((l) => { if (vivo) setLista(l) }).catch((e) => { if (vivo) setErro(e instanceof Error ? e.message : 'Não consegui buscar agora.') })
+    api.pessoasDoEmail(parceiro, tipo, janela.de, janela.ate).then((l) => { if (vivo) setLista(l) }).catch((e) => { if (vivo) setErro(e instanceof Error ? e.message : 'Não consegui buscar agora.') })
     return () => { vivo = false }
-  }, [api, parceiro, tipo, periodo])
+  }, [api, parceiro, tipo, janela])
   if (erro) return <p className="fem-nota">{erro}</p>
   if (!lista) return <p className="fem-nota">Buscando quem recebeu…</p>
   if (!lista.length) return <p className="fem-nota">Ninguém recebeu este e-mail no período.</p>
@@ -76,8 +76,8 @@ function Pessoas({ api, parceiro, tipo, periodo }: { api: FunilApi; parceiro: st
   </div>
 }
 
-export function VisaoEmails({ api, parceiro, nomeDoParceiro, periodo, blocos, aoAbrir }: {
-  api: FunilApi; parceiro: string; nomeDoParceiro: string; periodo: number; blocos: Bloco[]; aoAbrir: (b: Bloco) => void
+export function VisaoEmails({ api, parceiro, nomeDoParceiro, janela, blocos, aoAbrir }: {
+  api: FunilApi; parceiro: string; nomeDoParceiro: string; janela: Janela; blocos: Bloco[]; aoAbrir: (b: Bloco) => void
 }) {
   const [todos, setTodos] = useState(false)
   const [dados, setDados] = useState<EmailsDoFunil | null>(null)
@@ -88,11 +88,11 @@ export function VisaoEmails({ api, parceiro, nomeDoParceiro, periodo, blocos, ao
     if (!api.emails) return
     let vivo = true
     setDados(null); setErro('')
-    const buscar = () => api.emails!(quem, hojeMenos(periodo - 1), hojeMenos(0)).then((d) => { if (vivo) { setDados(d); setErro('') } }).catch((e) => { if (vivo) setErro(e instanceof Error ? e.message : 'Não consegui buscar os e-mails agora.') })
+    const buscar = () => api.emails!(quem, janela.de, janela.ate).then((d) => { if (vivo) { setDados(d); setErro('') } }).catch((e) => { if (vivo) setErro(e instanceof Error ? e.message : 'Não consegui buscar os e-mails agora.') })
     void buscar()
     const t = window.setInterval(() => { if (document.visibilityState === 'visible') void buscar() }, 60000)
     return () => { vivo = false; window.clearInterval(t) }
-  }, [api, quem, periodo])
+  }, [api, quem, janela])
 
   // o cartão de e-mail do quadro com o mesmo assunto
   const noQuadro = useMemo(() => {
@@ -144,7 +144,7 @@ export function VisaoEmails({ api, parceiro, nomeDoParceiro, periodo, blocos, ao
                 </div>
               </div>
               <Degraus t={t} />
-              {abertoAqui && <Pessoas api={api} parceiro={quem} tipo={t.tipo} periodo={periodo} />}
+              {abertoAqui && <Pessoas api={api} parceiro={quem} tipo={t.tipo} janela={janela} />}
             </article>
           })}
         </div>}
@@ -162,10 +162,10 @@ export function EmailNoCartao({ t }: { t: TipoDeEmail }) {
 }
 
 /** No painel do cartão de e-mail: os degraus e quem recebeu. */
-export function EmailDoPainel({ t, api, parceiro, periodo }: { t: TipoDeEmail; api: FunilApi; parceiro: string; periodo: number }) {
+export function EmailDoPainel({ t, api, parceiro, janela }: { t: TipoDeEmail; api: FunilApi; parceiro: string; janela: Janela }) {
   return <div className="fem-painel">
     <small className="fem-painel-rot">Enviado de verdade · no período</small>
     <Degraus t={t} compacto />
-    <Pessoas api={api} parceiro={parceiro} tipo={t.tipo} periodo={periodo} />
+    <Pessoas api={api} parceiro={parceiro} tipo={t.tipo} janela={janela} />
   </div>
 }

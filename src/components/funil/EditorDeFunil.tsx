@@ -29,6 +29,7 @@ import { PessoasDoFunil, PASSO_DA_FONTE } from './Pessoas'
 import { TotaisDoFunil, VisaoFunil, VisaoPaginas, funilDeQuiz } from './Visoes'
 import { TIPO, TIPOS, type Campo, enderecoParaAbrir, txt } from './tipos'
 import { marcarEmUso } from '../../core/atualizacaoSegura'
+import { SeletorDePeriodo, janelaDo, periodoGuardado, diaMenos, rotuloDaJanela, type IdDoPeriodo, type Janela } from './periodo'
 import './editor-funil.css'
 
 // a prévia da própria Meta (a mesma da aba Anúncios), carregada só quando o painel de um anúncio no ar abre
@@ -122,7 +123,6 @@ const ILapis = () => <svg viewBox="0 0 24 24" width="16" height="16" fill="none"
 const ILixo = () => <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" /></svg>
 const ICheia = ({ sair }: { sair?: boolean }) => <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={sair ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'} /></svg>
 
-const hojeMenos = (d: number) => { const t = new Date(Date.now() - d * 864e5); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}` }
 const INTEIRO = (n: number) => Math.round(n).toLocaleString('pt-BR')
 const FMT_REAIS = (n: number) => `R$ ${Math.round(n).toLocaleString('pt-BR')}`
 const fmt = (n: number, fonte?: FonteDaMetrica) => fonte === 'meta_gasto' ? `R$ ${n.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}` : n.toLocaleString('pt-BR')
@@ -155,7 +155,9 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   const [ligando, setLigando] = useState<{ de: string; x: number; y: number } | null>(null)
   const ligandoRef = useRef(ligando); ligandoRef.current = ligando
   const [alturas, setAlturas] = useState<Record<string, number>>({})
-  const [periodo, setPeriodo] = useState<number>(() => Number(ler('funil-periodo')) || 30)
+  // 10/12/2026: o período virou janela de/até (Hoje, Ontem, 7/30/90 dias, Personalizado), pedido do Victor
+  const [periodo, setPeriodo] = useState<IdDoPeriodo>(() => periodoGuardado(ler('funil-periodo')))
+  const [escolha, setEscolha] = useState<Janela>(() => { try { const j = JSON.parse(ler('funil-datas') || 'null'); if (j?.de && j?.ate) return j } catch { /* sem datas guardadas */ } return { de: diaMenos(6), ate: diaMenos(0) } })
   const [parceiro, setParceiro] = useState<string>(() => ler('funil-parceiro') || parceiros[0]?.codigo || '')
   const [numeros, setNumeros] = useState<Numeros>({})
   const [detalhes, setDetalhes] = useState<DetalhesDoFunil | null>(null)
@@ -369,7 +371,13 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
 
   // 08/12/2026: o funil pode começar do zero num dia (metricasDesde): o período nunca volta antes dele
   const desdeDoMapa = mapas.find((m) => m.id === mapaId)?.metricasDesde ?? null
-  const inicio = desdeDoMapa && desdeDoMapa > hojeMenos(periodo - 1) ? desdeDoMapa : hojeMenos(periodo - 1)
+  // a janela muda à meia-noite sozinha: o dia entra na conta (o relógio de 30 s dos números recalcula)
+  const [diaDeHoje, setDiaDeHoje] = useState(() => diaMenos(0))
+  useEffect(() => { const t = window.setInterval(() => setDiaDeHoje((d) => (d === diaMenos(0) ? d : diaMenos(0))), 30000); return () => window.clearInterval(t) }, [])
+  const janela = useMemo(() => { void diaDeHoje; return janelaDo(periodo, escolha) }, [periodo, escolha, diaDeHoje])
+  const fim = janela.ate
+  const inicio = desdeDoMapa && desdeDoMapa > janela.de ? (desdeDoMapa > fim ? fim : desdeDoMapa) : janela.de
+  const janelaEfetiva = useMemo<Janela>(() => ({ de: inicio, ate: fim }), [inicio, fim])
   // 09/12/2026: a janela dos comprovantes de depósito (abre no número "em depósitos" da etapa) e o pedido de refazer os números depois de uma conferência
   const [comprovantes, setComprovantes] = useState(false)
   const telaLarga = useTelaLarga()
@@ -385,10 +393,10 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   }, [])
   // números do período, ao vivo: buscam de novo a cada 30 s; o que subiu acende por uns segundos
   useEffect(() => {
-    gravar('funil-periodo', String(periodo)); if (parceiro) gravar('funil-parceiro', parceiro)
+    gravar('funil-periodo', periodo); gravar('funil-datas', JSON.stringify(escolha)); if (parceiro) gravar('funil-parceiro', parceiro)
     if (!medida) { anteriores.current = {}; setNumeros({}); setAtualizado(null); return }
     let vivo = true
-    const buscar = () => api.numeros(parceiro, inicio, hojeMenos(0)).then((n) => {
+    const buscar = () => api.numeros(parceiro, inicio, fim).then((n) => {
       if (!vivo) return
       const antes = anteriores.current, agora = Date.now(), acendeu: Record<string, number> = {}
       for (const [k, v] of Object.entries(n)) if (typeof v === 'number' && typeof antes[k as keyof Numeros] === 'number' && v > (antes[k as keyof Numeros] as number)) acendeu[k] = agora
@@ -400,18 +408,18 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     void buscar()
     const t = window.setInterval(() => { if (document.visibilityState === 'visible') void buscar() }, 30000)
     return () => { vivo = false; window.clearInterval(t) }
-  }, [api, inicio, parceiro, medida, refazNumeros])
+  }, [api, inicio, fim, parceiro, medida, refazNumeros])
   // 01/12/2026: os números detalhados de cada cartão (pixel das páginas, vídeo, anúncios), a cada 5 min
   useEffect(() => {
     if (!api.detalhes) return
     let vivo = true
     setDetalhes(null)
     if (!medida) return
-    const buscar = () => api.detalhes!(parceiro, inicio, hojeMenos(0)).then((d) => { if (vivo) setDetalhes(d) }).catch(() => { /* fica o último */ })
+    const buscar = () => api.detalhes!(parceiro, inicio, fim).then((d) => { if (vivo) setDetalhes(d) }).catch(() => { /* fica o último */ })
     void buscar()
     const t = window.setInterval(() => { if (document.visibilityState === 'visible') void buscar() }, 300000)
     return () => { vivo = false; window.clearInterval(t) }
-  }, [api, inicio, parceiro, medida])
+  }, [api, inicio, fim, parceiro, medida])
   // a retenção da VSL é da página do parceiro: só aparece nas fontes medidas
   useEffect(() => { if (!medida && visao === 'vsl') setVisao('quadro') }, [medida, visao])
   // 08/12/2026: os e-mails enviados de verdade (emails_enviados), para os cartões de e-mail do quadro
@@ -419,11 +427,11 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   useEffect(() => {
     if (!api.emails || !parceiro) return
     let vivo = true
-    const buscar = () => api.emails!(parceiro, hojeMenos(periodo - 1), hojeMenos(0)).then((d) => { if (vivo) setEmailsEnviados(d) }).catch(() => { /* fica o último */ })
+    const buscar = () => api.emails!(parceiro, janela.de, janela.ate).then((d) => { if (vivo) setEmailsEnviados(d) }).catch(() => { /* fica o último */ })
     void buscar()
     const t = window.setInterval(() => { if (document.visibilityState === 'visible') void buscar() }, 60000)
     return () => { vivo = false; window.clearInterval(t) }
-  }, [api, parceiro, periodo])
+  }, [api, parceiro, janela])
   const emailPorAssunto = useMemo(() => new Map((emailsEnviados?.tipos ?? []).map((t) => [normalizarAssunto(t.tipo), t])), [emailsEnviados])
   const emailDoBloco = (b: Bloco): TipoDeEmail | null => (b.tipo === 'email' && txt(b.conteudo, 'assunto') ? emailPorAssunto.get(normalizarAssunto(txt(b.conteudo, 'assunto'))) ?? null : null)
   // quantas etapas e cartões tem cada funil (o cartão do seletor de fontes)
@@ -1120,9 +1128,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
       </div>
       {!telaLarga && <div className="fe-grupo fe-g-numeros">
         {parceiros.length > 1 && <select className="fe-sel" value={parceiro} onChange={(e) => setParceiro(e.target.value)} aria-label="Números de">{parceiros.map((p) => <option key={p.codigo} value={p.codigo}>{p.nome}</option>)}</select>}
-        <select className="fe-sel" value={periodo} onChange={(e) => setPeriodo(Number(e.target.value))} aria-label="Período dos números">
-          <option value={1}>Hoje</option><option value={7}>Últimos 7 dias</option><option value={30}>Últimos 30 dias</option><option value={90}>Últimos 90 dias</option>
-        </select>
+        <SeletorDePeriodo periodo={periodo} escolha={escolha} aoMudar={setPeriodo} aoEscolher={setEscolha} />
         {desdeDoMapa && inicio === desdeDoMapa && <span className="fe-desde" title="Este funil começou do zero nesse dia: os números antigos não entram">Contando desde {desdeDoMapa.slice(8, 10)}/{desdeDoMapa.slice(5, 7)}</span>}
         <button className={`fe-btn ${cheia ? 'on' : ''}`} title="Tecla F" onClick={alternarCheia}>{cheia ? '⤡ Sair da tela cheia' : '⤢ Tela cheia'}</button>
         <span className={`fe-salvo ${salvando > 0 ? 'on' : ''}`}>{salvando > 0 ? 'Salvando…' : 'Tudo salvo'}</span>
@@ -1135,9 +1141,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
         <div className="fe-fx-grupo">
           <small>Números</small>
           {parceiros.length > 1 && <select className="fe-sel" value={parceiro} onChange={(e) => setParceiro(e.target.value)} aria-label="Números de">{parceiros.map((p) => <option key={p.codigo} value={p.codigo}>{p.nome}</option>)}</select>}
-          <select className="fe-sel" value={periodo} onChange={(e) => setPeriodo(Number(e.target.value))} aria-label="Período dos números">
-            <option value={1}>Hoje</option><option value={7}>Últimos 7 dias</option><option value={30}>Últimos 30 dias</option><option value={90}>Últimos 90 dias</option>
-          </select>
+          <SeletorDePeriodo periodo={periodo} escolha={escolha} aoMudar={setPeriodo} aoEscolher={setEscolha} />
           {desdeDoMapa && inicio === desdeDoMapa && <span className="fe-desde" title="Este funil começou do zero nesse dia: os números antigos não entram">Desde {desdeDoMapa.slice(8, 10)}/{desdeDoMapa.slice(5, 7)}</span>}
           {medida && <span className="fe-aovivo-sel" title="Os números buscam de novo a cada 30 segundos"><i />Ao vivo{atualizado ? ` · ${atualizado.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : ''}</span>}
         </div>
@@ -1184,9 +1188,9 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
 
     {visao === 'funil' && <VisaoFunil blocos={lista} numeros={numeros} aoAbrir={(b) => { setVisao('quadro'); setSel({ tipo: 'bloco', id: b.id }); window.setTimeout(() => irPara(b), 60) }} />}
     {visao === 'paginas' && <VisaoPaginas blocos={lista} aoAbrir={(b) => { setVisao('quadro'); setSel({ tipo: 'bloco', id: b.id }); setAba('editar'); window.setTimeout(() => irPara(b), 60) }} />}
-    {visao === 'emails' && api.emails && <VisaoEmails api={api} parceiro={parceiro} nomeDoParceiro={(parceiros.find((p) => p.codigo === parceiro)?.nome ?? parceiro).split(' ')[0]} periodo={periodo} blocos={lista}
+    {visao === 'emails' && api.emails && <VisaoEmails api={api} parceiro={parceiro} nomeDoParceiro={(parceiros.find((p) => p.codigo === parceiro)?.nome ?? parceiro).split(' ')[0]} janela={janela} blocos={lista}
       aoAbrir={(b) => { setVisao('quadro'); setSel({ tipo: 'bloco', id: b.id }); setAba('previa'); window.setTimeout(() => irPara(b), 60) }} />}
-    {visao === 'vsl' && api.retencao && <RetencaoDaVsl api={api} parceiro={parceiro} periodo={periodo} desde={desdeDoMapa} />}
+    {visao === 'vsl' && api.retencao && <RetencaoDaVsl api={api} parceiro={parceiro} janela={janelaEfetiva} />}
     {visao === 'quadro' && <div className="fe-totais-barra">{medida
       ? <TotaisDoFunil numeros={numeros} blocos={lista} />
       : <div className="fe-sem-numeros" style={{ ['--fc' as string]: fonteDoFunil.cor }}>
@@ -1238,7 +1242,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
         {aviso && <div className="fe-aviso" role="status" onPointerDown={(e) => e.stopPropagation()}>{aviso.texto}{aviso.desfazer && <button onClick={aviso.desfazer}>Desfazer</button>}</div>}
       </div>
 
-      {selBloco && <Painel pixel={pixels[selBloco.id] ?? null} pixelMeta={detalhes?.pixel ?? []} sessao={api.sessao} parceiro={parceiro} email={emailDoBloco(selBloco)} api={api} periodo={periodo} bloco={selBloco} aba={aba} setAba={setAba} valor={valorDe(selBloco.metrica)} parceiros={parceiros} tocar={tocar === selBloco.id}
+      {selBloco && <Painel pixel={pixels[selBloco.id] ?? null} pixelMeta={detalhes?.pixel ?? []} sessao={api.sessao} parceiro={parceiro} email={emailDoBloco(selBloco)} api={api} janela={janela} bloco={selBloco} aba={aba} setAba={setAba} valor={valorDe(selBloco.metrica)} parceiros={parceiros} tocar={tocar === selBloco.id}
         aoMudar={(c) => mudarBloco(selBloco.id, c)} aoFechar={() => { setSel(null); setTocar(null) }} aoApagar={() => void apagarBloco(selBloco.id)} aoDuplicar={() => void duplicar(selBloco.id)} aoCentralizar={() => irPara(selBloco)}
         ligacoes={Object.values(ligacoes).filter((l) => l.de === selBloco.id || l.para === selBloco.id)} blocos={blocos} />}
       {selLig && <div className="fe-painel estreito">
@@ -1247,10 +1251,10 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
         <button className="fe-btn perigo" onClick={() => void apagarLigacao(selLig.id)}>Apagar a ligação</button>
       </div>}
     </div>
-    {pessoasDa && api.pessoas && <PessoasDoFunil api={api} parceiro={parceiro} de={inicio} ate={hojeMenos(0)} fonte={pessoasDa} tipo={funilDeQuiz(lista) ? 'quiz' : 'cadastro'}
-      periodo={`desde ${inicio.slice(8, 10)}/${inicio.slice(5, 7)}`} aoFechar={() => setPessoasDa(null)} />}
-    {comprovantes && api.comprovantes && <ComprovantesDoFunil api={api} parceiro={parceiro} de={inicio} ate={hojeMenos(0)}
-      periodo={`desde ${inicio.slice(8, 10)}/${inicio.slice(5, 7)}`} aoFechar={() => setComprovantes(false)} aoMudar={() => setRefazNumeros((n) => n + 1)} />}
+    {pessoasDa && api.pessoas && <PessoasDoFunil api={api} parceiro={parceiro} de={inicio} ate={fim} fonte={pessoasDa} tipo={funilDeQuiz(lista) ? 'quiz' : 'cadastro'}
+      periodo={rotuloDaJanela(janelaEfetiva)} aoFechar={() => setPessoasDa(null)} />}
+    {comprovantes && api.comprovantes && <ComprovantesDoFunil api={api} parceiro={parceiro} de={inicio} ate={fim}
+      periodo={rotuloDaJanela(janelaEfetiva)} aoFechar={() => setComprovantes(false)} aoMudar={() => setRefazNumeros((n) => n + 1)} />}
   </div></ParceiroDoFunil.Provider>
 }
 
@@ -1267,9 +1271,9 @@ function Miniatura({ b }: { b: Bloco }) {
   return null
 }
 
-function Painel({ pixel, pixelMeta, sessao, parceiro, email, api, periodo, bloco, aba, setAba, valor, parceiros, tocar, aoMudar, aoFechar, aoApagar, aoDuplicar, aoCentralizar, ligacoes, blocos }: {
+function Painel({ pixel, pixelMeta, sessao, parceiro, email, api, janela, bloco, aba, setAba, valor, parceiros, tocar, aoMudar, aoFechar, aoApagar, aoDuplicar, aoCentralizar, ligacoes, blocos }: {
   pixel: PixelDoBloco | null; pixelMeta: Array<{ nome: string; total: number }>; sessao?: SessaoTeeds; parceiro: string
-  email: TipoDeEmail | null; api: FunilApi; periodo: number
+  email: TipoDeEmail | null; api: FunilApi; janela: Janela
   bloco: Bloco; aba: 'previa' | 'editar'; setAba: (a: 'previa' | 'editar') => void; valor: number | null; parceiros: ParceiroDoFunil[]; tocar?: boolean
   aoMudar: (c: Partial<Bloco>) => void; aoFechar: () => void; aoApagar: () => void; aoDuplicar: () => void; aoCentralizar: () => void
   ligacoes: Ligacao[]; blocos: Record<string, Bloco>
@@ -1293,7 +1297,7 @@ function Painel({ pixel, pixelMeta, sessao, parceiro, email, api, periodo, bloco
           <Suspense fallback={<p className="fe-previa-espera">Abrindo a prévia da Meta…</p>}><VitrineDoCriativo key={pixel.anuncio.id} a={pixel.anuncio} api={API_DO_BANCO} sessao={sessao} parceiro={parceiro} /></Suspense>
           <small>O arquivo do criativo</small>
         </div>}
-        {bloco.tipo === 'email' && email && <EmailDoPainel t={email} api={api} parceiro={parceiro} periodo={periodo} />}
+        {bloco.tipo === 'email' && email && <EmailDoPainel t={email} api={api} parceiro={parceiro} janela={janela} />}
         <Mockup key={bloco.id} bloco={bloco} tocar={tocar} /></div> : <>
         <label className="fe-campo"><span>Frase curta (aparece no bloco)</span><input value={bloco.subtitulo} onChange={(e) => aoMudar({ subtitulo: e.target.value })} /></label>
         <div className="fe-campo"><span>Situação</span><div className="fe-segmento">{(Object.keys(NOME_DA_SITUACAO) as Situacao[]).map((s) => <button key={s} className={`fe-sit-btn ${s} ${bloco.situacao === s ? 'on' : ''}`} onClick={() => aoMudar({ situacao: s })}>{NOME_DA_SITUACAO[s]}</button>)}</div></div>

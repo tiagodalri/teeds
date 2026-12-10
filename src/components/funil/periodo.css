@@ -1,0 +1,17 @@
+/* O período dos números do Funil (periodo.tsx), prefixo fjp-. O invólucro some do layout (display: contents):
+   a lista e as datas entram direto na fileira dos números, ao lado do parceiro. */
+.fjp { display: contents; }
+.fjp-datas { display: inline-flex; align-items: center; gap: 6px; }
+.fjp-datas label { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 4px 0 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; color: var(--muted, #6b7a90); }
+.fjp-datas label span { font-weight: 600; }
+.fjp-datas input { height: 100%; border: 0; background: transparent; font: inherit; font-size: 13px; color: var(--text, inherit); min-width: 0; }
+
+@media (max-width: 760px), (pointer: coarse) and (max-height: 520px) {
+  /* parceiro e período lado a lado; em Personalizado, as duas datas numa fileira só embaixo, metade cada */
+  .fe-barra > .fe-g-numeros:has(> .fjp) { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); }
+  .fe-barra > .fe-g-numeros:has(> .fjp):not(:has(> .fe-sel)) { grid-template-columns: minmax(0, 1fr); }
+  .fjp-datas { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .fjp-datas label { height: 44px; font-size: 13px; padding: 0 6px 0 12px; }
+  /* 16 px: o iPhone não dá zoom na tela ao tocar */
+  .fjp-datas input { font-size: 16px; width: 100%; }
+}

@@ -16,6 +16,7 @@ import type { FunilApi, RetencaoDaVsl, VideoRetencao } from '../../core/teeds/fu
 import { PAGINAS_DE_TRAFEGO, type VideoDoQuiz } from '../../core/teeds/quizDoTrafego'
 import { chaveDoVideo } from '../../core/teeds/vslRetencao'
 import { nomeDoCanal } from '../../core/teeds/central'
+import type { Janela } from './periodo'
 import './retencao.css'
 
 interface DadosDoVideo {
@@ -24,7 +25,6 @@ interface DadosDoVideo {
 }
 interface VideoDaPagina { chave: string; nome: string; etapa: number; video: VideoDoQuiz }
 
-const hojeMenos = (d: number) => { const x = new Date(Date.now() - d * 864e5); return new Date(x.getTime() - x.getTimezoneOffset() * 6e4).toISOString().slice(0, 10) }
 const INT = (x: number) => Math.round(x).toLocaleString('pt-BR')
 const PCT = (x: number, casas = 1) => `${(Number.isFinite(x) ? x : 0).toLocaleString('pt-BR', { maximumFractionDigits: casas, minimumFractionDigits: 0 })}%`
 const div = (a: number, b: number) => (b > 0 ? a / b : 0)
@@ -143,7 +143,7 @@ function Faixas({ f, rotulo }: { f: { p0: number; p25: number; p50: number; p75:
   </div>
 }
 
-export function RetencaoDaVsl({ api, parceiro, periodo, desde }: { api: FunilApi; parceiro: string; periodo: number; desde?: string | null }) {
+export function RetencaoDaVsl({ api, parceiro, janela }: { api: FunilApi; parceiro: string; janela: Janela }) {
   const lista = useMemo(() => videosDoParceiro(parceiro), [parceiro])
   const [r, setR] = useState<RetencaoDaVsl | null>(null)
   const [erro, setErro] = useState('')
@@ -160,8 +160,8 @@ export function RetencaoDaVsl({ api, parceiro, periodo, desde }: { api: FunilApi
     let vivo = true, t = 0
     // trocou de parceiro ou de período: some o número velho e aparece o "lendo"
     setR(null); setErro('')
-    const de = desde && desde > hojeMenos(periodo - 1) ? desde : hojeMenos(periodo - 1)
-    const buscar = () => api.retencao!(parceiro, de, hojeMenos(0))
+    // a janela já vem cortada no começo do funil (metricasDesde)
+    const buscar = () => api.retencao!(parceiro, janela.de, janela.ate)
       .then((x) => { if (vivo) { setR(x); setErro('') } })
       .catch((e) => {
         if (!vivo) return
@@ -172,7 +172,7 @@ export function RetencaoDaVsl({ api, parceiro, periodo, desde }: { api: FunilApi
     void buscar()
     t = window.setInterval(buscar, 60_000)
     return () => { vivo = false; window.clearInterval(t) }
-  }, [api, parceiro, periodo, desde])
+  }, [api, parceiro, janela])
   useEffect(() => {
     for (const v of lista) {
       if (v.chave in dados) continue
