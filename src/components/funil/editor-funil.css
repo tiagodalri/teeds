@@ -1157,3 +1157,23 @@ span.fe-conta.fe-conta { display: inline; font: inherit; color: inherit; letter-
   .fe-rk-nome b { font-size: 13.5px; }
   .fe-rk-num { grid-column: 2; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; justify-items: start; text-align: left; }
 }
+
+/* 10/12/2026: o "agora" (quem está ali neste momento). Selinhos pequenos que redesenham sozinhos a cada 10 s;
+   o pontinho pisca só com opacidade (barato) e, no toque, fica parado como os outros. */
+.fe-agora-etapa { display: inline-flex; align-items: baseline; gap: 5px; margin-left: 10px; padding-left: 12px; border-left: 1px solid var(--fk-borda3); font-size: 20px; color: var(--fk-mut); }
+.fe-etapa-gente.so-agora .fe-agora-etapa { margin-left: 0; padding-left: 0; border-left: 0; }
+.fe-agora-etapa i { width: 8px; height: 8px; border-radius: 50%; background: var(--fk-mut); align-self: center; opacity: .6; }
+.fe-agora-etapa.tem { color: var(--fk-verde); }
+.fe-agora-etapa.tem i { background: var(--fk-verde); opacity: 1; animation: fe-agora-pisca 1.6s ease-in-out infinite; }
+.fe-agora-etapa b { font-weight: 800; }
+.fe-agora-etapa small { font-size: 13px; font-weight: 600; color: inherit; }
+.fe-agora-etapa small.toca { color: var(--fk-txt); margin-left: 2px; }
+@keyframes fe-agora-pisca { 50% { opacity: .25; } }
+.fe-agora-cartao { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 8px 0 0; padding: 6px 10px; border-radius: 10px; background: rgba(22,199,132,.1); border: 1px solid rgba(22,199,132,.35); color: var(--fk-verde); font-size: 12px; }
+.fe-agora-cartao i { width: 7px; height: 7px; border-radius: 50%; background: var(--fk-verde); animation: fe-agora-pisca 1.6s ease-in-out infinite; }
+.fe-agora-cartao b { font-weight: 800; }
+.fe-agora-cartao small { font-weight: 600; color: inherit; }
+.fe-agora-cartao small.min { flex-basis: 100%; color: var(--fk-mut); font-variant-numeric: tabular-nums; }
+@media (hover: none), (pointer: coarse) {
+  .fe-agora-etapa.tem i, .fe-agora-cartao i { animation: none; }
+}

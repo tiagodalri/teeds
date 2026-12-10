@@ -108,6 +108,20 @@ export interface RetencaoDaVsl {
 }
 
 /**
+ * 10/12/2026: quem está no funil NESTE momento (teeds_funil_agora, lido a cada 10 s): pessoas por página
+ * (sinal de presença das páginas), no quiz, na VSL (e quem está com o vídeo tocando, com o segundo),
+ * conversando no WhatsApp nos últimos 5 min e online na plataforma.
+ */
+export interface AgoraDoFunil {
+  em: string
+  paginas: Record<string, number>
+  quiz: number; vsl: number; vsl_tocando: number
+  vsl_pessoas: Array<{ seg: number; dur: number; video: string }>
+  wpp_conversa: number; wpp_ativacao: number; wpp_liberado: number
+  plataforma: number
+}
+
+/**
  * 09/12/2026: um anexo (print ou PDF) que um lead mandou no atendimento do WhatsApp para provar o depósito,
  * com o que a I.A. leu e, quando é ele que vale como depósito do lead, o valor que entra na soma.
  */
@@ -180,6 +194,8 @@ export interface FunilApi {
   retencao?: (parceiro: string, de: string, ate: string) => Promise<RetencaoDaVsl>
   /** 08/12/2026: os e-mails enviados por tipo (parceiro null = todos) e quem recebeu cada tipo. */
   emails?: (parceiro: string | null, de: string, ate: string) => Promise<EmailsDoFunil>
+  /** 10/12/2026: o "agora" do quadro (quem está em cada página/etapa neste momento). */
+  agora?: (parceiro: string | null) => Promise<AgoraDoFunil>
   pessoasDoEmail?: (parceiro: string | null, tipo: string, de: string, ate: string) => Promise<PessoaDoEmail[]>
   /** 09/12/2026: os anexos de depósito do WhatsApp (janela que abre no número "em depósitos" da etapa). */
   comprovantes?: (parceiro: string, de: string, ate: string) => Promise<ComprovanteDoFunil[]>
@@ -373,6 +389,12 @@ export function funilDoBanco(sessao: SessaoTeeds, marca: string = MARCA.id): Fun
         visitas: r?.visitante?.visitas ?? null, primeiraVisitaEm: r?.visitante?.primeira_em ?? null,
         lembrete2h: r?.lembretes?.h2 ?? null, lembrete20h: r?.lembretes?.h20 ?? null,
       }
+    },
+    async agora(parceiro) {
+      const r = await rpc<AgoraDoFunil>('teeds_funil_agora', { p_marca: marca, p_parceiro: parceiro })
+      return { em: r?.em ?? new Date().toISOString(), paginas: r?.paginas ?? {}, quiz: Number(r?.quiz) || 0, vsl: Number(r?.vsl) || 0, vsl_tocando: Number(r?.vsl_tocando) || 0,
+        vsl_pessoas: Array.isArray(r?.vsl_pessoas) ? r.vsl_pessoas : [], wpp_conversa: Number(r?.wpp_conversa) || 0, wpp_ativacao: Number(r?.wpp_ativacao) || 0,
+        wpp_liberado: Number(r?.wpp_liberado) || 0, plataforma: Number(r?.plataforma) || 0 }
     },
     async retencao(parceiro, de, ate) {
       const r = await rpc<RetencaoDaVsl>('teeds_vsl_retencao', { p_marca: marca, p_parceiro: parceiro, p_de: de, p_ate: ate })

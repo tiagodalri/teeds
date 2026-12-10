@@ -13,6 +13,7 @@ import './styles/celular-deitado.css'
 import { aplicarTema, temaGuardado } from './core/tema'
 import { MARCA, familiaDa } from './marca'
 import { registrarVisita } from './core/teeds/visitas'
+import { ligarPresencaNoFunil } from './core/teeds/presencaNoFunil'
 import { appDaVitrine, lerParceiroDoLink, vitrine } from './core/teeds/parceiro'
 import { usarAppDaDeriv } from './core/deriv/auth'
 import { haTrocaEmAndamento } from './core/trocaEmAndamento'
@@ -130,7 +131,11 @@ if (JANELA) {
   ligarJanelaSolta()
   // o tema trocado na janela principal vale aqui na hora
   window.addEventListener('storage', (e) => { if (e.key === `${MARCA.id}.tema`) aplicarTema(temaGuardado()) })
-} else if (new URLSearchParams(location.search).get('previa') !== 'aulas') registrarVisita()
+} else if (new URLSearchParams(location.search).get('previa') !== 'aulas') {
+  registrarVisita()
+  // 10/12/2026: o "agora" do Funil (quantas pessoas estão em cada página neste momento)
+  ligarPresencaNoFunil()
+}
 
 // 04/11/2026: a prévia da sala de aula, aberta pelo painel num quadro (aulas/PreviaDasAulas.tsx)
 const PreviaDasAulas = new URLSearchParams(location.search).get('previa') === 'aulas' && window.parent !== window

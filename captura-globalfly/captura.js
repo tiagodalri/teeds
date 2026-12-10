@@ -146,6 +146,27 @@ var GF = (function () {
       }).catch(function () {})
     } catch (e) {}
   }
+  // O "agora" do Funil (10/12/2026): um sinal a cada 20 s enquanto a página está aberta e visível;
+  // ao esconder ou fechar, deixa de contar na hora (gf_presenca, o mesmo de src/core/teeds/presencaNoFunil.ts).
+  ;(function presenca() {
+    if (TESTE_LOCAL || REDIRECIONANDO) return
+    var timer = 0, ativo = false
+    function sinal(liga) {
+      try {
+        fetch(SUPABASE + '/rest/v1/rpc/gf_presenca', {
+          method: 'POST', keepalive: true, headers: { apikey: CHAVE, Authorization: 'Bearer ' + CHAVE, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ p_marca: 'globalfly', p_parceiro: DO_ENDERECO || null, p_visitante: garantirVisitante(), p_pagina: location.pathname, p_ativo: liga }),
+        }).catch(function () {})
+      } catch (e) {}
+    }
+    function bater() { if (document.visibilityState === 'visible') { ativo = true; sinal(true) } }
+    function desligar() { clearInterval(timer); if (ativo) { ativo = false; sinal(false) } }
+    function ligar() { clearInterval(timer); timer = setInterval(bater, 20000); bater() }
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') ligar(); else desligar() })
+    addEventListener('pagehide', desligar)
+    ligar()
+  })()
+
   // os eventos do pixel que também entram na jornada, com o nome que a central usa
   var NA_JORNADA = { Lead: 'questionario', CompleteRegistration: 'obrigado', Contact: 'comunidade',
     Schedule: 'agenda', AtivouNotificacoes: 'notificacoes', BaixouApp: 'baixou-app', EntrouNaPlataforma: 'plataforma' }

@@ -29,6 +29,7 @@ import { PessoasDoFunil, PASSO_DA_FONTE } from './Pessoas'
 import { TotaisDoFunil, VisaoFunil, VisaoPaginas, funilDeQuiz } from './Visoes'
 import { TIPO, TIPOS, type Campo, enderecoParaAbrir, txt } from './tipos'
 import { marcarEmUso } from '../../core/atualizacaoSegura'
+import { AgoraNaEtapa, AgoraNoCartao, definirAgora, zonasDasEtapas } from './AgoraNoFunil'
 import { SeletorDePeriodo, janelaDo, periodoGuardado, diaMenos, rotuloDaJanela, type IdDoPeriodo, type Janela } from './periodo'
 import './editor-funil.css'
 
@@ -423,6 +424,18 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     const t = window.setInterval(() => { if (document.visibilityState === 'visible') void buscar() }, 300000)
     return () => { vivo = false; window.clearInterval(t) }
   }, [api, inicio, fim, parceiro, medida])
+  // 10/12/2026: o "agora" (quem está em cada página/etapa neste momento), a cada 10 s, só com o quadro na tela.
+  // Vai para fora do React (AgoraNoFunil): só os selinhos redesenham, nunca o quadro.
+  useEffect(() => {
+    if (!api.agora || !medida || visao !== 'quadro') { definirAgora(null); return }
+    let vivo = true
+    const buscar = () => api.agora!(parceiro || null).then((a) => { if (vivo) definirAgora(a) }).catch(() => { /* fica o último */ })
+    void buscar()
+    const t = window.setInterval(() => { if (document.visibilityState === 'visible') void buscar() }, 10000)
+    const voltou = () => { if (document.visibilityState === 'visible') void buscar() }
+    document.addEventListener('visibilitychange', voltou)
+    return () => { vivo = false; window.clearInterval(t); document.removeEventListener('visibilitychange', voltou); definirAgora(null) }
+  }, [api, parceiro, medida, visao])
   // a retenção da VSL é da página do parceiro: só aparece nas fontes medidas
   useEffect(() => { if (!medida && visao === 'vsl') setVisao('quadro') }, [medida, visao])
   // 08/12/2026: os e-mails enviados de verdade (emails_enviados), para os cartões de e-mail do quadro
@@ -465,6 +478,8 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   // o funil aberto conta ao vivo; os outros, pelo resumo do banco
   const contagemViva = useMemo(() => (mapaId ? { ...contagemDosMapas, [mapaId]: { etapas: lista.filter((b) => b.tipo === 'etapa').length, cartoes: lista.filter((b) => b.tipo !== 'etapa' && b.tipo !== 'nota').length } } : contagemDosMapas), [contagemDosMapas, lista, mapaId])
   const etapas = useMemo(() => lista.filter((b) => b.tipo === 'etapa').sort((a, b) => a.x - b.x), [lista])
+  // 10/12/2026: de onde sai o "agora" de cada etapa (texto curto: o memo das molduras compara barato)
+  const zonasAgora = useMemo(() => zonasDasEtapas(etapas, lista.filter((b) => b.tipo !== 'etapa'), (b) => donoDoBloco(b, vistos)), [etapas, lista, vistos])
   const caixa = useCallback((b: Bloco) => ({ x: b.x, y: b.y, w: largDe(b), h: b.tipo === 'etapa' ? (b.altura ?? 600) : (alturas[b.id] ?? 120) }), [alturas])
 
   const enquadrar = useCallback((alvo?: Bloco[]) => {
@@ -1207,7 +1222,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
         <div ref={grade} className="fe-grade" style={{ backgroundSize: `${24 * v.z}px ${24 * v.z}px`, backgroundPosition: `${v.x}px ${v.y}px` }} />
         {carregando && <p className="fe-carregando">Abrindo o funil…</p>}
         <div ref={mundo} className="fe-mundo" style={{ transform: `translate(${v.x}px, ${v.y}px) scale(${v.z})` }}>
-          {etapas.map((b) => <MolduraDaEtapa key={b.id} b={b} sel={sel?.id === b.id} numeros={numeros} subiu={subiu} medir={medir} />)}
+          {etapas.map((b) => <MolduraDaEtapa key={b.id} b={b} sel={sel?.id === b.id} numeros={numeros} subiu={subiu} medir={medir} zonas={zonasAgora[b.id] ?? ''} />)}
           <svg className="fe-setas" width="1" height="1">
             <defs><marker id="fe-ponta" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="16" markerHeight="16" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" /></marker></defs>
             {setas.map((s, i) => <g key={s.l.id} data-de={s.l.de} data-para={s.l.para} data-ligacao={s.l.id} className={`fe-seta ${s.ativa ? 'ativa' : ''} ${caminhos[i]?.f > 0 ? 'com-fluxo' : ''}`}>
@@ -1349,7 +1364,7 @@ function CampoDoBloco({ campo, valor, aoMudar }: { campo: Campo; valor: unknown;
 }
 
 /** O topo da moldura da etapa: título, frase e, quando a etapa tem indicador, os números e a leitura. */
-function EtapaCab({ b, numeros, subiu }: { b: Bloco; numeros: Numeros; subiu: Record<string, number> }) {
+function EtapaCab({ b, numeros, subiu, zonas = '' }: { b: Bloco; numeros: Numeros; subiu: Record<string, number>; zonas?: string }) {
   const l = lerEtapa(b, numeros)
   const fonte = typeof b.conteudo.entrada === 'string' ? b.conteudo.entrada : ''
   const acesa = fonte && subiu[fonte] && Date.now() - subiu[fonte] < 6000
@@ -1362,7 +1377,8 @@ function EtapaCab({ b, numeros, subiu }: { b: Bloco; numeros: Numeros; subiu: Re
   } : {})
   const cls = (f: unknown) => (typeof f === 'string' && PASSO_DA_FONTE[f] ? 'fe-kpi-pessoas' : '')
   return <div className="fe-etapa-cab">
-    {l && l.entrada != null && <span className={`fe-etapa-gente ${acesa ? 'acesa' : ''} ${cls(b.conteudo.entrada)}`} {...abre(b.conteudo.entrada)}><i /><Conta v={l.entrada} fmt={INTEIRO} /> <small>pessoas nesta etapa</small></span>}
+    {l && l.entrada != null && <span className={`fe-etapa-gente ${acesa ? 'acesa' : ''} ${cls(b.conteudo.entrada)}`} {...abre(b.conteudo.entrada)}><i /><Conta v={l.entrada} fmt={INTEIRO} /> <small>pessoas nesta etapa</small><AgoraNaEtapa zonas={zonas} /></span>}
+    {!(l && l.entrada != null) && zonas && <span className="fe-etapa-gente so-agora"><AgoraNaEtapa zonas={zonas} /></span>}
     <b>{b.titulo}</b>{b.subtitulo && <small>{b.subtitulo}</small>}
     {l && <div className={`fe-etapa-kpis tom-${l.tom}`}>
       <span className={cls(b.conteudo.entrada)} {...abre(b.conteudo.entrada)}><em><Conta v={l.entrada} fmt={INTEIRO} /></em>{l.rotuloEntrada}</span>
@@ -1416,7 +1432,7 @@ function Abandono({ b, numeros }: { b: Bloco; numeros: Numeros }) {
 }
 
 /** A moldura de uma etapa. memo: só redesenha quando a própria etapa, a seleção ou os números mudam. */
-const MolduraDaEtapa = memo(function MolduraDaEtapa({ b, sel, numeros, subiu, medir }: { b: Bloco; sel: boolean; numeros: Numeros; subiu: Record<string, number>; medir: (id: string, h: number) => void }) {
+const MolduraDaEtapa = memo(function MolduraDaEtapa({ b, sel, numeros, subiu, medir, zonas = '' }: { b: Bloco; sel: boolean; numeros: Numeros; subiu: Record<string, number>; medir: (id: string, h: number) => void; zonas?: string }) {
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const cab = ref.current?.querySelector('.fe-etapa-cab') as HTMLElement | null
@@ -1432,7 +1448,7 @@ const MolduraDaEtapa = memo(function MolduraDaEtapa({ b, sel, numeros, subiu, me
   const pulso = fonte && subiu[fonte] && Date.now() - subiu[fonte] < 6000 ? subiu[fonte] : 0
   return <div ref={ref} data-bloco={b.id} className={`fe-etapa ${sel ? 'sel' : ''}`} style={{ left: b.x, top: b.y, width: largDe(b), height: b.altura ?? 600 }}>
     {pulso ? <span key={pulso} className="fe-etapa-pulso" aria-hidden="true" /> : null}
-    <EtapaCab b={b} numeros={numeros} subiu={subiu} />
+    <EtapaCab b={b} numeros={numeros} subiu={subiu} zonas={zonas} />
     <Abandono b={b} numeros={numeros} />
     <span className="fe-tamanho" data-tamanho title="Arraste para mudar o tamanho" />
   </div>
@@ -1471,6 +1487,7 @@ const CartaoDoBloco = memo(function CartaoDoBloco({ i = 0, b, sel, saindo, valor
       {video && <button className="fe-assistir" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onClick={() => acoes.tocar(b.id)}><span>▶</span>{b.tipo === 'pagina' ? 'Ver a VSL' : 'Assistir'}</button>}
     </div>
     {txt(b.conteudo, 'url') && <span className="fe-url-bloco">🔗 {txt(b.conteudo, 'url')}</span>}
+    <AgoraNoCartao b={b} />
     {b.metrica && <div className="fe-metrica"><b><Conta v={valor} fmt={b.metrica.fonte === 'meta_gasto' ? FMT_REAIS : INTEIRO} /></b><small>{b.metrica.rotulo || NOME_DA_FONTE[b.metrica.fonte]}</small></div>}
     {pixel && <PixelDoCartao d={pixel} />}
     {email && <EmailNoCartao t={email} />}

@@ -45,6 +45,13 @@ export default function LabFunil() {
           em: agora(),
         })
       },
+      // 10/12/2026: o "agora" de exemplo, mexendo a cada busca
+      agora: () => {
+        const r = (n: number) => Math.max(0, Math.round(n + (Math.random() - 0.5) * n))
+        return espera({ em: agora(), paginas: { '/n/aula': r(6), '/n/horario': r(2), '/n/confirmado': r(1), '/n/sala': r(14), '/n/planos': r(3), '/n/ativar': r(1), '/v/entrar': 1 },
+          quiz: r(4), vsl: r(5), vsl_tocando: 3, vsl_pessoas: [{ seg: 252, dur: 610, video: 'victor-v2' }, { seg: 390, dur: 610, video: 'victor-v2' }, { seg: 41, dur: 610, video: 'victor-v2' }],
+          wpp_conversa: r(3), wpp_ativacao: r(2), wpp_liberado: 0, plataforma: r(11) })
+      },
       // 08/12/2026: e-mails de exemplo (os tipos do webinário e do acesso)
       emails: () => {
         const h = (min: number) => new Date(Date.now() - min * 6e4).toISOString()
