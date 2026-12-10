@@ -562,8 +562,8 @@
 }
 /* topo da etapa: título e "pessoas nesta etapa" na mesma linha, sem um passar por cima do outro */
 .fe-etapa-cab { grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px; align-items: center; }
-.fe-etapa-cab > .fe-etapa-gente { position: static; grid-column: 2; grid-row: 1; }
-.fe-etapa-cab > b { grid-column: 1; grid-row: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fe-etapa-cab > .fe-etapa-gente { position: static; grid-column: 2; grid-row: 1; white-space: nowrap; align-self: center; }
+.fe-etapa-cab > b { grid-column: 1; grid-row: 1; min-width: 0; max-width: 100%; justify-self: stretch; overflow: hidden; overflow-wrap: anywhere; line-height: 1.12; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .fe-etapa-cab > small, .fe-etapa-cab > .fe-etapa-kpis, .fe-etapa-cab > .fe-etapa-leitura { grid-column: 1 / -1; }
 .fe-etapa-cab > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fe-etapa-leitura { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
@@ -1160,13 +1160,14 @@ span.fe-conta.fe-conta { display: inline; font: inherit; color: inherit; letter-
 
 /* 10/12/2026: o "agora" (quem está ali neste momento). Selinhos pequenos que redesenham sozinhos a cada 10 s;
    o pontinho pisca só com opacidade (barato) e, no toque, fica parado como os outros. */
-.fe-agora-etapa { display: inline-flex; align-items: baseline; gap: 5px; margin-left: 10px; padding-left: 12px; border-left: 1px solid var(--fk-borda3); font-size: 20px; color: var(--fk-mut); }
+.fe-agora-etapa { display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; padding-left: 12px; border-left: 1px solid var(--fk-borda3); align-self: stretch; font-size: 15px; font-weight: 700; color: var(--fk-mut); opacity: .75; }
 .fe-etapa-gente.so-agora .fe-agora-etapa { margin-left: 0; padding-left: 0; border-left: 0; }
-.fe-agora-etapa i { width: 8px; height: 8px; border-radius: 50%; background: var(--fk-mut); align-self: center; opacity: .6; }
-.fe-agora-etapa.tem { color: var(--fk-verde); }
+.fe-agora-etapa i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--fk-mut); opacity: .6; }
+.fe-agora-etapa.tem { font-size: 22px; opacity: 1; color: var(--fk-verde); }
+.fe-agora-etapa.tem small { font-size: 13px; }
 .fe-agora-etapa.tem i { background: var(--fk-verde); opacity: 1; animation: fe-agora-pisca 1.6s ease-in-out infinite; }
 .fe-agora-etapa b { font-weight: 800; }
-.fe-agora-etapa small { font-size: 13px; font-weight: 600; color: inherit; }
+.fe-agora-etapa small { font-size: 12px; font-weight: 600; color: inherit; }
 .fe-agora-etapa small.toca { color: var(--fk-txt); margin-left: 2px; }
 @keyframes fe-agora-pisca { 50% { opacity: .25; } }
 .fe-agora-cartao { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 8px 0 0; padding: 6px 10px; border-radius: 10px; background: rgba(22,199,132,.1); border: 1px solid rgba(22,199,132,.35); color: var(--fk-verde); font-size: 12px; }
