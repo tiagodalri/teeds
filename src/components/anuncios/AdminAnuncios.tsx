@@ -288,11 +288,11 @@ const LinhaDoAnuncio = memo(function LinhaDoAnuncio({ l, colunas, ordemCol, conj
         {l.a.criativo.miniatura ? <img src={l.a.criativo.miniatura} alt="" loading="lazy" decoding="async" width={48} height={48} /> : <span className="aa-sem-img" />}
         <div><b>{l.a.nome}</b><small>{campanha?.nome ?? ''}</small><Status s={l.a.status} /></div>
       </td>
-      <td className="num aa-orc-cel" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+      <td className="num aa-orc-cel" data-rotulo="Orçamento/dia" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
         <OrcamentoDoConjunto conjunto={conjunto} campanha={campanha} anuncios={anuncios} valorNovo={valorNovo} moeda={moeda} salvar={(v) => salvar(l.a.conjuntoId, v)} />
       </td>
-      {colunas.map((id) => { const m = METRICA.get(id)!; return <td key={id} className={`num ${ordemCol === id ? 'aa-ordem' : ''}`}>{formatar(m.formato, m.valor(l))}</td> })}
-      <td>{l.a.ranking.qualidade ? <span className={`aa-rank ${RANK[l.a.ranking.qualidade]?.[1]}`}>{RANK[l.a.ranking.qualidade]?.[0]}</span> : <small className="aa-mudo">Poucos dados</small>}</td>
+      {colunas.map((id) => { const m = METRICA.get(id)!; return <td key={id} data-rotulo={m.curto} className={`num ${ordemCol === id ? 'aa-ordem' : ''}`}>{formatar(m.formato, m.valor(l))}</td> })}
+      <td data-rotulo="Qualidade">{l.a.ranking.qualidade ? <span className={`aa-rank ${RANK[l.a.ranking.qualidade]?.[1]}`}>{RANK[l.a.ranking.qualidade]?.[0]}</span> : <small className="aa-mudo">Poucos dados</small>}</td>
     </tr>
   )
 })
@@ -913,7 +913,7 @@ export function AdminAnuncios({ sessao, api = API_DO_BANCO, apiEstudio = API_DO_
                 </select>
               </>} />
             {!filtradas.length ? <p className="aa-vazio">{!linhas.length ? 'Nenhum anúncio com entrega neste período.' : !linhasNaSituacao.length ? `Nenhum anúncio ${situacao === 'ativos' ? 'no ar' : regraDaSituacao.nome.toLowerCase()} neste período.` : 'Nenhum anúncio passa por esses filtros.'}</p> : (
-              <div className="aa-tabela">
+              <div className="aa-tabela aa-cel-cartoes">
                 <table>
                   <thead><tr><th><span className="aa-th-liga" title="Liga e desliga o anúncio na Meta, como o Off/On do Gerenciador">Off/On</span>Anúncio</th><th className="num" title="O orçamento por dia do conjunto do anúncio, como no Gerenciador. O lápis muda na Meta.">Orçamento/dia</th>{colunas.map(cabecalho)}<th>Qualidade</th></tr></thead>
                   <tbody>
@@ -924,14 +924,14 @@ export function AdminAnuncios({ sessao, api = API_DO_BANCO, apiEstudio = API_DO_
                     ))}
                   </tbody>
                   {somaFiltrada && (
-                    <tfoot><tr><td>{totalDaMeta ? (conjunto ? 'Total do conjunto (Meta)' : campanha ? 'Total da campanha (Meta)' : 'Total (Meta)') : `Total dos ${int(filtradas.length)} filtrados`}</td><td className="num" title={orcamentoDosFiltrados.doTotal ? `Soma dos conjuntos ligados destes anúncios (cada conjunto conta uma vez): ${naMoedaDaConta(orcamentoDosFiltrados.diario, painel?.conta.moeda ?? 'BRL')} de orçamento diário e, em média, ${naMoedaDaConta(orcamentoDosFiltrados.doTotal, painel?.conta.moeda ?? 'BRL')} por dia dos conjuntos com orçamento total` : 'Soma dos conjuntos ligados destes anúncios (cada conjunto conta uma vez)'}>
+                    <tfoot><tr><td>{totalDaMeta ? (conjunto ? 'Total do conjunto (Meta)' : campanha ? 'Total da campanha (Meta)' : 'Total (Meta)') : `Total dos ${int(filtradas.length)} filtrados`}</td><td className="num" data-rotulo="Orçamento/dia" title={orcamentoDosFiltrados.doTotal ? `Soma dos conjuntos ligados destes anúncios (cada conjunto conta uma vez): ${naMoedaDaConta(orcamentoDosFiltrados.diario, painel?.conta.moeda ?? 'BRL')} de orçamento diário e, em média, ${naMoedaDaConta(orcamentoDosFiltrados.doTotal, painel?.conta.moeda ?? 'BRL')} por dia dos conjuntos com orçamento total` : 'Soma dos conjuntos ligados destes anúncios (cada conjunto conta uma vez)'}>
                       {orcamentoDosFiltrados.doTotal ? '≈ ' : ''}{naMoedaDaConta(orcamentoDosFiltrados.soma, painel?.conta.moeda ?? 'BRL')}<small className="aa-orc-dia">/dia</small>
                       {orcamentoDosFiltrados.doTotal > 0 && <small className="aa-orc-conta">{naMoedaDaConta(orcamentoDosFiltrados.diario, painel?.conta.moeda ?? 'BRL')} diário + ≈ {naMoedaDaConta(orcamentoDosFiltrados.doTotal, painel?.conta.moeda ?? 'BRL')} dos totais</small>}
                     </td>{colunas.map((id) => {
                       const m = METRICA.get(id)!
                       const daMeta = totalDaMeta ? { ...somaFiltrada, a: { ...somaFiltrada.a, m: totalDaMeta } } : null
-                      return <td key={id} className="num">{m.formato === 'data' ? '—' : daMeta ? formatar(m.formato, m.valor(daMeta)) : id === 'frequencia' || id === 'alcance' ? '—' : formatar(m.formato, m.valor(somaFiltrada))}</td>
-                    })}<td /></tr></tfoot>
+                      return <td key={id} data-rotulo={m.curto} className="num">{m.formato === 'data' ? '—' : daMeta ? formatar(m.formato, m.valor(daMeta)) : id === 'frequencia' || id === 'alcance' ? '—' : formatar(m.formato, m.valor(somaFiltrada))}</td>
+                    })}<td className="aa-cel-vazia" /></tr></tfoot>
                   )}
                 </table>
               </div>

@@ -324,8 +324,13 @@ export function Funil3D({ etapas, mostrarCusto }: { etapas: EtapaDoFunil[]; most
             const classes = [e.fonte === 'Meta' ? 'meta' : 'plataforma', acesa[i] && Date.now() - acesa[i] < 2500 ? 'acesa' : '', foco === i ? 'fu-foco' : ''].join(' ')
             return (
               <li key={e.id} className={classes} onMouseEnter={() => setFoco(i)} onMouseLeave={() => setFoco(null)}>
-                {anterior && anterior.valor > 0 && !e.semTaxa && (
-                  <span className="fu-passa" title={`De ${anterior.nome} para ${e.nome}`} aria-label={`${pct(e.valor, anterior.valor)} seguem de ${anterior.nome} para ${e.nome}`}>
+                {anterior && anterior.valor > 0 && !e.semTaxa && (e.valor > anterior.valor
+                  // 10/12/2026: mais gente nesta etapa do que na anterior (chegou de outras origens: orgânico, link direto,
+                  // outra campanha). "194,6%" não diz nada; o que sobra é quem veio de fora
+                  ? <span className="fu-passa fu-mais" title={`${e.nome}: ${(e.valor - anterior.valor).toLocaleString('pt-BR')} a mais que ${anterior.nome}, vindos de outras origens (orgânico, link direto, outros anúncios)`}>
+                    +{(e.valor - anterior.valor).toLocaleString('pt-BR')} de outras origens
+                  </span>
+                  : <span className="fu-passa" title={`De ${anterior.nome} para ${e.nome}`} aria-label={`${pct(e.valor, anterior.valor)} seguem de ${anterior.nome} para ${e.nome}`}>
                     <i aria-hidden="true"><b /><b /><b /></i>{pct(e.valor, anterior.valor)}
                   </span>
                 )}

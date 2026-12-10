@@ -172,7 +172,10 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   const [renomeando, setRenomeando] = useState(false)
   const [confirmarApagarMapa, setConfirmarApagarMapa] = useState(false)
   const [salvando, setSalvando] = useState(0)
-  const [visao, setVisao] = useState<'quadro' | 'funil' | 'paginas' | 'vsl' | 'emails'>(() => (ler('funil-visao') as 'quadro' | 'funil' | 'paginas' | 'vsl' | 'emails') || 'quadro')
+  // 10/12/2026 (Victor no celular): o Quadro é tela de computador; no celular o Funil abre em "Funil e números"
+  // e lembra a escolha do celular à parte (antes, quem abriu o quadro no computador caía nele no celular também)
+  const chaveDaVisao = useRef(typeof window !== 'undefined' && window.matchMedia(TELA_ESTREITA).matches ? 'funil-visao-celular' : 'funil-visao').current
+  const [visao, setVisao] = useState<'quadro' | 'funil' | 'paginas' | 'vsl' | 'emails'>(() => (ler(chaveDaVisao) as 'quadro' | 'funil' | 'paginas' | 'vsl' | 'emails') || (chaveDaVisao === 'funil-visao' ? 'quadro' : 'funil'))
   const [roda, setRoda] = useState<'zoom' | 'mover'>(() => (ler('funil-roda') === 'mover' ? 'mover' : 'zoom'))
   const [cheia, setCheia] = useState(false)
   // 09/12/2026 (Tiago: "no mobile está travando… a tela atualiza sozinha"): no celular o movimento das setas
@@ -358,7 +361,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     return () => { vivo = false; parar() }
   }, [api, mapaId]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { gravar('funil-visao', visao) }, [visao])
+  useEffect(() => { gravar(chaveDaVisao, visao) }, [visao, chaveDaVisao])
   useEffect(() => { gravar('funil-roda', roda) }, [roda])
   useEffect(() => { const f = () => { if (document.fullscreenElement && document.fullscreenElement === raiz.current) setCheia(true); else if (!document.fullscreenElement) setCheia(false) }; document.addEventListener('fullscreenchange', f); return () => document.removeEventListener('fullscreenchange', f) }, [])
 
@@ -1094,7 +1097,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     <div className="fe-vazio-acoes"><button className="fe-btn ouro" onClick={() => void novoFunil(true)}>Criar o funil do Naor (modelo pronto)</button><button className="fe-btn" onClick={() => void novoFunil(false)}>Quadro em branco</button></div>
   </div>
 
-  return <ParceiroDoFunil.Provider value={mapa?.parceiro ?? null}><div ref={raiz} className={`fe ${sel && visao === 'quadro' ? 'com-painel' : ''} ${cheia ? 'cheia' : ''}`}>
+  return <ParceiroDoFunil.Provider value={mapa?.parceiro ?? null}><div ref={raiz} className={`fe fe-v-${visao} ${sel && visao === 'quadro' ? 'com-painel' : ''} ${cheia ? 'cheia' : ''}`}>
     <div className={`fe-barra ${telaLarga ? 'fe-b2' : ''}`}>
       <SeletorDeFontes mapas={mapas} atual={mapa} contagem={contagemViva} aoEscolher={escolherFonte}
         ativaForcada={visao === 'emails' ? 'email' : null}
@@ -1186,7 +1189,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
         {medida && <span className="fe-aovivo-sel" title="Os números buscam de novo a cada 30 segundos"><i />Ao vivo{atualizado ? ` · ${atualizado.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : ''}</span>}
       </div>}
 
-    {visao === 'funil' && <VisaoFunil blocos={lista} numeros={numeros} aoAbrir={(b) => { setVisao('quadro'); setSel({ tipo: 'bloco', id: b.id }); window.setTimeout(() => irPara(b), 60) }} />}
+    {visao === 'funil' && <VisaoFunil blocos={lista} numeros={numeros} pixels={detalhes ? pixels : undefined} aoAbrir={(b) => { setVisao('quadro'); setSel({ tipo: 'bloco', id: b.id }); window.setTimeout(() => irPara(b), 60) }} />}
     {visao === 'paginas' && <VisaoPaginas blocos={lista} aoAbrir={(b) => { setVisao('quadro'); setSel({ tipo: 'bloco', id: b.id }); setAba('editar'); window.setTimeout(() => irPara(b), 60) }} />}
     {visao === 'emails' && api.emails && <VisaoEmails api={api} parceiro={parceiro} nomeDoParceiro={(parceiros.find((p) => p.codigo === parceiro)?.nome ?? parceiro).split(' ')[0]} janela={janela} blocos={lista}
       aoAbrir={(b) => { setVisao('quadro'); setSel({ tipo: 'bloco', id: b.id }); setAba('previa'); window.setTimeout(() => irPara(b), 60) }} />}

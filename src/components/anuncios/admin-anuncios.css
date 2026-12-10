@@ -64,6 +64,7 @@
 .fu-etapas li strong { font-size: 26px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; text-align: right; }
 /* a passagem de uma etapa para a outra, em cima da linha do tempo */
 .fu-passa { position: absolute; top: 0; left: 15px; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 5px; border: 1px solid color-mix(in srgb, var(--fu-cor) 45%, var(--border)); border-radius: 99px; background: var(--bg); color: var(--text); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; z-index: 2; white-space: nowrap; }
+.fu-passa.fu-mais { padding: 1px 8px; border-style: dashed; color: var(--muted); font-weight: 600; }
 .fu-passa i { position: relative; display: inline-grid; width: 9px; height: 13px; overflow: hidden; }
 .fu-passa i b { position: absolute; left: 1px; width: 5px; height: 5px; border-right: 2px solid var(--fu-cor); border-bottom: 2px solid var(--fu-cor); transform: rotate(45deg); opacity: 0; animation: aa-seta 1.5s infinite linear; }
 .fu-passa i b:nth-child(2) { animation-delay: .5s; }
@@ -578,3 +579,28 @@
 .aa-origem small { color: var(--muted); font-size: 12.5px; line-height: 1.4; }
 .aa-cartao .aa-origem { margin-bottom: 4px; }
 @media (max-width: 600px) { .aa-origem .aa-troca { width: 100%; } }
+
+/* 10/12/2026 (Victor e Tiago: "experiência no celular"): a tabela dos anúncios vira um cartão por anúncio no celular.
+   Antes era a tabela de computador cortada de lado ("T14 | Sabor…", colunas fora da tela). Cada número leva o nome
+   da coluna (data-rotulo) e o toque no cartão abre o anúncio, como a linha. */
+@media (max-width: 600px) {
+  .aa-cel-cartoes { overflow: visible; border: 0; background: none; border-radius: 0; }
+  .aa-cel-cartoes table, .aa-cel-cartoes tbody, .aa-cel-cartoes tfoot { display: block; }
+  .aa-cel-cartoes thead { display: none; }
+  .aa-cel-cartoes tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 10px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg); overflow: hidden; }
+  .aa-cel-cartoes tr > :first-child:not([colspan]) { position: static; border-right: 0; }
+  .aa-cel-cartoes td { display: grid; gap: 2px; align-content: start; padding: 9px 12px !important; border: 0 !important; border-top: 1px solid var(--aa-linha) !important; white-space: normal; text-align: left !important; font-size: 13.5px; justify-items: start; }
+  .aa-cel-cartoes td:not(.aa-ad) + td:not(.aa-ad) { border-left: 1px solid var(--aa-divisoria) !important; }
+  .aa-cel-cartoes td:nth-child(3n + 2) { border-left: 0 !important; }
+  .aa-cel-cartoes td[data-rotulo]::before { font-size: 9.5px !important; }
+  .aa-cel-cartoes td[data-rotulo]::before { content: attr(data-rotulo); color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+  .aa-cel-cartoes td.aa-ad { grid-column: 1 / -1; display: flex; align-items: flex-start; gap: 10px; min-width: 0; max-width: none; border-top: 0 !important; padding: 12px !important; }
+  .aa-cel-cartoes td.aa-ad img, .aa-cel-cartoes td.aa-ad .aa-sem-img { float: none; flex: none; margin: 0; width: 44px; height: 44px; }
+  .aa-cel-cartoes td.aa-ad > div { flex: 1; min-width: 0; }
+  .aa-cel-cartoes td.aa-ad b { font-size: 14px; }
+  .aa-cel-cartoes .aa-cel-vazia { display: none; }
+  .aa-cel-cartoes .aa-rank { max-width: 100%; white-space: normal; font-size: 11px; line-height: 1.2; }
+  /* o total: um cartão dourado no fim, com o nome em cima */
+  .aa-cel-cartoes tfoot tr { background: var(--aa-cabeca); border-color: color-mix(in srgb, var(--aa-ouro, #B78D39) 40%, var(--border)); }
+  .aa-cel-cartoes tfoot td:first-child { grid-column: 1 / -1; border-top: 0 !important; }
+}

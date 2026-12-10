@@ -12,6 +12,7 @@ import { Conta } from './Vivo'
 import { lerEtapa, pct, reais, dolares } from './leitura'
 import { TIPO, enderecoParaAbrir, txt } from './tipos'
 import { Funil3D, type EtapaDoFunil } from '../anuncios/Funil3D'
+import type { PixelDoBloco } from './Pixel'
 import './funil3d.css'
 
 const INT = (x: number) => Math.round(x).toLocaleString('pt-BR')
@@ -73,7 +74,9 @@ export function TotaisDoFunil({ numeros, blocos }: { numeros: Numeros; blocos: B
   })}</div>
 }
 
-export function VisaoFunil({ blocos, numeros, aoAbrir }: { blocos: Bloco[]; numeros: Numeros; aoAbrir: (b: Bloco) => void }) {
+export function VisaoFunil({ blocos, numeros, aoAbrir, pixels }: { blocos: Bloco[]; numeros: Numeros; aoAbrir: (b: Bloco) => void
+  /** Os números de cada cartão (já chegaram da Meta): a etapa de anúncios vira um ranking. Sem eles, os nomes soltos. */
+  pixels?: Record<string, PixelDoBloco | null> }) {
   const etapas = blocos.filter((b) => b.tipo === 'etapa').sort((a, b) => a.x - b.x)
   const leituras = etapas.map((e) => ({ e, l: lerEtapa(e, numeros), dentro: blocos.filter((b) => b.tipo !== 'etapa' && dentroDe(e, b)) }))
   const maior = Math.max(1, ...leituras.map(({ l }) => l?.entrada ?? 0))
@@ -120,11 +123,52 @@ export function VisaoFunil({ blocos, numeros, aoAbrir }: { blocos: Bloco[]; nume
               {l?.custo != null && <span>{reais(l.custo)} cada</span>}
             </div>
             <p className="fe-degrau-leitura">{l?.frase ?? (typeof e.conteudo.descricao === 'string' ? e.conteudo.descricao : 'Sem indicador definido para esta etapa.')}</p>
-            <div className="fe-degrau-pecas">{dentro.filter((b) => b.tipo !== 'nota').map((b) => <button key={b.id} onClick={() => aoAbrir(b)} title={b.subtitulo}><SeloDoBloco tipo={b.tipo} conteudo={b.conteudo} />{b.titulo}<em className={`fe-sit ${b.situacao}`} title={NOME_DA_SITUACAO[b.situacao]} /></button>)}</div>
+            {(() => {
+              const pecas = dentro.filter((b) => b.tipo !== 'nota')
+              const anuncios = pecas.filter((b) => b.tipo === 'anuncio')
+              if (!pixels || anuncios.length < 2) return <Pecas pecas={pecas} aoAbrir={aoAbrir} />
+              return <>
+                <RankingDeAnuncios anuncios={anuncios} pixels={pixels} aoAbrir={aoAbrir} />
+                {pecas.length > anuncios.length && <Pecas pecas={pecas.filter((b) => b.tipo !== 'anuncio')} aoAbrir={aoAbrir} />}
+              </>
+            })()}
           </div>
         </li>
       })}
     </ol>
+  </div>
+}
+
+function Pecas({ pecas, aoAbrir }: { pecas: Bloco[]; aoAbrir: (b: Bloco) => void }) {
+  return <div className="fe-degrau-pecas">{pecas.map((b) => <button key={b.id} onClick={() => aoAbrir(b)} title={b.subtitulo}><SeloDoBloco tipo={b.tipo} conteudo={b.conteudo} />{b.titulo}<em className={`fe-sit ${b.situacao}`} title={NOME_DA_SITUACAO[b.situacao]} /></button>)}</div>
+}
+
+/** 10/12/2026 (Tiago: "melhorar a parte dos anúncios no celular"): a etapa de anúncios era uma fila de 20+ nomes,
+ *  reprovados juntos, sem nenhum número. Agora: os que gastaram no período, do que mais gastou ao que menos, com
+ *  cliques, conversas e o custo de cada uma; os sem gasto (desligados ou reprovados) ficam recolhidos embaixo. */
+function RankingDeAnuncios({ anuncios, pixels, aoAbrir }: { anuncios: Bloco[]; pixels: Record<string, PixelDoBloco | null>; aoAbrir: (b: Bloco) => void }) {
+  const linhas = anuncios.map((b) => { const p = pixels[b.id]; const m = p?.tipo === 'anuncio' ? p.m : null; return { b, m, gasto: m?.gasto ?? 0 } })
+  const gastaram = linhas.filter((l) => l.gasto > 0).sort((a, b) => b.gasto - a.gasto)
+  const parados = linhas.filter((l) => !(l.gasto > 0))
+  // funil que termina no WhatsApp conta conversas; o de cadastro (Naor), cadastros
+  const doWhats = gastaram.some((l) => (l.m?.wppConversas ?? 0) > 0 || (l.m?.wppBotao ?? 0) > 0)
+  const maior = gastaram[0]?.gasto ?? 1
+  return <div className="fe-rk">
+    {gastaram.length ? <ol className="fe-rk-lista">{gastaram.map((l, i) => {
+      const m = l.m ?? {}, cliques = m.cliquesLink ?? 0, conv = doWhats ? m.wppConversas ?? 0 : m.cadastros ?? 0
+      return <li key={l.b.id}><button type="button" onClick={() => aoAbrir(l.b)} title="Ver o anúncio no quadro">
+        <span className="fe-rk-pos">{i + 1}</span>
+        <span className="fe-rk-nome"><b>{l.b.titulo}</b>
+          <small>{INT(cliques)} {cliques === 1 ? 'clique' : 'cliques'} · {INT(conv)} {doWhats ? 'no WhatsApp' : conv === 1 ? 'cadastro' : 'cadastros'}</small>
+          <i className="fe-rk-barra" style={{ width: `${Math.max(4, (l.gasto / maior) * 100)}%` }} aria-hidden="true" />
+        </span>
+        <span className="fe-rk-num"><b>{reais(l.gasto)}</b><small>{conv ? `${reais(l.gasto / conv)} por ${doWhats ? 'conversa' : 'cadastro'}` : cliques ? `${reais(l.gasto / cliques)} por clique` : 'sem clique ainda'}</small></span>
+      </button></li>
+    })}</ol> : <p className="fe-rk-vazio">Nenhum anúncio gastou neste período.</p>}
+    {parados.length > 0 && <details className="fe-rk-parados">
+      <summary>{parados.length} sem gasto no período <small>desligados, reprovados ou esperando</small></summary>
+      <Pecas pecas={parados.map((l) => l.b)} aoAbrir={aoAbrir} />
+    </details>}
   </div>
 }
 

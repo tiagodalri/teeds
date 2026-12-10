@@ -1118,3 +1118,42 @@ span.fe-conta.fe-conta { display: inline; font: inherit; color: inherit; letter-
 .fe-ajuda li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 8px; font-size: 12.5px; color: var(--fk-mut); }
 .fe-ajuda kbd { padding: 2px 7px; border-radius: 6px; border: 1px solid var(--fk-borda3); background: var(--fk-sup2); font: inherit; font-size: 11.5px; font-weight: 700; color: var(--fk-txt); white-space: nowrap; }
 
+
+/* ======================================================================== 10/12/2026: o Funil no celular
+   (Victor: "experiência no mobile"; Tiago: "capricha"). */
+/* o ranking da etapa de anúncios (Visoes.tsx, RankingDeAnuncios): quem gastou, do maior ao menor; os parados recolhidos */
+.fe-rk { display: grid; gap: 8px; }
+.fe-rk-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.fe-rk-lista button { width: 100%; display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--fk-borda); background: var(--fk-sup); color: var(--fk-txt); font: inherit; text-align: left; cursor: pointer; transition: border-color .15s; }
+.fe-rk-lista button:hover, .fe-rk-lista button:focus-visible { border-color: #B78D39; outline: none; }
+.fe-rk-pos { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: color-mix(in srgb, #B78D39 18%, transparent); color: var(--fk-ouro); font-size: 12px; font-weight: 800; }
+.fe-rk-lista li:first-child .fe-rk-pos { background: #B78D39; color: #0B1626; }
+.fe-rk-nome { display: grid; gap: 3px; min-width: 0; }
+.fe-rk-nome b { font-size: 13.5px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fe-rk-nome small, .fe-rk-num small { font-size: 11.5px; color: var(--fk-mut); }
+.fe-rk-barra { display: block; height: 3px; border-radius: 3px; background: linear-gradient(90deg, #B78D39, #F0C463); }
+.fe-rk-num { display: grid; gap: 2px; justify-items: end; text-align: right; }
+.fe-rk-num b { font-size: 15px; font-variant-numeric: tabular-nums; }
+.fe-rk-vazio { margin: 0; font-size: 13px; color: var(--fk-mut); }
+.fe-rk-parados summary { cursor: pointer; padding: 6px 2px; font-size: 12.5px; font-weight: 600; color: var(--fk-txt3, var(--fk-txt)); list-style: none; }
+.fe-rk-parados summary::-webkit-details-marker { display: none; }
+.fe-rk-parados summary::before { content: '▸'; display: inline-block; margin-right: 6px; transition: transform .15s; }
+.fe-rk-parados[open] summary::before { transform: rotate(90deg); }
+.fe-rk-parados summary small { margin-left: 4px; font-weight: 400; color: var(--fk-mut); }
+.fe-rk-parados .fe-degrau-pecas { padding-top: 4px; opacity: .8; }
+
+@media (max-width: 760px), (pointer: coarse) and (max-height: 520px) {
+  /* fora do Quadro não se edita: "+ Bloco", "Ir para a etapa" e a contagem de blocos saem do caminho dos números */
+  .fe:not(.fe-v-quadro) .fe-barra > .fe-g-blocos, .fe:not(.fe-v-quadro) > .fe-legenda { display: none; }
+  /* os números do topo em 2 colunas, com a explicação inteira (antes: "3,3% de cliq…", "R$ 3,52 por con…") */
+  .fe-visao-funil .fe-totais { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fe-visao-funil .fe-totais > div { padding: 12px 14px; }
+  .fe-visao-funil .fe-totais b { font-size: 22px; }
+  .fe-visao-funil .fe-totais span { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.3; }
+  .fe-visao-funil .fe-totais > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  /* o ranking no celular: o nome com a largura toda e o valor numa linha embaixo ("R$ 1.566 · R$ 5,80 por cadastro") */
+  .fe-rk-lista button { grid-template-columns: 24px minmax(0, 1fr); align-items: start; column-gap: 10px; row-gap: 6px; padding: 10px 12px; }
+  .fe-rk-pos { width: 24px; height: 24px; }
+  .fe-rk-nome b { font-size: 13.5px; }
+  .fe-rk-num { grid-column: 2; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; justify-items: start; text-align: left; }
+}
