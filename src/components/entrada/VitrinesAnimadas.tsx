@@ -40,7 +40,7 @@ function useNaTela<T extends HTMLElement>(ms: number, passo: () => void) {
 /* ------------------------------------------------------------------ sala ao vivo */
 const TURMA = ['Carlos M.', 'Juliana R.', 'Pedro S.', 'Fernanda L.', 'Rafael T.', 'Amanda C.', 'Lucas B.', 'Patrícia O.']
 function comentariosDo(parceiro: string): string[] {
-  const apelido = parceiro === 'n' ? 'Naor' : 'Vitão'
+  const apelido = parceiro === 'n' ? 'Naor' : parceiro === 'd' ? 'Kaique' : 'Vitão'
   return [
     'Bati a meta aqui 🎯', `Top, ${apelido}! 🔥`, `Entrei junto na ${nomeCurtoDaIA('falcon')}`, 'Agora entendi o gerenciamento',
     `${apelido} explicando é outro nível`, 'Primeira semana e já tô pegando o jeito', 'Fechei o dia no verde ✅', 'Que aula! 👏',
@@ -50,7 +50,10 @@ type Comentario = { id: number; nome: string; texto: string }
 
 export function TelaAoVivo() {
   const parceiro = vitrine()
-  const host = parceiro === 'n' ? { nome: 'Naor Bezerra', foto: 'naor-rosto.webp' } : { nome: 'Victor Cordeiro', foto: 'victor-rosto.webp' }
+  // 11/12/2026: no /d, o Kaique apresenta a sala (antes do Douglas, que não começou)
+  const host = parceiro === 'n' ? { nome: 'Naor Bezerra', foto: 'naor-rosto.webp' }
+    : parceiro === 'd' ? { nome: 'Kaique', foto: 'kaique-rosto.webp' }
+    : { nome: 'Victor Cordeiro', foto: 'victor-rosto.webp' }
   const textos = useMemo(() => comentariosDo(parceiro), [parceiro])
   const [lista, setLista] = useState<Comentario[]>(() => [0, 1, 2].map((i) => ({ id: i, nome: TURMA[i], texto: textos[i] })))
   const n = useRef(3)

@@ -50,7 +50,7 @@ async function lerDetalhe(sessao: SessaoTeeds, marca: string, parceiro: string, 
 const DIAS = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo']
 const DIAS_CURTOS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']
 const PLURAL = ['segundas', 'terças', 'quartas', 'quintas', 'sextas', 'sábados', 'domingos']
-const PARCEIRO: Record<string, string> = { n: 'Naor', v: 'Victor', d: 'Douglas' }
+const PARCEIRO: Record<string, string> = { n: 'Naor', v: 'Victor', d: 'Kaique' }
 const usd = (v: number) => dinheiro(Number(v) || 0, 'USD')
 const int = (n: number) => (Number(n) || 0).toLocaleString('pt-BR')
 const hh = (h: number) => `${String(h % 24).padStart(2, '0')}h`

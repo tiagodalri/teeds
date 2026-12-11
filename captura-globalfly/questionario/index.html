@@ -65,10 +65,10 @@
           <label class="produto"><input type="checkbox" name="produto" value="n_goatwin" id="p-n-goatwin" /><i></i>Indicador GoatWin</label>
           <label class="produto"><input type="checkbox" name="produto" value="outro" id="p-outro" /><i></i>Outro</label>
         </template>
-        <!-- 04/11/2026: no /d, o ecossistema do Douglas. Enquanto a lista de produtos dele não chega, a pessoa
+        <!-- 04/11/2026: no /d, o ecossistema do Kaique. Enquanto a lista de produtos dele não chega, a pessoa
              escreve qual foi (grava como "outro: …", que o painel já mostra). -->
-        <template id="produtos-douglas">
-          <label class="produto"><input type="checkbox" name="produto" value="outro" id="p-outro" checked /><i></i>Produto do Douglas</label>
+        <template id="produtos-kaique">
+          <label class="produto"><input type="checkbox" name="produto" value="outro" id="p-outro" checked /><i></i>Produto do Kaique</label>
         </template>
 
         <div class="acoes">
@@ -104,10 +104,10 @@
         document.getElementById('lista-produtos').replaceChildren(document.getElementById('produtos-naor').content.cloneNode(true))
       }
       if (GF.parceiro() === 'd') {
-        document.querySelector('[data-pergunta]').textContent = 'Você já foi cliente do ecossistema do Douglas?'
+        document.querySelector('[data-pergunta]').textContent = 'Você já foi cliente do ecossistema do Kaique?'
         document.querySelector('#produtos h3').textContent = 'De qual produto você já foi cliente?'
         document.querySelector('#produtos > p').textContent = 'Escreva o nome abaixo.'
-        document.getElementById('lista-produtos').replaceChildren(document.getElementById('produtos-douglas').content.cloneNode(true))
+        document.getElementById('lista-produtos').replaceChildren(document.getElementById('produtos-kaique').content.cloneNode(true))
       }
 
       var form = document.getElementById('form'), botao = form.querySelector('.botao'), mensagem = form.querySelector('.mensagem')

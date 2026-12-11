@@ -119,11 +119,11 @@ function LabSeletor() {
   const [p, setP] = useState('')
   const [pv, setPv] = useState('todos')
   return <div className="workspace-app" style={{ padding: 32, background: 'var(--bg)', minHeight: '100vh', display: 'grid', gap: 12, alignContent: 'start' }}>
-    <SeletorDePlataforma valor={v} opcoes={opcoesDePlataforma(true, 'teeds')} onTrocar={setV} parceiros={v === 'globalfly' ? [{ codigo: 'n', nome: 'Naor Bezerra' }, { codigo: 'v', nome: 'Victor Cordeiro' }, { codigo: 'd', nome: 'Douglas' }] : []} parceiro={p} onParceiro={setP} />
+    <SeletorDePlataforma valor={v} opcoes={opcoesDePlataforma(true, 'teeds')} onTrocar={setV} parceiros={v === 'globalfly' ? [{ codigo: 'n', nome: 'Naor Bezerra' }, { codigo: 'v', nome: 'Victor Cordeiro' }, { codigo: 'd', nome: 'Kaique' }] : []} parceiro={p} onParceiro={setP} />
     <small style={{ color: 'var(--muted)' }}>parceiro em foco: {p || 'todos'}</small>
     {/* o mesmo seletor como fica no topo da Administração (08/11/2026) */}
     <div className="admin-shell" style={{ display: 'block' }}><main className="admin-main" style={{ padding: 0 }}><header className="admin-top"><div><span className="rot">GlobalFly Trade Admin</span><h1>Gestão de clientes</h1></div><div className="admin-top-acoes">
-      <SeletorDePlataforma valor={v} opcoes={opcoesDePlataforma(true, 'teeds')} onTrocar={setV} parceiros={v === 'globalfly' ? [{ codigo: 'n', nome: 'Naor Bezerra' }, { codigo: 'v', nome: 'Victor Cordeiro' }, { codigo: 'd', nome: 'Douglas' }] : []} parceiro={p} onParceiro={setP} />
+      <SeletorDePlataforma valor={v} opcoes={opcoesDePlataforma(true, 'teeds')} onTrocar={setV} parceiros={v === 'globalfly' ? [{ codigo: 'n', nome: 'Naor Bezerra' }, { codigo: 'v', nome: 'Victor Cordeiro' }, { codigo: 'd', nome: 'Kaique' }] : []} parceiro={p} onParceiro={setP} />
       <button className="admin-refresh">Atualizar</button>
     </div></header></main></div>
     {/* 17/11/2026: como o Victor (admin do parceiro que vê /v e /n) vê o topo na Visão geral */}
@@ -345,7 +345,7 @@ if (new URLSearchParams(location.search).get('tela') === 'central-extras') {
   const json = (d: unknown) => Promise.resolve(new Response(JSON.stringify(d), { status: 200, headers: { 'content-type': 'application/json' } }))
   window.fetch = (u: RequestInfo | URL, i?: RequestInit) => {
     const url = String(u)
-    if (url.includes('teeds_plataformas_ao_vivo')) return json([{ codigo: 'n', nome: 'Naor Bezerra' }, { codigo: 'v', nome: 'Victor Cordeiro' }, { codigo: 'd', nome: 'Douglas' }])
+    if (url.includes('teeds_plataformas_ao_vivo')) return json([{ codigo: 'n', nome: 'Naor Bezerra' }, { codigo: 'v', nome: 'Victor Cordeiro' }, { codigo: 'd', nome: 'Kaique' }])
     if (url.includes('teeds_criar_teste_ao_vivo')) return json('a1b2c3d4e5f6')
     if (url.includes('/rest/v1/transmissoes')) return json([
       { id: '1', apresentador: 'Victor Dias', teste: false, vitrines: null, iniciada_em: new Date(agora - 40 * 60000).toISOString(), encerrada_em: null, pico: 38, pessoas: 52, tempo_medio_s: 1260, mensagens: 87, presencas: [{ id: 'a', nome: 'Carla', segundos: 2400, entradas: 1 }, { id: 'b', nome: 'João', segundos: 1800, entradas: 2 }, { id: 'c', nome: 'Marcos', segundos: 300, entradas: 1 }], atualizada_em: new Date(agora - 20000).toISOString() },
@@ -853,7 +853,7 @@ function Laboratorio() {
   if (qual === 'multitela') return <Suspense fallback={null}><LabMultitela /></Suspense>
   if (qual === 'painel-comando') return <Suspense fallback={null}><LabPainelDeComando /></Suspense>
   // ?tela=pendentes: a aprovação de clientes como o admin geral vê (com a escolha do parceiro); a lista vem do servidor
-  if (qual === 'pendentes') return <Suspense fallback={null}><div className="admin-page" style={{ padding: 24 }}><AdminPendentesLab sessao={{ token: 'lab', refresh: 'lab', expiraEm: Date.now() + 864e5, usuario: { id: 'lab', email: 'lab@exemplo.com', nome: 'Lab', telefone: null, cpf: null, criadoEm: '', trocarSenha: false } } as never} marca="globalfly" versao={0} onAprovado={() => undefined} parceiros={[{ codigo: 'n', nome: 'Naor Bezerra' }, { codigo: 'v', nome: 'Victor Cordeiro' }, { codigo: 'd', nome: 'Douglas' }]} exemplo={!new URLSearchParams(location.search).has('real')} /></div></Suspense>
+  if (qual === 'pendentes') return <Suspense fallback={null}><div className="admin-page" style={{ padding: 24 }}><AdminPendentesLab sessao={{ token: 'lab', refresh: 'lab', expiraEm: Date.now() + 864e5, usuario: { id: 'lab', email: 'lab@exemplo.com', nome: 'Lab', telefone: null, cpf: null, criadoEm: '', trocarSenha: false } } as never} marca="globalfly" versao={0} onAprovado={() => undefined} parceiros={[{ codigo: 'n', nome: 'Naor Bezerra' }, { codigo: 'v', nome: 'Victor Cordeiro' }, { codigo: 'd', nome: 'Kaique' }]} exemplo={!new URLSearchParams(location.search).has('real')} /></div></Suspense>
   // ?tela=liberar-geral: o botão "Liberar acesso geral" de Clientes (08/11/2026); sem banco, mostra o estado trancado
   // (&parceiro: como o admin de um parceiro só vê, sem o botão; &esperando: com o número de quem espera)
   // ?tela=quem-online(&aba=operando)(&vazio): a gaveta "Quem está online" do Monitoramento, com gente de exemplo

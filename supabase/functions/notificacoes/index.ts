@@ -228,7 +228,7 @@ async function avisarALive(etapa: string): Promise<{ enviados: number; falhas: n
   Só o administrador geral. Quem recebe sai de teeds_push_destinos (banco); cada
   um abre o destino no endereço do próprio parceiro (/n, /v ou a raiz).
 */
-// os códigos de src/marca/marcas.ts (parceiros da GlobalFly): /n Naor, /v Victor, /d Douglas
+// os códigos de src/marca/marcas.ts (parceiros da GlobalFly): /n Naor, /v Victor, /d Kaique
 const PARCEIROS = new Set(['n', 'v', 'd'])
 const TELAS = new Set(['inicio', 'aovivo', 'aulas', 'robos', 'operar', 'relatorios', 'gerenciamento', 'noticias'])
 // as mesmas comunidades de src/marca/marcas.ts (comunidade e comunidadesDosParceiros da GlobalFly)
@@ -356,7 +356,7 @@ async function sha256(texto: string): Promise<string> {
   QUEM RECEBE: só linhas de `administradores` da GF, cada um no seu escopo (o geral vê todos; o do parceiro, os
   clientes do parceiro dele e os de ve_parceiros). Nenhum cliente entra na lista: ela nasce da tabela de admins.
 */
-const NOME_DO_PARCEIRO: Record<string, string> = { n: 'Naor', v: 'Victor', d: 'Douglas' }
+const NOME_DO_PARCEIRO: Record<string, string> = { n: 'Naor', v: 'Victor', d: 'Kaique' }
 const UUID = /^[0-9a-f-]{36}$/i
 const usdComissao = (v: number, moeda: string) => new Intl.NumberFormat('pt-BR', {
   style: 'currency', currency: moeda || 'USD', minimumFractionDigits: 2, maximumFractionDigits: v > 0 && v < 0.01 ? 4 : 2,

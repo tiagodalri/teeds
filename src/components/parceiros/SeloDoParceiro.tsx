@@ -3,7 +3,7 @@
  * que indiquem Victor ou Naor... como se fosse uma marca registrada"; depois: "pode tirar o /v /n, só o nome").
  *
  * A foto (a mesma do filtro do topo) num anel na cor do parceiro e o primeiro nome. Quem não tem foto
- * (Douglas) aparece com as iniciais; quem veio sem link de parceiro, "Direto", neutro, com a seta.
+ * (Kaique) aparece com as iniciais; quem veio sem link de parceiro, "Direto", neutro, com a seta.
  * Um componente só para todo lugar que mostra o parceiro de um cliente: Monitoramento (cartão, cabine,
  * operações manuais, sessões encerradas), Depósitos e saques, Vendas, Acessos ao vivo, Compartilhamento de
  * receita, Visão geral e Notificações. Prévia aprovada: ~/Downloads/Aulas/previa-selo-do-parceiro.html.
@@ -12,7 +12,7 @@ import { AvatarDoParceiro } from './FiltroDeParceiros'
 import './selo-do-parceiro.css'
 
 /** O primeiro nome de cada parceiro, para telas que só têm o código. */
-const NOMES: Record<string, string> = { n: 'Naor', v: 'Victor', d: 'Douglas' }
+const NOMES: Record<string, string> = { n: 'Naor', v: 'Victor', d: 'Kaique' }
 
 export function SeloDoParceiro({ codigo, nome, tamanho = 'p', className = '' }: {
   /** 'n', 'v', 'd'…; vazio, null ou 'direto' = sem parceiro. */

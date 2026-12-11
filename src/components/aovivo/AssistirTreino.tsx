@@ -179,7 +179,7 @@ export function palcoDoLab() {
   }
   const gente = [
     { id: 'v', nome: 'Victor Dias', cor: '#8A6726' }, { id: 'n', nome: 'Naor Bezerra', cor: '#1f4f7a' },
-    { id: 'd', nome: 'Douglas Lima', cor: '#5a2d6b' }, { id: 't', nome: 'Tiago Dalri', cor: '#2b5d43' },
+    { id: 'd', nome: 'Kaique', cor: '#5a2d6b' }, { id: 't', nome: 'Tiago Dalri', cor: '#2b5d43' },
   ]
   const n = q === 'tela' || q === 'fixado' ? 2 : Math.max(1, Math.min(4, Number(q) || 2))
   const palco = gente.slice(0, n).map((p, i) => ({

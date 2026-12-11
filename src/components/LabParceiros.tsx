@@ -32,7 +32,7 @@ function cartoesDeExemplo(modo: string | null): CartaoDeAfiliado[] {
   return [
     naor,
     { codigo: 'v', nome: 'Victor Cordeiro', conexao: null, total: zero, operaramNoPeriodo: null, dias: [] },
-    { codigo: 'd', nome: 'Douglas', conexao: null, total: zero, operaramNoPeriodo: null, dias: [] },
+    { codigo: 'd', nome: 'Kaique', conexao: null, total: zero, operaramNoPeriodo: null, dias: [] },
     modo === 'vazio'
       ? { codigo: '', nome: 'Direto', conexao: null, total: zero, operaramNoPeriodo: null, dias: [] }
       : { codigo: '', nome: 'Direto', conexao: { quem: 'Tiago Dal Ri', souEu: true, desde: new Date(Date.now() - 864e5).toISOString(), situacao: 'reconectar', detalhe: 'A conexão da Deriv desta conta venceu ou não tem a permissão de leitura. Na plataforma, clique em Conectar Deriv e autorize de novo.', coletadoEm: new Date(Date.now() - 864e5).toISOString() }, total: somar(diasDeExemplo(13, 0.4)), operaramNoPeriodo: null, dias: diasDeExemplo(13, 0.4) },

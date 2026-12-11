@@ -12,7 +12,7 @@ import './seletor-de-capa.css'
  * com a origem escrita embaixo. Prefixo de CSS: sc-.
  */
 
-const NOMES: Record<string, string> = { n: 'Naor', v: 'Victor', d: 'Douglas' }
+const NOMES: Record<string, string> = { n: 'Naor', v: 'Victor', d: 'Kaique' }
 export const nomeDaVitrine = (v: string) => (v ? NOMES[v] ?? `/${v}` : 'Todos')
 
 const ORIGEM: Record<OrigemDaCapa, string> = {

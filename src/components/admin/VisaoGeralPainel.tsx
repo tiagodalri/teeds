@@ -65,7 +65,7 @@ const pessoas = (n: number) => `${int(n)} ${n === 1 ? 'pessoa' : 'pessoas'}`
 const iniciais = (nome: string | null) => (nome ?? '?').trim().split(/\s+/).slice(0, 2).map((p) => p[0] ?? '').join('').toUpperCase() || '?'
 /** AAAA-MM-DD → dd/mm. */
 const diaMes = (dia?: string) => (dia ? `${dia.slice(8, 10)}/${dia.slice(5, 7)}` : '—')
-const PARCEIRO: Record<string, string> = { n: 'Naor', v: 'Victor', d: 'Douglas' }
+const PARCEIRO: Record<string, string> = { n: 'Naor', v: 'Victor', d: 'Kaique' }
 const fmtQuando = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 /** '10/11, 23:56' no horário de Brasília. */
 const quandoEmBrasilia = (iso: string) => fmtQuando.format(Date.parse(iso))

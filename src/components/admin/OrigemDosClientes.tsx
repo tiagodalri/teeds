@@ -18,7 +18,7 @@ import '../parceiros/selo-do-parceiro.css'
 import './origem-dos-clientes.css'
 
 /** 11/12/2026 (Tiago: "uma tagzinha indicando se é do Naor ou do Victor, uma fotinho em miniatura, com a inicial"). */
-const NOMES_DOS_PARCEIROS: Record<string, string> = { n: 'Naor Bezerra', v: 'Victor Cordeiro', d: 'Douglas' }
+const NOMES_DOS_PARCEIROS: Record<string, string> = { n: 'Naor Bezerra', v: 'Victor Cordeiro', d: 'Kaique' }
 
 export interface FiltroDeOrigem { canal: string; campanha: string; anuncio: string; inteligente: string; dias: number }
 export const SEM_FILTRO_DE_ORIGEM: FiltroDeOrigem = { canal: '', campanha: '', anuncio: '', inteligente: '', dias: 0 }

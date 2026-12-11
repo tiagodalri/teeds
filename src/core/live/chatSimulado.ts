@@ -46,7 +46,7 @@ const ELES: Array<[string, string[]]> = [
   ['Daniel', ['Dani']], ['Henrique', []], ['Caio', []], ['Diego', []], ['Bruno', []],
   ['André', []], ['Fábio', []], ['Carlos', []], ['Luiz', []], ['Wellington', ['Well']],
   ['Wesley', []], ['Anderson', []], ['Renan', []], ['Igor', []], ['Murilo', []], ['Samuel', []],
-  ['Kaique', []], ['Otávio', []], ['Sérgio', []], ['Roberto', []], ['Júnior', ['Juninho']],
+  ['Vinícius', ['Vini']], ['Otávio', []], ['Sérgio', []], ['Roberto', []], ['Júnior', ['Juninho']],
   ['Leandro', []], ['Danilo', []], ['Vinícius', ['Vini']], ['Arthur', []], ['Nathan', []], ['Emerson', []],
   ['Cleiton', []], ['Jefferson', ['Jeff']], ['Alexandre', []], ['Marcelo', []], ['Valter', []],
   ['Rogério', []], ['Fernando', ['Nando']], ['Ítalo', []], ['Hugo', []], ['Davi', []], ['Enzo', []], ['Cauã', []],

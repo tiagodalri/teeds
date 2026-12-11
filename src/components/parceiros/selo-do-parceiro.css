@@ -1,5 +1,5 @@
 /* O Selo do Parceiro (11/11/2026), prefixo psl-. Cores só da lista `manter` da GF (vite.config.ts):
-   #0B9E4A (Naor), #B78D39 (Victor), #3B6FB0 (Douglas). Outra cor seria recolorida no build da GF. */
+   #0B9E4A (Naor), #B78D39 (Victor), #3B6FB0 (Kaique). Outra cor seria recolorida no build da GF. */
 .psl {
   --c: #B78D39;
   /* fit-content: em coluna (nome do cliente no celular) o selo não estica até a borda */

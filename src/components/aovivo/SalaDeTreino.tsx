@@ -111,7 +111,7 @@ export const linkDoTreino = () => `${location.origin}${import.meta.env.BASE_URL}
 /** 09/11/2026 (Tiago): o link dos membros é pela plataforma do parceiro, globalflytrade.com/v/aovivo ou /n/aovivo
  * (a pasta /<código>/aovivo do site leva para ?treino=1 guardando a vitrine; ver vite.config.ts). */
 export const linkDoTreinoDoParceiro = (codigo: string) => `${location.origin}${import.meta.env.BASE_URL}${codigo}/aovivo`
-const NOME_DO_PARCEIRO: Record<string, string> = { v: 'Victor', n: 'Naor', d: 'Douglas' }
+const NOME_DO_PARCEIRO: Record<string, string> = { v: 'Victor', n: 'Naor', d: 'Kaique' }
 
 /** Uma linha do cartão: o link, Copiar e Compartilhar. */
 function LinhaDoLink({ rotulo, link, texto }: { rotulo: string; link: string; texto: string }) {

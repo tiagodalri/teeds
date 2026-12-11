@@ -28,7 +28,7 @@ import './negocio.css'
 
 const VAZIA: OrigemDoNegocio = { operacoes: 0, pessoas: 0, markup: 0, volume: 0, resultado: 0, ganhos: 0, perdas: 0, ganhas: 0, dias: 0, banca: 0,
   com_saldo: 0, lucrando: 0, perdendo: 0, lucro: 0, prejuizo: 0, depositos: 0, dias_media: 0, markup_mediano: 0 }
-const PARCEIRO: Record<string, string> = { n: 'Naor', v: 'Victor', d: 'Douglas' }
+const PARCEIRO: Record<string, string> = { n: 'Naor', v: 'Victor', d: 'Kaique' }
 const FAIXAS = ['Sem saldo agora', 'Até US$ 50', 'US$ 50 a 200', 'US$ 200 a 1 mil', 'US$ 1 mil a 5 mil', 'Mais de US$ 5 mil']
 const DIAS_CURTOS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
 const usd = (v: number) => dinheiro(Number(v) || 0, 'USD')

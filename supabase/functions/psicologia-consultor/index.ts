@@ -48,7 +48,7 @@ Regras do banco:
 - Para filtrar por um aluno, escreva user_id = 'A012' (o código entre aspas): o sistema troca pelo identificador real. Nas respostas do banco, o aluno volta como "aluno": "A012".
 - Nome, e-mail, telefone, CPF e endereço não voltam das consultas. Não peça essas colunas.
 Tabelas principais (colunas mais úteis):
-- clientes(user_id, marca, criado_em, visto_em, plano_id, status_acesso, categoria [gold|black|prestige], parceiro [n = Naor, v = Victor, d = Douglas, nulo = direto], total_acessos, tempo_total_segundos, cidade, regiao, pais, data_nascimento)
+- clientes(user_id, marca, criado_em, visto_em, plano_id, status_acesso, categoria [gold|black|prestige], parceiro [n = Naor, v = Victor, d = Kaique, nulo = direto], total_acessos, tempo_total_segundos, cidade, regiao, pais, data_nascimento)
 - clientes_pendentes(marca, status, criado_em, decidido_em, parceiro, plano_id, superlive): cadastros e aprovação.
 - contas_deriv(user_id, conta_id, tipo [real|demo], moeda, saldo, conectada_em, vista_em, marca)
 - movimentacoes_deriv(user_id, conta_id, marca, tipo [deposit|withdrawal], valor, saldo_depois, ocorrida_em, demo): depósitos e saques.

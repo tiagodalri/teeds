@@ -35,7 +35,7 @@ export function PrevisaoRevShare({ api, dados, todos, projeto, periodo, mes, pod
   aoTrancar: () => void
 }) {
   const doMes = useMemo(() => todos.revshare.filter((x) => x.mes === mes), [todos.revshare, mes])
-  // os campos: projetos de parceiro com receita no mês ou com valor já informado (o Douglas sem movimento não aparece)
+  // os campos: projetos de parceiro com receita no mês ou com valor já informado (o Kaique sem movimento não aparece)
   const campos = useMemo(() => todos.projetos.filter((pr) => {
     if (!pr.parceiro || (projeto && projeto !== pr.id)) return false
     if (doMes.some((x) => x.projeto_id === pr.id)) return true

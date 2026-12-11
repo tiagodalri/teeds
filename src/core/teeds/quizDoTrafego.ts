@@ -156,11 +156,11 @@ export const PAGINAS_DE_TRAFEGO: Record<string, PaginaDeTrafego> = {
     },
   },
 
-  /* ---------------------------------------------------------------- /d/trafego · Douglas
+  /* ---------------------------------------------------------------- /d/trafego · Kaique
    * Ainda sem VSL própria: abre direto nos planos. */
   d: {
     codigo: 'd',
-    nome: 'Douglas',
+    nome: 'Kaique',
     quiz: null,
   },
 }

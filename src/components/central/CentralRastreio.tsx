@@ -59,7 +59,7 @@ const lembrar = <T extends string>(chave: string, validos: readonly T[], padrao:
 }
 const guardar = (chave: string, v: string) => { try { localStorage.setItem(chave, v) } catch { /* sem armazenamento: só não lembra */ } }
 
-const PARCEIROS = [{ id: 'n', nome: 'Naor /n' }, { id: 'v', nome: 'Victor /v' }, { id: 'd', nome: 'Douglas /d' }, { id: '', nome: 'Todos' }] as const
+const PARCEIROS = [{ id: 'n', nome: 'Naor /n' }, { id: 'v', nome: 'Victor /v' }, { id: 'd', nome: 'Kaique /d' }, { id: '', nome: 'Todos' }] as const
 
 // ------------------------------------------------------------------ como cada passo aparece
 const CAMPO: Record<string, string> = { nome: 'o nome', email: 'o e-mail', telefone: 'o WhatsApp', cliente: 'a resposta', produto: 'um produto', outro: 'o “outro”' }
@@ -735,7 +735,7 @@ export function Links({ sessao, api, links, setLinks, parceiro }: { sessao: Sess
             <select value={canal} onChange={(e) => setCanal(e.target.value)}>{CANAIS_DE_LINK.map((c) => <option key={c} value={c}>{nomeDoCanal(c)}</option>)}</select>
           </label>
           <label><span>Página</span>
-            <select value={para} onChange={(e) => setPara(e.target.value)}><option value="n">Naor /n</option><option value="v">Victor /v</option><option value="d">Douglas /d</option></select>
+            <select value={para} onChange={(e) => setPara(e.target.value)}><option value="n">Naor /n</option><option value="v">Victor /v</option><option value="d">Kaique /d</option></select>
           </label>
           <label><span>Código</span><input value={cod} onChange={(e) => { setMexeuNoCodigo(true); setCodigo(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '')) }} placeholder="telegram-0411" maxLength={40} /></label>{/* texto-ok: o código do link é sempre minúsculo */}
           <div className="cr-form-fim">

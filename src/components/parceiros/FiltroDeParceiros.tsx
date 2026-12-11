@@ -14,7 +14,7 @@ import './filtro-de-parceiros.css'
 */
 
 /** Foto de perfil de cada parceiro (public/parceiros/<código>.webp). Sem foto: as iniciais. */
-const COM_FOTO = new Set(['n', 'v'])
+const COM_FOTO = new Set(['n', 'v', 'd'])
 const fotoDe = (codigo: string) => (COM_FOTO.has(codigo) ? `${import.meta.env.BASE_URL}parceiros/${codigo}.webp` : null)
 const iniciais = (nome: string) => nome.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase() || '?'
 

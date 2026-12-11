@@ -36,9 +36,9 @@ function semente(vazio: boolean): DadosFin {
   const projetos: Projeto[] = [
     { id: id(), marca: 'globalfly', nome: 'Projeto Victor', cor: '#B78D39', parceiro: 'v', responsavel: 'Victor Cordeiro', ordem: 1, ativo: true },
     { id: id(), marca: 'globalfly', nome: 'Projeto Naor', cor: '#0E8C9B', parceiro: 'n', responsavel: 'Naor Bezerra', ordem: 2, ativo: true },
-    { id: id(), marca: 'globalfly', nome: 'Projeto Douglas', cor: '#7C5CC4', parceiro: 'd', responsavel: 'Douglas', ordem: 3, ativo: true },
+    { id: id(), marca: 'globalfly', nome: 'Projeto Kaique', cor: '#7C5CC4', parceiro: 'd', responsavel: 'Kaique', ordem: 3, ativo: true },
   ]
-  // a divisão de cada projeto (16/11/2026): Victor 50/50 com o Tiago; Naor e Douglas 50% + 25% de cada sócio
+  // a divisão de cada projeto (16/11/2026): Victor 50/50 com o Tiago; Naor e Kaique 50% + 25% de cada sócio
   const partes: Parte[] = vazio ? [] : [
     { marca: 'globalfly', projeto_id: projetos[0].id, quem: `s:${socios[0].id}`, percentual: 50 }, { marca: 'globalfly', projeto_id: projetos[0].id, quem: `s:${socios[1].id}`, percentual: 50 },
     ...[1, 2].flatMap((i) => [

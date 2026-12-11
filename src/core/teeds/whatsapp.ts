@@ -570,7 +570,7 @@ export function whatsappDeExemplo(base: Partial<EstadoWpp> = {}, euId = 'eu'): W
     async favoritar(mensagemId, sim) { const m = mensagens.find((x) => x.id === mensagemId); if (!m) return; m.favorita = sim; avisar({ tipo: 'mensagem', item: { ...m }, nova: false }) },
     async todasMensagens(contatoId) { return mensagens.filter((m) => m.contatoId === contatoId).map((m) => ({ ...m })) },
     async equipe() { return [{ id: euId, nome: 'Você' }, { id: 'naor', nome: 'Naor' }, { id: 'saymonn', nome: 'Saymonn' }] },
-    async parceiros() { return [{ codigo: 'n', nome: 'Naor' }, { codigo: 'v', nome: 'Victor' }, { codigo: 'd', nome: 'Douglas' }] },
+    async parceiros() { return [{ codigo: 'n', nome: 'Naor' }, { codigo: 'v', nome: 'Victor' }, { codigo: 'd', nome: 'Kaique' }] },
     async abrirArquivo(m) { if (m.exemplo && m.exemplo !== 'audio') return m.exemplo; throw new Error('exemplo') },
     acompanhar(aoMudar, aoEstado) { ouvintes.add(aoMudar); aoEstado?.(true); return () => { ouvintes.delete(aoMudar) } },
   }

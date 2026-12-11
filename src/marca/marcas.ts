@@ -485,7 +485,7 @@ export const MARCAS: Record<string, Marca> = {
     // 26/10/2026 (Tiago): "evite sempre a palavra Robôs, vamos trocar tudo por I.A."
     vocabularioIA: true,
     // 27/10/2026: /n (Naor) e /v (Victor). Cada cliente fica com o parceiro do primeiro link.
-    // 04/11/2026 (Tiago): /d para o Douglas, o terceiro expert, separado igual aos outros dois.
+    // 04/11/2026 (Tiago): /d para o terceiro expert, separado igual aos outros dois. 11/12/2026: o Douglas não começou e o /d passou para o Kaique.
     parceiros: ['n', 'v', 'd'],
     // 27/10/2026 (Tiago): o afiliado do Naor; o Victor e o Direto seguem no da GF
     afiliadosDosParceiros: { n: 'https://t.deriv.link?t=X8KDME25M85P' },
@@ -495,7 +495,7 @@ export const MARCAS: Record<string, Marca> = {
     // o do Naor, no /n. Com os dois links (WhatsApp e Instagram), o botão Comunidade abre a escolha.
     comunidadeInstagram: 'https://www.instagram.com/channel/mUZkEI4Aa-CZN1AU/',
     comunidadesInstagramDosParceiros: { n: 'https://www.instagram.com/channel/AbZq0nybGPyVvFxU/', v: 'https://www.instagram.com/channel/mUZkEI4Aa-CZN1AU/' },
-    // 04/11/2026: GlobalFly Trade D, o app da Deriv do Douglas (/d), ligado depois do reinício do servidor
+    // 04/11/2026: GlobalFly Trade D, o app da Deriv do Kaique (/d), ligado depois do reinício do servidor
     appsDosParceiros: { n: '34MLTOJu0MDBoED7yEczz', d: '34RW7SdJ3nEG1sBRwnuRa' },
     termos: true,
     relatorios: true,
@@ -649,7 +649,7 @@ MARCAS.legacypro = {
   comunidade: undefined,
   comunidadeInstagram: undefined,
   apostila: undefined,
-  // Os parceiros (/n Naor, /v Victor, /d Douglas) são da GlobalFly.
+  // Os parceiros (/n Naor, /v Victor, /d Kaique) são da GlobalFly.
   parceiros: undefined,
   afiliadosDosParceiros: undefined,
   comunidadesDosParceiros: undefined,
@@ -704,6 +704,6 @@ export const familiaDa = (id: string | null | undefined): string => MARCAS[id ??
 /**
  * A marca é da família GlobalFly? (GlobalFly e Legacy Pro.)
  * Use para as FUNÇÕES que nasceram na GF. Para o negócio só da GlobalFly
- * (parceiros Naor/Victor/Douglas, clientes Stark, live de 09/11), compare o id.
+ * (parceiros Naor/Victor/Kaique, clientes Stark, live de 09/11), compare o id.
  */
 export const ehFamiliaGF = (id: string | null | undefined): boolean => familiaDa(id) === 'globalfly'

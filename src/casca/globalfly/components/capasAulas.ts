@@ -42,11 +42,20 @@ const DO_NAOR = new Set([
  */
 const SO_DO_NAOR: Record<string, string> = { 'quem-e-naor-bezerra': 'quem-e-victor-cordeiro' }
 
+/**
+ * 11/12/2026 (Tiago): o /d passou do Douglas para o Kaique. As capas com o Kaique foram geradas
+ * com I.A. a partir de uma foto dele (rosto preservado), no mesmo padrão das do Naor e do Victor.
+ * Só a vitrine /d vê; valem por cima da capa enviada para todos, como as do Naor no /n.
+ * Arquivos em public/aulas-globalfly/kaique/. "Quem é Victor Cordeiro?" segue com a do Victor.
+ */
+const DO_KAIQUE = new Set([...DO_NAOR].filter((id) => id !== 'quem-e-victor-cordeiro'))
+
 export const capaEspecial = (id: string, v: string = vitrineDoConteudo()): string | null =>
   !DA_GF ? null
     : SO_DO_NAOR[id] ? `${import.meta.env.BASE_URL}aulas-globalfly/naor/${SO_DO_NAOR[id]}.jpg`
     : !DO_NAOR.has(id) ? null
     : v === 'n' ? `${import.meta.env.BASE_URL}aulas-globalfly/naor/${id}.jpg`
+    : v === 'd' && DO_KAIQUE.has(id) ? `${import.meta.env.BASE_URL}aulas-globalfly/kaique/${id}.jpg`
     : `${import.meta.env.BASE_URL}aulas-globalfly/victor/${id}.jpg`
 
 /**
@@ -56,7 +65,8 @@ export const capaEspecial = (id: string, v: string = vitrineDoConteudo()): strin
  */
 export const capaDoParceiroNoCodigo = (id: string, v: string = vitrineDoConteudo()): string | null =>
   DA_GF && SO_DO_NAOR[id] ? `${import.meta.env.BASE_URL}aulas-globalfly/naor/${SO_DO_NAOR[id]}.jpg`
-    : DA_GF && v === 'n' && DO_NAOR.has(id) ? `${import.meta.env.BASE_URL}aulas-globalfly/naor/${id}.jpg` : null
+    : DA_GF && v === 'n' && DO_NAOR.has(id) ? `${import.meta.env.BASE_URL}aulas-globalfly/naor/${id}.jpg`
+    : DA_GF && v === 'd' && DO_KAIQUE.has(id) ? `${import.meta.env.BASE_URL}aulas-globalfly/kaique/${id}.jpg` : null
 
 /** As artes dos Destaques com o Naor (09/11/2026), mesma regra da vitrine /n. */
 const DESTAQUES_DO_NAOR = new Set(['ao-vivo', 'comunidade', 'conta', 'deposito', 'apostila'])
@@ -70,4 +80,4 @@ export const destaqueEspecial = (id: string): string | null =>
  */
 const BANNERS_DA_ESTREIA: Record<string, string> = { 'pratica-raptor': 'raptor', 'pratica-falcon': 'falcon', 'pratica-legacy': 'legacy' }
 export const bannerDaEstreia = (id: string, v: string = vitrineDoConteudo()): string | null =>
-  DA_GF && BANNERS_DA_ESTREIA[id] ? `${import.meta.env.BASE_URL}aulas-globalfly/${v === 'n' ? 'naor' : 'victor'}/estreia-${BANNERS_DA_ESTREIA[id]}.webp` : null
+  DA_GF && BANNERS_DA_ESTREIA[id] ? `${import.meta.env.BASE_URL}aulas-globalfly/${v === 'n' ? 'naor' : v === 'd' ? 'kaique' : 'victor'}/estreia-${BANNERS_DA_ESTREIA[id]}.webp` : null
