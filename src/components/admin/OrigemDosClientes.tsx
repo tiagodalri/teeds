@@ -70,7 +70,10 @@ export function linhasDaOrigem(o: OrigemDoCliente): { titulo: string; detalhe: s
   switch (o.canal) {
     case 'anuncio-meta': {
       const curto = o.anuncioId ? nomeDoAnuncio(o.anuncioNome, o.anuncioId) : nomeCurtoDoAnuncio(o.anuncioNome)
-      return { titulo: curto ? `Anúncio · ${curto.replace(/^Anúncio /, '')}` : 'Anúncio Meta', detalhe: o.campanha ?? '' }
+      const titulo = curto ? `Anúncio · ${curto.replace(/^Anúncio /, '')}` : 'Anúncio Meta'
+      // anúncio de conversa (Contato): a pessoa chamou no WhatsApp pelo anúncio e o cadastro saiu do atendimento
+      if (o.via === 'whatsapp') return { titulo, detalhe: `Pelo WhatsApp${o.campanha ? ` · ${o.campanha}` : ''}` }
+      return { titulo, detalhe: o.campanha ?? '' }
     }
     case 'whatsapp': {
       const atendimento = o.link === 'wpp-atendimento' || o.meio === 'atendimento'
@@ -140,7 +143,9 @@ function Jornada({ cliente, origem: o, pos, manter, sair, filtrar }: {
   return <div className={`odc-jornada${pos.acima ? ' acima' : ''}`} style={{ left: pos.x, top: pos.y }} onMouseEnter={manter} onMouseLeave={sair} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Como ${primeiroNome} chegou`}>
     <h4>Como {primeiroNome} chegou</h4>
     <ol>
-      <li><i /><div><b>1º contato{o.primeiraEm ? ` · ${quando(o.primeiraEm)}` : ''}</b><span>{titulo}{detalhe ? ` · ${detalhe}` : ''}</span>{aparelho && <span>{aparelho}</span>}</div></li>
+      {o.via === 'whatsapp'
+        ? <li><i /><div><b>Chamou no WhatsApp{o.conversaEm ? ` · ${quando(o.conversaEm)}` : ''}</b><span>Pelo anúncio "{nomeCurtoDoAnuncio(o.anuncioNome) || o.anuncioId}"</span>{o.campanha && <span>Campanha {o.campanha}</span>}{o.conjunto && <span>Público {o.conjunto}</span>}</div></li>
+        : <li><i /><div><b>1º contato{o.primeiraEm ? ` · ${quando(o.primeiraEm)}` : ''}</b><span>{titulo}{detalhe ? ` · ${detalhe}` : ''}</span>{aparelho && <span>{aparelho}</span>}</div></li>}
       {ultimoDiferente && <li><i /><div><b>Último contato{o.ultimaEm ? ` · ${quando(o.ultimaEm)}` : ''}</b><span>{ultimoTexto}</span></div></li>}
       <li className="fim"><i /><div><b>Cadastro · {quando(cliente.criadoEm)}</b><span>{[caminho, o.visitas && o.visitas > 1 ? `${o.visitas} visitas` : ''].filter(Boolean).join(' · ') || 'Cadastro na plataforma'}</span></div></li>
     </ol>
@@ -156,7 +161,22 @@ interface FiltroSalvo { nome: string; filtro: FiltroDeOrigem }
 const CHAVE_SALVOS = `${MARCA.id}.clientes.filtros-salvos.v1`
 const lerSalvos = (): FiltroSalvo[] => { try { return JSON.parse(localStorage.getItem(CHAVE_SALVOS) ?? '[]') } catch { return [] } }
 
-export function PainelDeOrigens({ origens, filtro, mudar, exportar, carregando }: {
+const STATUS: Array<[string, string]> = [['ativo', 'Ativos'], ['suspenso', 'Suspensos'], ['expirado', 'Expirados'], ['cancelado', 'Cancelados']]
+const ORDENS: Array<[string, string]> = [['cadastro', 'Mais novos primeiro'], ['cadastro-asc', 'Mais antigos primeiro'], ['acesso', 'Último acesso'], ['saldo', 'Maior saldo real'], ['markup', 'Mais markup'], ['nome', 'Nome (A a Z)'], ['origem', 'Origem']]
+
+/**
+ * Os filtros da Base de clientes (2ª versão, 11/12/2026, Tiago: "ficou meio confuso… integrando mais com a base…
+ * melhore a ux/ui"). O mesmo desenho dos filtros de Leads (AdminPendentes, pdq-): uma caixa só com a busca, linhas
+ * com o rótulo à esquerda (Atalhos, Quando, Origem), "Mais filtros" para o status e o rodapé com a contagem, as
+ * etiquetas ligadas, a ordem, limpar, planilha e telefones. A leitura do filtro (Deriv contra a média) fica numa
+ * linha logo abaixo do rodapé.
+ */
+export function FiltrosDaBase({ busca, setBusca, status, setStatus, ordem, setOrdem, total, filtrados, ativos, expirados,
+  origens, filtro, mudar, exportar, carregando }: {
+  busca: string; setBusca: (v: string) => void
+  status: string; setStatus: (v: string) => void
+  ordem: string; setOrdem: (v: string) => void
+  total: number; filtrados: number; ativos?: number; expirados?: number
   origens?: OrigensDaLista
   filtro: FiltroDeOrigem
   mudar: (f: Partial<FiltroDeOrigem>) => void
@@ -167,25 +187,35 @@ export function PainelDeOrigens({ origens, filtro, mudar, exportar, carregando }
   const [salvos, setSalvos] = useState<FiltroSalvo[]>(lerSalvos)
   const [aviso, setAviso] = useState('')
   const [ocupado, setOcupado] = useState('')
+  const [mais, setMais] = useState(false)
+  const campo = useRef<HTMLInputElement>(null)
   useEffect(() => { if (!aviso) return; const t = window.setTimeout(() => setAviso(''), 2600); return () => window.clearTimeout(t) }, [aviso])
+  // "/" foca a busca, como nos filtros de Leads
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => {
+      const alvo = e.target as HTMLElement | null
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || alvo?.closest('input, textarea, select, [contenteditable="true"]')) return
+      e.preventDefault(); campo.current?.focus()
+    }
+    window.addEventListener('keydown', tecla)
+    return () => window.removeEventListener('keydown', tecla)
+  }, [])
   const guardar = (lista: FiltroSalvo[]) => { setSalvos(lista); try { localStorage.setItem(CHAVE_SALVOS, JSON.stringify(lista)) } catch { /* sem armazenamento */ } }
-  if (!origens) return null
-  const algumRastro = origens.canais.some((c) => c.canal !== 'sem-rastro')
-  if (!algumRastro && !filtro.canal && !filtro.inteligente) return null
 
-  const ativo = Boolean(filtro.canal || filtro.campanha || filtro.anuncio || filtro.inteligente || filtro.dias)
-  const anuncioEscolhido = origens.anuncios.find((a) => a.id === filtro.anuncio)
-  const etiquetas: Array<[string, () => void]> = []
-  if (filtro.dias) etiquetas.push([nomeDoPeriodo(filtro.dias), () => mudar({ dias: 0 })])
-  if (filtro.canal) etiquetas.push([canalDaOrigem(filtro.canal).nome, () => mudar({ canal: '', campanha: '', anuncio: '' })])
-  if (filtro.campanha) etiquetas.push([filtro.campanha, () => mudar({ campanha: '', anuncio: '' })])
-  if (filtro.anuncio) etiquetas.push([nomeDoAnuncio(anuncioEscolhido?.nome, filtro.anuncio), () => mudar({ anuncio: '' })])
-  if (filtro.inteligente) etiquetas.push([nomeDoInteligente(filtro.inteligente), () => mudar({ inteligente: '' })])
-  const nomeDoFiltro = etiquetas.map(([t]) => t).join(' + ')
-  const r = origens.resumo
-  const mediaDeriv = pct(r.baseDeriv, r.baseTotal)
-  const derivAqui = pct(r.deriv, r.total)
-  const comparacao = ativo && r.total >= 5 ? (derivAqui + 5 < mediaDeriv ? 'ruim' : derivAqui > mediaDeriv + 5 ? 'bom' : '') : ''
+  const comOrigem = !!origens && origens.canais.some((c) => c.canal !== 'sem-rastro')
+  const anuncioEscolhido = origens?.anuncios.find((a) => a.id === filtro.anuncio)
+  const ligados: Array<[string, () => void]> = []
+  if (busca.trim()) ligados.push([`"${busca.trim()}"`, () => setBusca('')])
+  if (filtro.inteligente) ligados.push([nomeDoInteligente(filtro.inteligente), () => mudar({ inteligente: '' })])
+  if (filtro.dias) ligados.push([nomeDoPeriodo(filtro.dias), () => mudar({ dias: 0 })])
+  if (filtro.canal) ligados.push([canalDaOrigem(filtro.canal).nome, () => mudar({ canal: '', campanha: '', anuncio: '' })])
+  if (filtro.campanha) ligados.push([filtro.campanha, () => mudar({ campanha: '', anuncio: '' })])
+  if (filtro.anuncio) ligados.push([nomeDoAnuncio(anuncioEscolhido?.nome, filtro.anuncio), () => mudar({ anuncio: '' })])
+  if (status !== 'todos') ligados.push([STATUS.find(([v]) => v === status)?.[1] ?? status, () => setStatus('todos')])
+  const filtrandoOrigem = Boolean(filtro.canal || filtro.campanha || filtro.anuncio || filtro.inteligente || filtro.dias)
+  const filtrando = filtrandoOrigem || !!busca.trim() || status !== 'todos'
+  const nomeDoFiltro = ligados.filter(([t]) => !t.startsWith('"')).map(([t]) => t).join(' + ')
+  const limpar = () => { mudar(SEM_FILTRO_DE_ORIGEM); setBusca(''); setStatus('todos') }
 
   const baixar = async () => {
     setOcupado('planilha')
@@ -196,7 +226,7 @@ export function PainelDeOrigens({ origens, filtro, mudar, exportar, carregando }
       const linhas = lista.map((c) => {
         const o = c.origem
         const l = o ? linhasDaOrigem(o) : { titulo: '', detalhe: '' }
-        return [c.nome, c.email, c.telefone, c.parceiro ? `/${c.parceiro}` : 'Direto', o ? canalDaOrigem(o.canal).nome : '', l.titulo, o?.campanha, o?.anuncioNome, o?.linkNome ?? o?.link,
+        return [c.nome, c.email, c.telefone, c.parceiro ? NOMES_DOS_PARCEIROS[c.parceiro] ?? c.parceiro : 'Direto', o ? canalDaOrigem(o.canal).nome : '', l.titulo, o?.campanha, o?.anuncioNome, o?.linkNome ?? o?.link,
           c.criadoEm ? new Date(c.criadoEm).toLocaleString('pt-BR') : '', c.totalAcessos > 0 && c.vistoEm ? new Date(c.vistoEm).toLocaleString('pt-BR') : 'Nunca acessou',
           c.totalAcessos, c.statusAcesso, c.markupTotal == null ? '' : c.markupTotal.toFixed(2).replace('.', ',')].map(cel).join(';')
       })
@@ -225,76 +255,115 @@ export function PainelDeOrigens({ origens, filtro, mudar, exportar, carregando }
     guardar([...salvos, { nome: nomeDoFiltro, filtro }].slice(-12))
     setAviso('Filtro salvo')
   }
-  const totalCanais = origens.canais.reduce((s, c) => s + c.total, 0)
 
-  return <div className={`odc${carregando ? ' carregando' : ''}`}>
-    <div className="odc-rot">De onde vieram <span>· clique para filtrar · a barra mostra quantos conectaram a Deriv</span></div>
-    <div className="odc-canais" role="list">
-      {origens.canais.map((c) => {
-        const info = canalDaOrigem(c.canal)
-        const on = filtro.canal === c.canal
-        return <button type="button" role="listitem" key={c.canal} className={`odc-canal${on ? ' on' : ''}`} aria-pressed={on}
-          onClick={() => mudar(on ? { canal: '', campanha: '', anuncio: '' } : { canal: c.canal, campanha: '', anuncio: '' })}
-          title={`${info.nome}: ${inteiro(c.total)} clientes (${pct(c.total, totalCanais)}% da lista), ${pct(c.deriv, c.total)}% conectaram a Deriv`}>
-          <span className="odc-canal-t"><Selo canal={c.canal} pequeno />{info.nome}</span>
-          <b>{inteiro(c.total)}</b>
-          <span className="odc-barra"><i style={{ width: `${pct(c.deriv, c.total)}%` }} /></span>
-          <small>{pct(c.deriv, c.total)}% conectaram</small>
-        </button>
-      })}
+  const r = origens?.resumo
+  const mediaDeriv = r ? pct(r.baseDeriv, r.baseTotal) : 0
+  const derivAqui = r ? pct(r.deriv, r.total) : 0
+  const tom = r && r.total >= 5 ? (derivAqui + 5 < mediaDeriv ? 'ruim' : derivAqui > mediaDeriv + 5 ? 'bom' : '') : ''
+  const melhor = origens?.melhorAnuncio && (filtro.canal === 'anuncio-meta' || filtro.campanha) && !filtro.anuncio ? origens.melhorAnuncio : null
+  const ordemNaLista = ORDENS.some(([v]) => v === ordem)
+
+  return <div className={`odc${carregando ? ' carregando' : ''}`} role="search" aria-label="Filtrar clientes">
+    <div className="odc-busca">
+      <input ref={campo} id="clientes-busca" type="search" value={busca} placeholder="Nome, e-mail, telefone, CPF, campanha ou anúncio" aria-label="Buscar cliente"
+        onChange={(e) => setBusca(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && busca) { e.preventDefault(); setBusca('') } }} />
+      {busca ? <button type="button" className="odc-busca-limpar" aria-label="Limpar a busca" onClick={() => { setBusca(''); campo.current?.focus() }}>×</button> : <kbd className="odc-tecla" aria-hidden="true">/</kbd>}
     </div>
 
-    <div className="odc-linha">
-      <select value={filtro.dias} onChange={(e) => mudar({ dias: Number(e.target.value) })} aria-label="Período do cadastro">
-        {PERIODOS.map(([n, t]) => <option key={n} value={n}>{t}</option>)}
-      </select>
-      <select className={filtro.campanha ? 'on' : ''} value={filtro.campanha} onChange={(e) => mudar({ campanha: e.target.value, anuncio: '' })} aria-label="Campanha">
-        <option value="">Campanha: todas</option>
-        {filtro.campanha && !origens.campanhas.some((c) => c.campanha === filtro.campanha) && <option value={filtro.campanha}>{filtro.campanha}</option>}
-        {origens.campanhas.map((c) => <option key={c.campanha} value={c.campanha}>{c.campanha} · {inteiro(c.total)} ({pct(c.deriv, c.total)}% Deriv)</option>)}
-      </select>
-      {(origens.anuncios.length > 0 || filtro.anuncio) && <select className={filtro.anuncio ? 'on' : ''} value={filtro.anuncio} onChange={(e) => mudar({ anuncio: e.target.value })} aria-label="Anúncio">
-        <option value="">Anúncio: todos</option>
-        {filtro.anuncio && !anuncioEscolhido && <option value={filtro.anuncio}>{nomeDoAnuncio(null, filtro.anuncio)}</option>}
-        {origens.anuncios.map((a) => <option key={a.id} value={a.id}>{nomeDoAnuncio(a.nome, a.id)} · {inteiro(a.total)} ({pct(a.deriv, a.total)}% Deriv)</option>)}
-      </select>}
-    </div>
-
-    <div className="odc-rot">Filtros inteligentes</div>
-    <div className="odc-intel">
-      {INTELIGENTES.map((i) => {
-        const on = filtro.inteligente === i.id
-        return <button type="button" key={i.id} className={`odc-pilula${on ? ' on' : ''}`} aria-pressed={on} title={i.dica} onClick={() => mudar({ inteligente: on ? '' : i.id })}>
-          <i style={{ background: i.cor }} />{i.nome}<b>{inteiro(origens.inteligentes[i.id] ?? 0)}</b>
-        </button>
-      })}
-      {salvos.map((s) => <span key={s.nome} className="odc-salvo">
-        <button type="button" onClick={() => mudar({ ...SEM_FILTRO_DE_ORIGEM, ...s.filtro })} title="Aplicar este filtro salvo">★ {s.nome}</button>
-        <button type="button" className="x" onClick={() => guardar(salvos.filter((x) => x.nome !== s.nome))} aria-label={`Apagar o filtro salvo ${s.nome}`}>✕</button>
-      </span>)}
-      {ativo && <button type="button" className="odc-pilula tracejada" onClick={salvar}>＋ Salvar este filtro</button>}
-    </div>
-
-    {ativo && <>
-      <div className="odc-ativos">
-        {etiquetas.map(([t, tirar]) => <span key={t} className="odc-tag">{t}<button type="button" onClick={tirar} aria-label={`Tirar o filtro ${t}`}>✕</button></span>)}
-        <button type="button" className="odc-limpar" onClick={() => mudar(SEM_FILTRO_DE_ORIGEM)}>Limpar tudo</button>
+    {origens && <div className="odc-grupo">
+      <span className="odc-rot">Atalhos</span>
+      <div className="odc-pilulas">
+        {INTELIGENTES.map((i) => {
+          const on = filtro.inteligente === i.id
+          const n = origens.inteligentes[i.id] ?? 0
+          return <button type="button" key={i.id} className="odc-pilula odc-atalho" aria-pressed={on} disabled={!n && !on} title={i.dica} onClick={() => mudar({ inteligente: on ? '' : i.id })}>
+            <i style={{ background: i.cor }} aria-hidden="true" />{i.nome}<b>{inteiro(n)}</b>
+          </button>
+        })}
+        {salvos.map((s) => <span key={s.nome} className="odc-salvo">
+          <button type="button" onClick={() => mudar({ ...SEM_FILTRO_DE_ORIGEM, ...s.filtro })} title="Aplicar este filtro salvo">★ {s.nome}</button>
+          <button type="button" className="x" onClick={() => guardar(salvos.filter((x) => x.nome !== s.nome))} aria-label={`Apagar o filtro salvo ${s.nome}`}>×</button>
+        </span>)}
       </div>
-      <div className="odc-resumo">
-        <div><span>Clientes neste filtro</span><b>{inteiro(r.total)}<small>de {inteiro(r.baseTotal)}</small></b></div>
-        <div><span>Já entraram</span><b>{pct(r.acessaram, r.total)}%<small>{inteiro(r.acessaram)} pessoas</small></b></div>
-        <div><span>Conectaram a Deriv</span><b className={comparacao}>{derivAqui}%<small>média: {mediaDeriv}%</small></b></div>
-        <div><span>Com saldo real</span><b>{inteiro(r.comSaldo)}<small>{pct(r.comSaldo, r.total)}%</small></b></div>
-        <div><span>Markup gerado</span><b>{dinheiro(r.markup)}</b></div>
-        {origens.melhorAnuncio && (filtro.canal === 'anuncio-meta' || filtro.campanha) && !filtro.anuncio
-          ? <div><span>Anúncio que mais converte</span><b className="bom peq" title={origens.melhorAnuncio.nome ?? ''}>{nomeDoAnuncio(origens.melhorAnuncio.nome, origens.melhorAnuncio.id)}<small>{pct(origens.melhorAnuncio.deriv, origens.melhorAnuncio.total)}% de {inteiro(origens.melhorAnuncio.total)} conectaram</small></b></div>
-          : null}
-        <div className="odc-acoes">
-          <button type="button" onClick={() => void baixar()} disabled={!!ocupado}>{ocupado === 'planilha' ? 'Montando…' : '⇩ Planilha'}</button>
-          <button type="button" onClick={() => void copiarTelefones()} disabled={!!ocupado}>{ocupado === 'telefones' ? 'Copiando…' : '⧉ Copiar telefones'}</button>
+    </div>}
+
+    {origens && <div className="odc-grupo">
+      <span className="odc-rot">Quando</span>
+      <div className="odc-pilulas" role="group" aria-label="Período do cadastro">
+        {PERIODOS.map(([n, t]) => <button type="button" key={n} className="odc-pilula" aria-pressed={filtro.dias === n} onClick={() => mudar({ dias: n })}>{n ? maiuscula(t.replace('Cadastro: ', '')) : 'Qualquer data'}</button>)}
+      </div>
+    </div>}
+
+    {comOrigem && origens && <div className="odc-grupo">
+      <span className="odc-rot">Origem</span>
+      <div className="odc-origem">
+        <div className="odc-pilulas" role="group" aria-label="Canal de origem">
+          {origens.canais.map((c) => {
+            const info = canalDaOrigem(c.canal)
+            const on = filtro.canal === c.canal
+            return <button type="button" key={c.canal} className="odc-pilula odc-canal" aria-pressed={on} style={{ ['--cor' as string]: info.cor }}
+              onClick={() => mudar(on ? { canal: '', campanha: '', anuncio: '' } : { canal: c.canal, campanha: '', anuncio: '' })}
+              title={`${info.nome}: ${inteiro(c.total)} clientes, ${pct(c.deriv, c.total)}% conectaram a Deriv`}>
+              <Selo canal={c.canal} pequeno />{info.nome}<b>{inteiro(c.total)}</b><em className="odc-taxa">{pct(c.deriv, c.total)}%</em>
+            </button>
+          })}
         </div>
+        <div className="odc-selects">
+          <select className={filtro.campanha ? 'on' : ''} value={filtro.campanha} onChange={(e) => mudar({ campanha: e.target.value, anuncio: '' })} aria-label="Campanha">
+            <option value="">Todas as campanhas</option>
+            {filtro.campanha && !origens.campanhas.some((c) => c.campanha === filtro.campanha) && <option value={filtro.campanha}>{filtro.campanha}</option>}
+            {origens.campanhas.map((c) => <option key={c.campanha} value={c.campanha}>{c.campanha} · {inteiro(c.total)} · {pct(c.deriv, c.total)}% Deriv</option>)}
+          </select>
+          <select className={filtro.anuncio ? 'on' : ''} value={filtro.anuncio} onChange={(e) => mudar({ anuncio: e.target.value })} aria-label="Anúncio" disabled={!origens.anuncios.length && !filtro.anuncio}>
+            <option value="">Todos os anúncios</option>
+            {filtro.anuncio && !anuncioEscolhido && <option value={filtro.anuncio}>{nomeDoAnuncio(null, filtro.anuncio)}</option>}
+            {origens.anuncios.map((a) => <option key={a.id} value={a.id}>{nomeDoAnuncio(a.nome, a.id)} · {inteiro(a.total)} · {pct(a.deriv, a.total)}% Deriv</option>)}
+          </select>
+        </div>
+        <small className="odc-legenda">O número é quantos clientes vieram; a porcentagem, quantos deles conectaram a Deriv.</small>
       </div>
-    </>}
+    </div>}
+
+    <div className={`odc-mais${mais ? ' aberto' : ''}`}>
+      <button type="button" className="odc-mais-botao" aria-expanded={mais} onClick={() => setMais((v) => !v)}>
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4" /></svg>
+        Mais filtros{status !== 'todos' && <b>1</b>}<span className="odc-seta" aria-hidden="true" />
+      </button>
+      {mais && <div className="odc-mais-painel">
+        <div className="odc-campo">
+          <span className="odc-rot">Status do acesso</span>
+          <div className="odc-segmento" role="group" aria-label="Status do acesso">
+            <button type="button" aria-pressed={status === 'todos'} onClick={() => setStatus('todos')}>Todos</button>
+            {STATUS.map(([v, n]) => <button type="button" key={v} aria-pressed={status === v} onClick={() => setStatus(status === v ? 'todos' : v)}>{n}
+              {v === 'ativo' && ativos != null && <b>{inteiro(ativos)}</b>}{v === 'expirado' && expirados != null && <b>{inteiro(expirados)}</b>}</button>)}
+          </div>
+        </div>
+      </div>}
+    </div>
+
+    <div className="odc-rodape">
+      <span className="odc-contagem" aria-live="polite"><b>{inteiro(filtrados)}</b> {filtrados !== total ? `de ${inteiro(total)} clientes` : filtrados === 1 ? 'cliente' : 'clientes'}</span>
+      {ligados.length > 0 && <div className="odc-ligados">{ligados.map(([n, tirar]) => <button type="button" key={n} onClick={tirar} aria-label={`Tirar o filtro ${n}`} title={n}><span>{n}</span><i aria-hidden="true">×</i></button>)}</div>}
+      <div className="odc-acoes">
+        <label className="odc-ordem"><span>Ordenar</span><select value={ordem} onChange={(e) => setOrdem(e.target.value)}>
+          {!ordemNaLista && <option value={ordem}>Pela coluna da tabela</option>}
+          {ORDENS.map(([v, n]) => <option key={v} value={v}>{n}</option>)}
+        </select></label>
+        {filtrandoOrigem && nomeDoFiltro && <button type="button" onClick={salvar}>Salvar filtro</button>}
+        {filtrando && <button type="button" onClick={limpar}>Limpar filtros</button>}
+        <button type="button" onClick={() => void baixar()} disabled={!!ocupado || !filtrados}>{ocupado === 'planilha' ? 'Montando…' : 'Baixar lista'}</button>
+        <button type="button" onClick={() => void copiarTelefones()} disabled={!!ocupado || !filtrados}>{ocupado === 'telefones' ? 'Copiando…' : 'Copiar telefones'}</button>
+      </div>
+    </div>
+
+    {filtrandoOrigem && r && r.total > 0 && <p className="odc-leitura">
+      <span>Deste filtro:</span>
+      <span><b>{pct(r.acessaram, r.total)}%</b> já entraram</span>
+      <span className={tom}><b>{derivAqui}%</b> conectaram a Deriv <small>(média {mediaDeriv}%)</small></span>
+      <span><b>{inteiro(r.comSaldo)}</b> com saldo real</span>
+      <span><b>{dinheiro(r.markup)}</b> de markup</span>
+      {melhor && <span className="bom">Melhor anúncio: <b>{nomeDoAnuncio(melhor.nome, melhor.id)}</b> <small>({pct(melhor.deriv, melhor.total)}% de {inteiro(melhor.total)})</small></span>}
+    </p>}
     {aviso && <p className="odc-aviso" role="status">{aviso}</p>}
   </div>
 }

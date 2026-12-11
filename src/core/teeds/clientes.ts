@@ -333,6 +333,10 @@ export interface OrigemDoCliente {
   navegador?: string
   visitas?: number
   pagina?: string
+  /** 'whatsapp' = chegou pelo anúncio de conversa (Contato) da Meta: campanha e anúncio vêm do atendimento. */
+  via?: string
+  conjunto?: string
+  conversaEm?: string
   ultimo?: { canal?: string; campanha?: string; link?: string; anuncioNome?: string; conteudo?: string }
 }
 
@@ -438,7 +442,7 @@ function paraOrigem(o: any, canal: string): OrigemDoCliente {
     link: textoOuNada(o?.link), linkNome: textoOuNada(o?.link_nome), origem: textoOuNada(o?.origem), meio: textoOuNada(o?.meio),
     conteudo: textoOuNada(o?.conteudo), ref: textoOuNada(o?.ref), primeiraEm: textoOuNada(o?.primeira_em), ultimaEm: textoOuNada(o?.ultima_em),
     dispositivo: textoOuNada(o?.dispositivo), navegador: textoOuNada(o?.navegador), visitas: o?.visitas == null ? undefined : Number(o.visitas),
-    pagina: textoOuNada(o?.pagina),
+    pagina: textoOuNada(o?.pagina), via: textoOuNada(o?.via), conjunto: textoOuNada(o?.conjunto), conversaEm: textoOuNada(o?.conversa_em),
     ultimo: u ? { canal: textoOuNada(u.canal), campanha: textoOuNada(u.campanha), link: textoOuNada(u.link), anuncioNome: textoOuNada(u.anuncio_nome), conteudo: textoOuNada(u.conteudo) } : undefined,
   }
 }

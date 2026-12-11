@@ -4,7 +4,7 @@
  */
 import { useState } from 'react'
 import type { ClienteRegistro, OrigensDaLista } from '../../core/teeds/clientes'
-import { CelulaDaOrigem, PainelDeOrigens, SEM_FILTRO_DE_ORIGEM, type FiltroDeOrigem } from './OrigemDosClientes'
+import { CelulaDaOrigem, FiltrosDaBase, SEM_FILTRO_DE_ORIGEM, type FiltroDeOrigem } from './OrigemDosClientes'
 import '../admin-base-clientes.css'
 
 const CANAIS = [['direto', 414, 229], ['instagram', 358, 121], ['anuncio-meta', 352, 59], ['sem-rastro', 143, 52], ['stories', 58, 12], ['whatsapp', 17, 10], ['busca', 17, 9], ['email', 15, 7], ['equipe', 1, 1]] as const
@@ -43,7 +43,7 @@ const CLIENTES: ClienteRegistro[] = [
   { ...base(1, 'Rafael Moura', 'n', 0), origem: { canal: 'anuncio-meta', campanha: 'GF | Naor | Cadastro 09/11', anuncioId: '52543678172676', anuncioNome: 'GF | ESCALA | NB1 | iPhone | post do campeão', primeiraEm: dias(3, 5), dispositivo: 'celular', navegador: 'instagram', visitas: 2, pagina: 'https://globalflytrade.com/n/trafego/?utm_source=meta' } },
   { ...base(2, 'Juliana Prado', 'n', 0), origem: { canal: 'anuncio-meta', campanha: 'GF | Naor | Cadastro 09/11', anuncioId: '52543678166476', anuncioNome: 'GF | ESCALA | NB1 | Android | post do campeão', primeiraEm: dias(4, 2), ultimaEm: dias(2, 9), dispositivo: 'celular', navegador: 'instagram', visitas: 3, pagina: 'https://globalflytrade.com/n/trafego/', ultimo: { canal: 'stories', link: 'sl-naor-stories' } } },
   { ...base(3, 'Bruno Tavares', 'v', 5), origem: { canal: 'stories', campanha: 'superlive-29-11', link: 'sl-victor-stories', linkNome: 'Stories do Victor', primeiraEm: dias(9), dispositivo: 'celular', navegador: 'instagram', visitas: 1, pagina: 'https://globalflytrade.com/v/superlive/' } },
-  { ...base(4, 'Carla Nogueira', 'v', 11), origem: { canal: 'whatsapp', campanha: 'atendimento-victor', link: 'wpp-atendimento', meio: 'atendimento', pagina: 'https://globalflytrade.com/v/inicio?o=wpp-atendimento' } },
+  { ...base(4, 'Carla Nogueira', 'v', 11), origem: { canal: 'anuncio-meta', via: 'whatsapp', campanha: 'GF | Victor | VSL /v/trafego | Benz | ABO | Públicos 4 e 2 | 08/12', anuncioId: '120251184694700083', anuncioNome: 'REACTY | Victor', conjunto: 'PÚBLICO 4 | FXCM | H 25-55 A+ | Contato | R$100', conversaEm: dias(2, 3), primeiraEm: dias(2, 3), link: 'wpp-atendimento', pagina: 'https://globalflytrade.com/v/inicio?o=wpp-atendimento' } },
   { ...base(5, 'Diego Fernandes', 'n', 3), origem: { canal: 'instagram', origem: 'ig', meio: 'social', conteudo: 'link_in_bio', primeiraEm: dias(6), dispositivo: 'celular', navegador: 'instagram' } },
   { ...base(6, 'Érica Lima', null, 8), origem: { canal: 'direto', primeiraEm: dias(12), dispositivo: 'computador', navegador: 'chrome', visitas: 4 } },
   { ...base(7, 'Fábio Rocha', 'v', 2), origem: { canal: 'email', campanha: 'superlive-29-11', link: 'sl-victor-email-4', linkNome: 'E-mail 4 da Super Live (Victor)' } },
@@ -52,6 +52,9 @@ const CLIENTES: ClienteRegistro[] = [
 
 export default function LabOrigemDosClientes() {
   const [filtro, setFiltro] = useState<FiltroDeOrigem>(SEM_FILTRO_DE_ORIGEM)
+  const [busca, setBusca] = useState('')
+  const [status, setStatus] = useState('todos')
+  const [ordem, setOrdem] = useState('cadastro')
   const mudar = (f: Partial<FiltroDeOrigem>) => setFiltro((a) => ({ ...a, ...f }))
   const origens = filtro.campanha ? CAMPANHA : TUDO
   const linhas = CLIENTES.filter((c) => (!filtro.canal || c.origem?.canal === filtro.canal) && (!filtro.campanha || c.origem?.campanha === filtro.campanha)
@@ -59,8 +62,8 @@ export default function LabOrigemDosClientes() {
   return <div style={{ padding: 24, maxWidth: 1440, margin: '0 auto' }}>
     <section className="admin-card full adm-base-clientes">
       <header><div><span className="rot">Base completa</span><h3>1.375 clientes cadastrados</h3></div></header>
-      <div className="adm-filtros"><label><input placeholder="Buscar nome, e-mail, telefone, CPF, campanha ou anúncio" /></label><select defaultValue="todos"><option value="todos">Todos os status</option></select></div>
-      <PainelDeOrigens origens={origens} filtro={filtro} mudar={mudar} exportar={async () => linhas} />
+      <FiltrosDaBase busca={busca} setBusca={setBusca} status={status} setStatus={setStatus} ordem={ordem} setOrdem={setOrdem} total={1375} filtrados={filtro.canal || filtro.campanha || filtro.inteligente ? origens.resumo.total : 1375}
+        ativos={1290} expirados={12} origens={origens} filtro={filtro} mudar={mudar} exportar={async () => linhas} />
       <div className="adm-tabela">
         <div className="adm-linha cab adm-cab-ordem">{['Cliente', 'Origem', 'Plano', 'Status', 'Último acesso', 'Saldo real Deriv', 'Markup gerado', 'Cadastro'].map((t) => <span key={t}><button type="button">{t}<i aria-hidden>↕</i></button></span>)}<span /></div>
         {linhas.map((c) => <button className="adm-linha" key={c.userId} type="button">
