@@ -374,7 +374,9 @@ O lead precisa provar que DEPOSITOU dinheiro na conta REAL da Deriv. Valem:
 Regras:
 - "aprovado": a imagem mostra claramente uma das duas coisas acima, em conta REAL, com valor maior que zero.
 - "recusado": conta DEMO/virtual (ex.: "Demo", "Virtual", saldo 10.000,00 USD de demonstração), saldo zero, ou imagem que não tem relação com depósito (selfie, figurinha, meme, outra tela).
-- "duvida": parece depósito mas está ilegível, cortado, sem destino claro, com sinais de edição ou qualquer incerteza. Na dúvida, "duvida" (a equipe confere).
+- Tela de confirmação da própria Deriv ("Transação aprovada", "Depósito aprovado", "Depósito concluído", "Deposit successful" e parecidas) com valor maior que zero: "aprovado", tipo "comprovante_deposito". Nessa tela, campo em branco (como "Pagamento via"), "Valor da Taxa" em reais (no depósito por Pix a Deriv mostra ali o valor pago em reais) e conversão de reais para dólar são normais e NÃO são motivo de dúvida.
+- Tela inicial ou carteira da Deriv com "Valor total" / saldo da carteira REAL maior que zero: "aprovado", tipo "saldo_deriv", mesmo que as contas Options e CFDs ainda mostrem 0,00 (o dinheiro está na carteira e só falta transferir; o depósito foi feito).
+- "duvida": só quando há motivo concreto: sinais de edição ou montagem, valor ilegível ou cortado a ponto de não dar para ler, destino que não é a Deriv nem um recebedor conhecido, ou os casos da lista abaixo. Detalhe de layout, campo vazio ou nome de campo estranho não é motivo. (11/12/2026: a confirmação "Transação aprovada" de US$ 25,95 do Régis ficou em dúvida por causa do "Pagamento via" vazio e da "taxa" de R$ 150, e o lead ficou parado.)
 - Tela de ERRO, aviso de verificação, pedido de documentos ou depósito recusado/pendente na Deriv ou no banco: veredito "duvida" e tipo "erro_ou_verificacao" (o lead está pedindo ajuda; a equipe responde).
 - NÃO prova depósito, e portanto é "duvida" (a equipe confere): tela da Binary.com (plataforma antiga, desativada); extrato ou lista de transações que só mostra retiradas/saques; tela com data visível antiga (mais de 3 dias antes de hoje, já lendo a data como explicado abaixo); print que parece ser de outra pessoa ou reaproveitado. Diga no motivo o que você viu.
 - Em "valor" e "moeda": no comprovante, o valor depositado e a moeda dele (BRL para reais); no print de saldo, o saldo total da conta real e a moeda dele. Nunca some valores nem use saldo de conta demo.
@@ -403,6 +405,15 @@ async function conferirPrint(imagem: { base64: string; tipo: string }) {
           : { type: 'input_image', image_url: `data:${imagem.tipo};base64,${imagem.base64}`, detail: 'high' },
       ], ESQUEMA_PRINT, 'print', c.NICOCHAT_OPENAI_MODELO_VISAO || c.NICOCHAT_OPENAI_MODELO || OPENAI_MODELO)
       if (!['aprovado', 'duvida', 'recusado'].includes(v?.veredito)) throw new Error('openai: veredito inválido')
+      // 11/12/2026: dúvida em print que parece depósito deixa o lead parado esperando a equipe. Antes disso, uma segunda
+      // opinião (o Gemini): se ele aprova, segue aprovado; se também duvida (ou falha), fica a dúvida da OpenAI.
+      if (v.veredito === 'duvida' && ['saldo_deriv', 'comprovante_deposito'].includes(v.tipo) && !pdf) {
+        try {
+          const g = await geminiJson(SISTEMA_PRINT + `\nFormato: {"veredito":"aprovado|duvida|recusado","tipo":"saldo_deriv|comprovante_deposito|erro_ou_verificacao|outro","valor":number|null,"moeda":string|null,"conta_demo":boolean,"conta_aberta":boolean,"motivo":string,"descricao":string}`,
+            [{ inlineData: { mimeType: imagem.tipo, data: imagem.base64 } }, { text: pedido }], await modelosDe('NICOCHAT_MODELOS_VISAO'))
+          if (g?.veredito === 'aprovado' && !g.conta_demo) return { ...g, ia: 'gemini (2ª opinião)', duvida_openai: String(v.motivo ?? '').slice(0, 200) }
+        } catch (e) { console.error('2ª opinião print', e) }
+      }
       return { ...v, ia: 'openai' }
     } catch (e) { console.error('openai print', e); erroOpenai = String((e as Error)?.message ?? e).slice(0, 160) }
   }
@@ -636,8 +647,15 @@ async function aoPrint(b: any) {
   // a mesma imagem pode chegar pela palavra-chave e pelo agente: só uma chamada confere (janela de 60 s)
   await guardar(tel, { user_ns: contato.user_ns })
   const ha60s = new Date(Date.now() - 60_000).toISOString()
-  if (!(await reservar(tel, `or=(print_em.is.null,print_em.lt.${ha60s})`, { print_em: new Date().toISOString(), print_veredito: null }))) {
-    await registrar('print', tel, ja?.user_id ?? null, true, { motivo: 'outra chamada já está conferindo' }); return
+  if (b.reconferir !== true && !(await reservar(tel, `or=(print_em.is.null,print_em.lt.${ha60s})`, { print_em: new Date().toISOString(), print_veredito: null }))) {
+    // 11/12/2026: o Régis mandou 2 prints com 47 s de diferença e o 2º (o saldo) era descartado aqui. Agora espera a outra
+    // conferência terminar: se ela aprovou, nada a fazer; se não, e a imagem mais nova ainda não foi conferida, confere esta.
+    for (let i = 0; i < 15; i++) { if ((await conversa(tel))?.print_veredito) break; await dormir(5000) }
+    const r = await conversa(tel)
+    if (r?.print_veredito?.veredito === 'aprovado' || r?.print_aprovado_em || r?.etapa3_em) {
+      await registrar('print', tel, ja?.user_id ?? null, true, { motivo: 'outra chamada conferiu e aprovou' }); return
+    }
+    return aoPrint({ ...b, user_ns: contato.user_ns, reconferir: true })
   }
 
   // a imagem mais nova que o lead mandou (a mensagem pode levar uns segundos para aparecer na API)
@@ -652,6 +670,10 @@ async function aoPrint(b: any) {
     }
   }
   if (!url) { await registrar('print', tel, null, false, { motivo: 'imagem não encontrada na API' }); return }
+  // a mesma imagem chegou por dois caminhos (palavra-chave e agente): a outra chamada já conferiu
+  if (b.reconferir === true && imgId && imgId === String(ja?.print_veredito?.img_id ?? '')) {
+    await registrar('print', tel, ja?.user_id ?? null, true, { motivo: 'a mesma imagem já foi conferida' }); return
+  }
   const oque = arquivo ? 'comprovante' : 'print'
 
   // o lead pode mandar o nome e o e-mail na legenda do print
@@ -681,6 +703,7 @@ async function aoPrint(b: any) {
     return
   }
   if (arquivo) veredito = { ...veredito, arquivo: 'pdf' }
+  if (imgId) veredito = { ...veredito, img_id: imgId }            // qual imagem foi conferida (para não conferir a mesma duas vezes)
   // Quem já mandou comprovante de depósito não precisa do passo que ensina a depositar (08/12/2026: um lead mandou o PDF
   // e, quando avisou "já está feito", recebeu o vídeo do Pix). O comprovante que parece depósito (aprovado ou em
   // conferência) marca a Etapa 2 como resolvida: nem a palavra-chave, nem a I.A., nem o lembrete de 2 h mandam mais.
