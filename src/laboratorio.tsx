@@ -244,6 +244,7 @@ const LabEncerradas = lazy(() => import('./components/monitoramento/LabEncerrada
 const LabVisaoGeral = lazy(() => import('./components/admin/LabVisaoGeral'))
 const LabPsicologia = lazy(() => import('./components/admin/psicologia/LabPsicologia'))
 const LabResultadosClientes = lazy(() => import('./components/LabResultadosClientes'))
+const LabOrigemDosClientes = lazy(() => import('./components/admin/LabOrigemDosClientes'))
 const LabCompartilhamento = lazy(() => import('./components/admin/LabCompartilhamento'))
 const LabCabineTopo = lazy(() => import('./components/monitoramento/LabCabineTopo'))
 const LabReplay = lazy(() => import('./components/monitoramento/LabReplay'))
@@ -867,6 +868,7 @@ function Laboratorio() {
   if (qual === 'psicologia') return <Suspense fallback={null}><LabPsicologia /></Suspense>
   // ?tela=resultados-clientes: Resultados por cliente com clientes de exemplo, para ordenar pelos títulos (12/11/2026)
   if (qual === 'resultados-clientes') return <Suspense fallback={null}><LabResultadosClientes /></Suspense>
+  if (qual === 'origem-clientes') return <Suspense fallback={null}><LabOrigemDosClientes /></Suspense>
   // ?tela=compartilhamento(&parceiro=1)(&vazio): o Compartilhamento de receita com clientes de exemplo; gerar e dar baixa em memória
   if (qual === 'compartilhamento') return <Suspense fallback={null}><LabCompartilhamento /></Suspense>
   // ?tela=cabine-topo(&vazio): cabeçalho da cabine espelho e o aviso "Em conta real agora", com exemplo

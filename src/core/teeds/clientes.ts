@@ -307,6 +307,45 @@ export interface ClienteRegistro {
   categoria: 'silver' | 'gold' | 'black' | 'prestige' | null
   /** Parceiro de divulgação que trouxe o cliente (27/10/2026); null = direto. */
   parceiro?: string | null
+  /** 11/12/2026: de onde o cliente veio (só na Base de clientes). */
+  origem?: OrigemDoCliente | null
+}
+
+/**
+ * De onde o cliente veio (11/12/2026), lido pelo banco em teeds_origem_dos_clientes: o 1º toque do navegador que
+ * se cadastrou (rastreio_visitantes), as marcações do formulário (leads_capturados), o nome do anúncio da Meta e o
+ * nome do link curto. `canal`: anuncio-meta | direto | instagram | stories | whatsapp | email | busca | equipe | sem-rastro.
+ */
+export interface OrigemDoCliente {
+  canal: string
+  campanha?: string
+  anuncioId?: string
+  anuncioNome?: string
+  link?: string
+  linkNome?: string
+  origem?: string
+  meio?: string
+  conteudo?: string
+  ref?: string
+  primeiraEm?: string
+  ultimaEm?: string
+  dispositivo?: string
+  navegador?: string
+  visitas?: number
+  pagina?: string
+  ultimo?: { canal?: string; campanha?: string; link?: string; anuncioNome?: string; conteudo?: string }
+}
+
+/** Contagem de um grupo da lista: quantos clientes e quantos conectaram a Deriv. */
+export interface GrupoDaOrigem { total: number; deriv: number }
+/** O que o banco conta sobre as origens da lista filtrada (teeds_clientes_pagina, chave `origens`). */
+export interface OrigensDaLista {
+  canais: Array<GrupoDaOrigem & { canal: string }>
+  campanhas: Array<GrupoDaOrigem & { campanha: string }>
+  anuncios: Array<GrupoDaOrigem & { id: string; nome: string | null; campanha: string | null }>
+  inteligentes: Record<string, number>
+  resumo: { total: number; acessaram: number; deriv: number; comSaldo: number; markup: number; baseTotal: number; baseDeriv: number }
+  melhorAnuncio: (GrupoDaOrigem & { id: string; nome: string | null }) | null
 }
 
 /** O que o plano libera (as funções do banco leem daqui: teeds_plano_tem). */
@@ -388,7 +427,36 @@ const paraCliente = (l: any): ClienteRegistro => ({
   parceiro: l.parceiro ?? null,
   markupTotal: l.markup_total == null ? null : Number(l.markup_total),
   markupHoje: l.markup_hoje == null ? null : Number(l.markup_hoje),
+  origem: l.origem_canal ? paraOrigem(l.origem, l.origem_canal) : null,
 })
+
+const textoOuNada = (v: unknown) => (typeof v === 'string' && v.trim() ? v : undefined)
+function paraOrigem(o: any, canal: string): OrigemDoCliente {
+  const u = o?.ultimo
+  return {
+    canal, campanha: textoOuNada(o?.campanha), anuncioId: textoOuNada(o?.anuncio_id), anuncioNome: textoOuNada(o?.anuncio_nome),
+    link: textoOuNada(o?.link), linkNome: textoOuNada(o?.link_nome), origem: textoOuNada(o?.origem), meio: textoOuNada(o?.meio),
+    conteudo: textoOuNada(o?.conteudo), ref: textoOuNada(o?.ref), primeiraEm: textoOuNada(o?.primeira_em), ultimaEm: textoOuNada(o?.ultima_em),
+    dispositivo: textoOuNada(o?.dispositivo), navegador: textoOuNada(o?.navegador), visitas: o?.visitas == null ? undefined : Number(o.visitas),
+    pagina: textoOuNada(o?.pagina),
+    ultimo: u ? { canal: textoOuNada(u.canal), campanha: textoOuNada(u.campanha), link: textoOuNada(u.link), anuncioNome: textoOuNada(u.anuncio_nome), conteudo: textoOuNada(u.conteudo) } : undefined,
+  }
+}
+
+function paraOrigens(o: any): OrigensDaLista | undefined {
+  if (!o) return undefined
+  const n = (v: unknown) => Number(v ?? 0)
+  const r = o.resumo ?? {}
+  const m = o.melhor_anuncio
+  return {
+    canais: (o.canais ?? []).map((c: any) => ({ canal: String(c.canal), total: n(c.total), deriv: n(c.deriv) })),
+    campanhas: (o.campanhas ?? []).map((c: any) => ({ campanha: String(c.campanha), total: n(c.total), deriv: n(c.deriv) })),
+    anuncios: (o.anuncios ?? []).map((a: any) => ({ id: String(a.id), nome: a.nome ?? null, campanha: a.campanha ?? null, total: n(a.total), deriv: n(a.deriv) })),
+    inteligentes: Object.fromEntries(Object.entries(o.inteligentes ?? {}).map(([k, v]) => [k, n(v)])),
+    resumo: { total: n(r.total), acessaram: n(r.acessaram), deriv: n(r.deriv), comSaldo: n(r.com_saldo), markup: n(r.markup), baseTotal: n(r.base_total), baseDeriv: n(r.base_deriv) },
+    melhorAnuncio: m ? { id: String(m.id), nome: m.nome ?? null, total: n(m.total), deriv: n(m.deriv) } : null,
+  }
+}
 
 export interface PaginaClientes {
   /** Quantos clientes a marca tem no total (sem busca nem filtro). */
@@ -406,12 +474,15 @@ export interface PaginaClientes {
   /** Quantos clientes em cada plano, na base inteira. */
   porPlano: Record<string, number>
   pagina: ClienteRegistro[]
+  /** 11/12/2026: as origens da lista (canais, campanhas, anúncios, filtros inteligentes e o resumo do filtro). */
+  origens?: OrigensDaLista
 }
 
 export type OrdemClientes =
   | 'cadastro' | 'cadastro-asc' | 'acesso' | 'acesso-asc' | 'saldo' | 'saldo-asc'
   | 'nome' | 'nome-desc' | 'status' | 'status-desc' | 'plano' | 'plano-desc'
   | 'markup' | 'markup-asc'
+  | 'origem' | 'origem-desc'
   | 'acessos'
 
 export interface FiltroClientes {
@@ -436,6 +507,14 @@ export interface FiltroClientes {
   marca?: string
   /** Parceiro de divulgação (27/10/2026): '' todos, 'direto' sem parceiro, ou o código. */
   parceiro?: string
+  /** 11/12/2026: canal de origem (anuncio-meta, instagram...), campanha ('(sem campanha)' = sem), id do anúncio. */
+  canal?: string
+  campanha?: string
+  anuncio?: string
+  /** Filtro inteligente: nunca-entrou | sem-deriv | sem-saldo | com-saldo | esfriando | novos. */
+  inteligente?: string
+  /** Só quem se cadastrou nos últimos N dias. */
+  dias?: number
 }
 
 /**
@@ -461,6 +540,11 @@ export async function listarClientesPagina(sessao: SessaoTeeds, filtro: FiltroCl
       p_offset: filtro.deslocamento ?? 0,
       p_ordem: filtro.ordem ?? 'cadastro',
       ...(filtro.parceiro ? { p_parceiro: filtro.parceiro } : {}),
+      ...(filtro.canal ? { p_canal: filtro.canal } : {}),
+      ...(filtro.campanha ? { p_campanha: filtro.campanha } : {}),
+      ...(filtro.anuncio ? { p_anuncio: filtro.anuncio } : {}),
+      ...(filtro.inteligente ? { p_inteligente: filtro.inteligente } : {}),
+      ...(filtro.dias ? { p_dias: filtro.dias } : {}),
     }),
   })
   const n = (v: unknown) => Number(v ?? 0)
@@ -469,6 +553,7 @@ export async function listarClientesPagina(sessao: SessaoTeeds, filtro: FiltroCl
     ativos24h: n(r?.ativos24h), acessaram: n(r?.acessaram), filtrados: n(r?.filtrados),
     porPlano: (r?.por_plano ?? {}) as Record<string, number>,
     pagina: (r?.pagina ?? []).map(paraCliente),
+    origens: paraOrigens(r?.origens),
   }
 }
 

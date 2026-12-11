@@ -26,6 +26,7 @@ import { AdminPlanos } from './AdminPlanos'
 import { Movimentacoes } from './Movimentacoes'
 import { AcessosAoVivo } from './admin/AcessosAoVivo'
 import { Vendas } from './admin/Vendas'
+import { CelulaDaOrigem, PainelDeOrigens, SEM_FILTRO_DE_ORIGEM, type FiltroDeOrigem } from './admin/OrigemDosClientes'
 import { ContasTravadas } from './admin/ContasTravadas'
 import { CompartilhamentoDeReceita } from './admin/CompartilhamentoDeReceita'
 import { AdminAcessos } from './AdminAcessos'
@@ -241,6 +242,9 @@ export function AdminPanel({ sessao, comissoes, onNavigate, mostrarMarkup = fals
   const [filtro, setFiltro] = useState('todos')
   const [pagina, setPagina] = useState(0)
   const [ordem, setOrdem] = useState<OrdemClientes>('cadastro')
+  // 11/12/2026: de onde vieram os clientes (canal, campanha, anúncio, filtro inteligente e período do cadastro)
+  const [origemFiltro, setOrigemFiltro] = useState<FiltroDeOrigem>(SEM_FILTRO_DE_ORIGEM)
+  const mudarOrigem = (f: Partial<FiltroDeOrigem>) => { setOrigemFiltro((a) => ({ ...a, ...f })); setPagina(0) }
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState<string | null>(null)
   const [sucesso, setSucesso] = useState<string | null>(null)
@@ -295,13 +299,23 @@ export function AdminPanel({ sessao, comissoes, onNavigate, mostrarMarkup = fals
     let vivo = true
     const espera = setTimeout(() => {
       setBuscando(true)
-      listarClientesPagina(sessao, { busca, status: filtro, ordem, limite: POR_PAGINA, deslocamento: pagina * POR_PAGINA, parceiro: parceirosDoFoco.length ? parceiroFoco : '' })
+      listarClientesPagina(sessao, { busca, status: filtro, ordem, limite: POR_PAGINA, deslocamento: pagina * POR_PAGINA, parceiro: parceirosDoFoco.length ? parceiroFoco : '', ...origemFiltro })
         .then((r) => { if (vivo) setLista(r) })
         .catch((e) => { if (vivo) setErro((e as Error).message) })
         .finally(() => { if (vivo) setBuscando(false) })
     }, busca ? 300 : 0)
     return () => { vivo = false; clearTimeout(espera) }
-  }, [sessao.usuario.id, busca, filtro, ordem, pagina, versao, parceiroFoco, parceirosDoFoco.length]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sessao.usuario.id, busca, filtro, ordem, pagina, versao, parceiroFoco, parceirosDoFoco.length, origemFiltro]) // eslint-disable-line react-hooks/exhaustive-deps
+  /** A lista inteira do filtro atual (todas as páginas, 500 por vez), para a planilha e os telefones. */
+  const listaDoFiltro = async () => {
+    const todos: typeof lista.pagina = []
+    for (let i = 0; i < 40; i++) {
+      const r = await listarClientesPagina(sessao, { busca, status: filtro, ordem, limite: 500, deslocamento: i * 500, parceiro: parceirosDoFoco.length ? parceiroFoco : '', ...origemFiltro })
+      todos.push(...r.pagina)
+      if (r.pagina.length < 500 || todos.length >= r.filtrados) break
+    }
+    return todos
+  }
 
   // O ranking soma o movimento dos 90 dias e pede ao banco só as fichas dos
   // sete primeiros — nome e e-mail de sete pessoas, não da base inteira.
@@ -494,7 +508,7 @@ export function AdminPanel({ sessao, comissoes, onNavigate, mostrarMarkup = fals
   }
   const gravarProduto = async () => { if (!produtoForm?.nome.trim()) return; setSalvando(true); try { await salvarProduto(sessao, { ...produtoForm, id: produtoForm.id || slug(produtoForm.nome) }); setProdutoForm(null); setSucesso('Produto salvo.'); await recarregar() } catch(e){setErro((e as Error).message)} finally{setSalvando(false)} }
 
-  const tabelaClientes = <><div className="adm-filtros"><label><Icone nome="buscar" /><input placeholder="Buscar nome, e-mail, telefone ou CPF" value={busca} onChange={(e) => setBusca(e.target.value)} /></label><select value={filtro} onChange={(e) => setFiltro(e.target.value)}><option value="todos">Todos os status</option><option value="ativo">Ativos</option><option value="suspenso">Suspensos</option><option value="expirado">Expirados</option><option value="cancelado">Cancelados</option></select></div><div className={`adm-tabela ${buscando ? 'carregando' : ''}`} aria-busy={buscando}><div className="adm-linha cab adm-cab-ordem">{([["nome","Cliente"],["plano","Plano"],["status","Status"],["acesso","Último acesso"],["saldo","Saldo real Deriv"],["markup","Markup gerado"],["cadastro","Cadastro"]] as [string,string][]).map(([col,rotulo]) => <span key={col}><button type="button" className={`${colunaAtiva(col) ? "on" : ""} ${colunaAtiva(col) && buscando ? "ordenando" : ""}`} onClick={() => ordenarPor(col)} title={`Ordenar por ${rotulo.toLowerCase()}`} aria-label={`Ordenar por ${rotulo.toLowerCase()}`}>{rotulo}<i aria-hidden>{seta(col) || "↕"}</i></button></span>)}<span /></div>{naPagina.map((c) => { const info=clienteInfo(c.userId); const reais=info.contas.filter(x=>x.tipo!=='demo'); const saldo=reais.reduce((s,x)=>s+(x.saldo??0),0); const demos=info.contas.filter(x=>x.tipo==='demo'); const saldoDemo=demos.reduce((s,x)=>s+(x.saldo??0),0); const st = status(c); return <button className="adm-linha" key={c.userId} onClick={() => abrirCliente(c)}><span className="adm-pessoa"><i>{(c.nome || c.email || '?')[0].toUpperCase()}</i><b>{c.nome || 'Sem nome'}<small>{c.email}</small></b></span><span>{planos.find((p) => p.id === c.planoId)?.nome ?? c.planoId}</span><span><em className={`adm-status ${st}`}>{st}</em></span><span className="adm-acesso">{c.totalAcessos > 0 ? <><b>{dataHora(c.vistoEm)}</b><small>{haQuantoTempo(c.vistoEm)} · {c.totalAcessos} acesso{c.totalAcessos === 1 ? '' : 's'} · {horasLegiveis(c.tempoTotalSegundos ?? 0)}</small></> : <em className="adm-nunca">Nunca acessou</em>}</span><span>{reais.length
+  const tabelaClientes = <><div className="adm-filtros"><label><Icone nome="buscar" /><input placeholder="Buscar nome, e-mail, telefone, CPF, campanha ou anúncio" value={busca} onChange={(e) => setBusca(e.target.value)} /></label><select value={filtro} onChange={(e) => setFiltro(e.target.value)}><option value="todos">Todos os status</option><option value="ativo">Ativos</option><option value="suspenso">Suspensos</option><option value="expirado">Expirados</option><option value="cancelado">Cancelados</option></select></div><PainelDeOrigens origens={lista.origens} filtro={origemFiltro} mudar={mudarOrigem} exportar={listaDoFiltro} carregando={buscando} /><div className={`adm-tabela ${buscando ? 'carregando' : ''}`} aria-busy={buscando}><div className="adm-linha cab adm-cab-ordem">{([["nome","Cliente"],["origem","Origem"],["plano","Plano"],["status","Status"],["acesso","Último acesso"],["saldo","Saldo real Deriv"],["markup","Markup gerado"],["cadastro","Cadastro"]] as [string,string][]).map(([col,rotulo]) => <span key={col}><button type="button" className={`${colunaAtiva(col) ? "on" : ""} ${colunaAtiva(col) && buscando ? "ordenando" : ""}`} onClick={() => ordenarPor(col)} title={`Ordenar por ${rotulo.toLowerCase()}`} aria-label={`Ordenar por ${rotulo.toLowerCase()}`}>{rotulo}<i aria-hidden>{seta(col) || "↕"}</i></button></span>)}<span /></div>{naPagina.map((c) => { const info=clienteInfo(c.userId); const reais=info.contas.filter(x=>x.tipo!=='demo'); const saldo=reais.reduce((s,x)=>s+(x.saldo??0),0); const demos=info.contas.filter(x=>x.tipo==='demo'); const saldoDemo=demos.reduce((s,x)=>s+(x.saldo??0),0); const st = status(c); return <button className="adm-linha" key={c.userId} onClick={() => abrirCliente(c)}><span className="adm-pessoa"><i>{(c.nome || c.email || '?')[0].toUpperCase()}</i><b>{c.nome || 'Sem nome'}<small>{c.email}</small></b></span><span className="adm-origem"><CelulaDaOrigem cliente={c} filtrar={mudarOrigem} /></span><span>{planos.find((p) => p.id === c.planoId)?.nome ?? c.planoId}</span><span><em className={`adm-status ${st}`}>{st}</em></span><span className="adm-acesso">{c.totalAcessos > 0 ? <><b>{dataHora(c.vistoEm)}</b><small>{haQuantoTempo(c.vistoEm)} · {c.totalAcessos} acesso{c.totalAcessos === 1 ? '' : 's'} · {horasLegiveis(c.tempoTotalSegundos ?? 0)}</small></> : <em className="adm-nunca">Nunca acessou</em>}</span><span>{reais.length
               ? `${reais[0]?.moeda||'USD'} ${saldo.toLocaleString('pt-BR',{minimumFractionDigits:2})}`
               /* Três estados, não dois. Quem conectou SÓ a demo caía no mesmo
                  balde de quem nunca conectou nada, e a tela dizia "Não
