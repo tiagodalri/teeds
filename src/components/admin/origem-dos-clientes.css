@@ -55,6 +55,11 @@
 .odc-pop { position: fixed; z-index: 2147482000; max-height: min(420px, calc(100vh - 140px)); overflow: auto; padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); color: var(--text); box-shadow: 0 16px 44px rgba(5, 21, 40, .2); font-size: 13px; }
 .odc-pop-tit { margin: 6px 8px 6px; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
 .odc-pop-tit small { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.odc-datas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 8px 8px; }
+.odc-datas label { display: grid; gap: 4px; font-size: 11px; font-weight: 700; color: var(--muted); }
+.odc-datas input { height: 34px; padding: 0 8px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: 13px; font-weight: 500; }
+.odc-datas button { grid-column: 1 / -1; height: 34px; border: 0; border-radius: 8px; background: var(--odc-on); color: var(--odc-on-texto); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.odc-datas button:disabled { opacity: .45; cursor: not-allowed; }
 .odc-pop-busca { width: 100%; box-sizing: border-box; height: 34px; margin-bottom: 4px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: inherit; font: inherit; font-size: 13px; }
 .odc-pop-lista { display: grid; }
 .odc-pop-vazio { margin: 10px; color: var(--muted); font-size: 12.5px; }

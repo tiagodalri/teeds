@@ -20,8 +20,12 @@ import './origem-dos-clientes.css'
 /** 11/12/2026 (Tiago: "uma tagzinha indicando se é do Naor ou do Victor, uma fotinho em miniatura, com a inicial"). */
 const NOMES_DOS_PARCEIROS: Record<string, string> = { n: 'Naor Bezerra', v: 'Victor Cordeiro', d: 'Kaique' }
 
-export interface FiltroDeOrigem { canal: string; campanha: string; anuncio: string; inteligente: string; dias: number }
-export const SEM_FILTRO_DE_ORIGEM: FiltroDeOrigem = { canal: '', campanha: '', anuncio: '', inteligente: '', dias: 0 }
+export interface FiltroDeOrigem { canal: string; campanha: string; anuncio: string; inteligente: string; dias: number; de: string; ate: string }
+export const SEM_FILTRO_DE_ORIGEM: FiltroDeOrigem = { canal: '', campanha: '', anuncio: '', inteligente: '', dias: 0, de: '', ate: '' }
+const ddmm = (iso: string) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : '')
+/** "01/12 a 10/12", "desde 01/12", "até 10/12" ou "11/12" (um dia só). */
+export const rotuloDasDatas = (de: string, ate: string) => (de && ate ? (de === ate ? ddmm(de) : `${ddmm(de)} a ${ddmm(ate)}`) : de ? `desde ${ddmm(de)}` : ate ? `até ${ddmm(ate)}` : '')
+const hojeISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 
 const CANAIS: Record<string, { nome: string; sigla: string; cor: string }> = {
   'anuncio-meta': { nome: 'Anúncio Meta', sigla: 'f', cor: '#1877F2' },
@@ -246,9 +250,14 @@ export function FiltrosDaBase({ busca, setBusca, status, setStatus, ordem, setOr
 
   const comOrigem = !!origens && origens.canais.some((c) => c.canal !== 'sem-rastro')
   const anuncioEscolhido = origens?.anuncios.find((a) => a.id === filtro.anuncio)
-  const filtrandoOrigem = Boolean(filtro.canal || filtro.campanha || filtro.anuncio || filtro.inteligente || filtro.dias)
+  const filtrandoOrigem = Boolean(filtro.canal || filtro.campanha || filtro.anuncio || filtro.inteligente || filtro.dias || filtro.de || filtro.ate)
+  const datas = rotuloDasDatas(filtro.de, filtro.ate)
+  const [de, setDe] = useState(filtro.de)
+  const [ate, setAte] = useState(filtro.ate)
+  // "Limpar" e os filtros salvos mudam as datas por fora: os campos acompanham
+  useEffect(() => { setDe(filtro.de); setAte(filtro.ate) }, [filtro.de, filtro.ate])
   const filtrando = filtrandoOrigem || !!busca.trim() || status !== 'todos'
-  const partes = [filtro.inteligente && nomeDoInteligente(filtro.inteligente), filtro.dias && nomeDoPeriodo(filtro.dias), filtro.canal && canalDaOrigem(filtro.canal).nome,
+  const partes = [filtro.inteligente && nomeDoInteligente(filtro.inteligente), filtro.dias && nomeDoPeriodo(filtro.dias), datas && `Cadastro: ${datas}`, filtro.canal && canalDaOrigem(filtro.canal).nome,
     filtro.campanha, filtro.anuncio && nomeDoAnuncio(anuncioEscolhido?.nome, filtro.anuncio)].filter(Boolean) as string[]
   const nomeDoFiltro = partes.join(' + ')
   const limpar = () => { mudar(SEM_FILTRO_DE_ORIGEM); setBusca(''); setStatus('todos') }
@@ -345,8 +354,17 @@ export function FiltrosDaBase({ busca, setBusca, status, setStatus, ordem, setOr
         </div>}
       </Menu>}
 
-      {origens && <Menu rotulo="Cadastro" valor={filtro.dias ? nomeDoPeriodo(filtro.dias).replace('Cadastro: ', '') : undefined} ativo={!!filtro.dias} limpar={() => mudar({ dias: 0 })} largura={200}>
-        {(fechar) => PERIODOS.map(([n, t]) => <Opcao key={n} on={filtro.dias === n} nome={n ? maiuscula(t.replace('Cadastro: ', '')) : 'Qualquer data'} onClick={() => { mudar({ dias: n }); fechar() }} />)}
+      {origens && <Menu rotulo="Cadastro" valor={filtro.dias ? nomeDoPeriodo(filtro.dias).replace('Cadastro: ', '') : datas || undefined} ativo={!!filtro.dias || !!datas}
+        limpar={() => { mudar({ dias: 0, de: '', ate: '' }); setDe(''); setAte('') }} largura={260}>
+        {(fechar) => <>
+          {PERIODOS.map(([n, t]) => <Opcao key={n} on={!datas && filtro.dias === n} nome={n ? maiuscula(t.replace('Cadastro: ', '')) : 'Qualquer data'} onClick={() => { mudar({ dias: n, de: '', ate: '' }); setDe(''); setAte(''); fechar() }} />)}
+          <p className="odc-pop-tit">Escolher datas</p>
+          <form className="odc-datas" onSubmit={(e) => { e.preventDefault(); if (!de && !ate) return; const [a, b] = de && ate && de > ate ? [ate, de] : [de, ate]; mudar({ dias: 0, de: a, ate: b }); setDe(a); setAte(b); fechar() }}>
+            <label><span>De</span><input id="clientes-cadastro-de" type="date" value={de} max={ate || hojeISO()} onChange={(e) => setDe(e.target.value)} /></label>
+            <label><span>Até</span><input id="clientes-cadastro-ate" type="date" value={ate} min={de || undefined} max={hojeISO()} onChange={(e) => setAte(e.target.value)} /></label>
+            <button type="submit" disabled={!de && !ate}>Aplicar</button>
+          </form>
+        </>}
       </Menu>}
 
       <Menu rotulo="Status" valor={status !== 'todos' ? STATUS.find(([v]) => v === status)?.[1] : undefined} ativo={status !== 'todos'} limpar={() => setStatus('todos')} largura={210}>

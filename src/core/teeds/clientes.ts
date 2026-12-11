@@ -519,6 +519,9 @@ export interface FiltroClientes {
   inteligente?: string
   /** Só quem se cadastrou nos últimos N dias. */
   dias?: number
+  /** Datas escolhidas do cadastro (AAAA-MM-DD, dia de Brasília, inclusive). */
+  de?: string
+  ate?: string
 }
 
 /**
@@ -549,6 +552,8 @@ export async function listarClientesPagina(sessao: SessaoTeeds, filtro: FiltroCl
       ...(filtro.anuncio ? { p_anuncio: filtro.anuncio } : {}),
       ...(filtro.inteligente ? { p_inteligente: filtro.inteligente } : {}),
       ...(filtro.dias ? { p_dias: filtro.dias } : {}),
+      ...(filtro.de ? { p_de: filtro.de } : {}),
+      ...(filtro.ate ? { p_ate: filtro.ate } : {}),
     }),
   })
   const n = (v: unknown) => Number(v ?? 0)
