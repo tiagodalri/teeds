@@ -135,6 +135,13 @@ function metricas(r: any) {
 }
 const limpar = ({ _ok, ...m }: ReturnType<typeof metricas>) => m
 
+// 11/12/2026 (Tiago: "precisa mostrar todas as que estão ativas... em análise, em processamento... só não os
+// INATIVOS; se estiver ativo mas parado porque foi reprovado, aparece com uma tag vermelha"). No ar = ligado
+// na Meta, entregando ou não. O reprovado só conta quando o conjunto dele está ligado (a Meta diz DISAPPROVED
+// mesmo com o conjunto pausado, e aí ele é inativo).
+const VIVOS = new Set(['ACTIVE', 'PENDING_REVIEW', 'IN_PROCESS', 'WITH_ISSUES', 'PREAPPROVED', 'PENDING_BILLING_INFO'])
+const noAr = (status: string, statusDoConjunto?: string) => VIVOS.has(status) || (status === 'DISAPPROVED' && VIVOS.has(statusDoConjunto ?? ''))
+
 const RANKING: Record<string, string> = {
   ABOVE_AVERAGE: 'acima', AVERAGE: 'media', BELOW_AVERAGE_10: 'abaixo10', BELOW_AVERAGE_20: 'abaixo20', BELOW_AVERAGE_35: 'abaixo35', UNKNOWN: '',
 }
@@ -241,7 +248,8 @@ async function painel(chave: string, cfg: Conta, de: string, ate: string) {
   const rank = new Map(porAnuncio.map((r: any) => [String(r.ad_id), { qualidade: RANKING[r.quality_ranking] ?? '', engajamento: RANKING[r.engagement_rate_ranking] ?? '', conversao: RANKING[r.conversion_rate_ranking] ?? '' }]))
   const vazio = limpar(metricas({}))
   // só entra na lista o que existiu no período: entregou, está no ar ou foi criado dentro dele
-  const doPeriodo = (m: any, status: string, criado?: string) => m?._ok || status === 'ACTIVE' || (criado && criado.slice(0, 10) >= de)
+  const doPeriodo = (m: any, status: string, criado?: string) => m?._ok || VIVOS.has(status) || (criado && criado.slice(0, 10) >= de)
+  const stConj = new Map<string, string>(conjuntosGf.map((c: any) => [String(c.id), String(c.effective_status ?? '')]))
 
   const eventos = new Map<string, number>(), eventosDia = new Map<string, Record<string, number>>()
   if (pixel.ok) for (const b of pixel.l) {
@@ -271,8 +279,8 @@ async function painel(chave: string, cfg: Conta, de: string, ate: string) {
       inicio: c.start_time ?? null, fim: c.end_time ?? null,
       otimizacao: c.optimization_goal ?? '', publico: publico(c.targeting), alvo: alvo(c.targeting), m: m ? limpar(m) : vazio,
     })),
-    anuncios: anunciosGf.map((a: any) => ({ a, m: mAd.get(a.id) })).filter(({ a, m }) => doPeriodo(m, a.effective_status, a.created_time)).map(({ a, m }) => ({
-      id: a.id, nome: a.name, status: a.effective_status, ligado: a.status === 'ACTIVE', campanhaId: a.campaign_id, conjuntoId: a.adset_id, criadoEm: a.created_time,
+    anuncios: anunciosGf.map((a: any) => ({ a, m: mAd.get(a.id) })).filter(({ a, m }) => doPeriodo(m, a.effective_status, a.created_time) || noAr(a.effective_status, stConj.get(String(a.adset_id)))).map(({ a, m }) => ({
+      id: a.id, nome: a.name, status: a.effective_status, ligado: a.status === 'ACTIVE', noAr: noAr(a.effective_status, stConj.get(String(a.adset_id))), campanhaId: a.campaign_id, conjuntoId: a.adset_id, criadoEm: a.created_time,
       criativo: { miniatura: a.creative?.thumbnail_url ?? null, imagem: a.creative?.image_url ?? null, titulo: a.creative?.title ?? '', texto: a.creative?.body ?? '',
                   tipo: a.creative?.video_id ? 'video' : a.creative?.object_type === 'SHARE' && !a.creative?.image_url ? 'carrossel' : 'imagem', cta: a.creative?.call_to_action_type ?? '',
                   marcacoes: a.creative?.url_tags ?? '' },
@@ -326,7 +334,8 @@ async function daPonte(marca: string, parceiro: string, de: string, ate: string,
   const porAd = agrupar(dias as any[], (d) => d.id)
   const m = (lista: any[] | undefined) => somar((lista ?? []).map((d) => d.dados))
   const ent = (tipo: string) => (entidades as any[]).filter((e) => e.tipo === tipo)
-  const doPeriodo = (mm: any, status: string) => mm.gasto > 0 || mm.impressoes > 0 || status === 'ACTIVE'
+  const doPeriodo = (mm: any, status: string) => mm.gasto > 0 || mm.impressoes > 0 || VIVOS.has(status)
+  const stConj = new Map<string, string>(ent('conjunto').map((e) => [String(e.id), String(e.dados?.status ?? '')]))
   const camp = agrupar(dias as any[], (d) => String(d.dados?.campanhaId ?? '')), conj = agrupar(dias as any[], (d) => String(d.dados?.conjuntoId ?? ''))
   const eventos = new Map<string, number>(), eventosDia = new Map<string, Record<string, number>>()
   for (const e of px as any[]) {
@@ -346,10 +355,11 @@ async function daPonte(marca: string, parceiro: string, de: string, ate: string,
     conjuntos: ent('conjunto').map((e) => ({ id: e.id, nome: e.dados.nome ?? '', status: e.dados.status ?? '', campanhaId: e.dados.campanhaId ?? '', orcDia: n(e.dados.orcDia), orcTotal: n(e.dados.orcTotal), otimizacao: e.dados.otimizacao ?? '', publico: e.dados.publico ?? '', m: m(conj.get(e.id)) }))
       .filter((x) => doPeriodo(x.m, x.status)),
     anuncios: ent('anuncio').map((e) => ({
-      id: e.id, nome: e.dados.nome ?? '', status: e.dados.status ?? '', campanhaId: e.dados.campanhaId ?? '', conjuntoId: e.dados.conjuntoId ?? '', criadoEm: e.dados.criadoEm ?? '',
+      id: e.id, nome: e.dados.nome ?? '', status: e.dados.status ?? '', noAr: noAr(String(e.dados.status ?? ''), stConj.get(String(e.dados.conjuntoId ?? ''))),
+      campanhaId: e.dados.campanhaId ?? '', conjuntoId: e.dados.conjuntoId ?? '', criadoEm: e.dados.criadoEm ?? '',
       criativo: { miniatura: e.dados.miniatura ?? null, imagem: e.dados.imagem ?? null, titulo: e.dados.titulo ?? '', texto: e.dados.texto ?? '', tipo: e.dados.tipo ?? 'imagem', cta: e.dados.cta ?? '', marcacoes: e.dados.marcacoes ?? '' },
       ranking: { qualidade: e.dados.qualidade ?? '', engajamento: e.dados.engajamento ?? '', conversao: e.dados.conversao ?? '' }, m: m(porAd.get(e.id)),
-    })).filter((x) => doPeriodo(x.m, x.status)),
+    })).filter((x) => doPeriodo(x.m, x.status) || x.noAr),
     quebras: {
       idadeGenero: quebra('idadeGenero', ['age', 'gender']), posicionamento: quebra('posicionamento', ['publisher_platform', 'platform_position']),
       aparelho: quebra('aparelho', ['device_platform']), regiao: quebra('regiao', ['region']),

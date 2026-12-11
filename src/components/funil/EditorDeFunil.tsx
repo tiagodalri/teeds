@@ -22,7 +22,7 @@ import { NOME_DA_FONTE, NOME_DA_SITUACAO, type Bloco, type FonteDaMetrica, type 
 import { modeloDoFunilPerpetuo } from '../../core/teeds/funilModelos'
 import { Mockup, ParceiroDoFunil } from './Mockups'
 import { BarraDaMeta, Conta } from './Vivo'
-import { PixelDetalhado, PixelDoCartao, pixelDoBloco, type PixelDoBloco } from './Pixel'
+import { PixelDetalhado, PixelDoCartao, donoDosAnuncios, pixelDoBloco, type PixelDoBloco } from './Pixel'
 import { lerEtapa, pct, reais, dolares } from './leitura'
 import { ComprovantesDoFunil } from './Comprovantes'
 import { PessoasDoFunil, PASSO_DA_FONTE } from './Pessoas'
@@ -1024,17 +1024,21 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   }
   const acoesRef = useRef({ ligar: (_e: PE, _id: string) => {}, editar: (_id: string) => {}, tocar: (_id: string) => {} })
   // o mesmo objeto enquanto o cartão e os números não mudam: arrastar um cartão não redesenha os outros
-  const cachePixel = useRef(new Map<string, { b: Bloco; d: DetalhesDoFunil | null; p: string; v: PixelDoBloco | null }>())
+  const cachePixel = useRef(new Map<string, { b: Bloco; d: DetalhesDoFunil | null; p: string; dn: string; v: PixelDoBloco | null }>())
+  // 11/12/2026: de qual cartão é cada anúncio da Meta (um cartão só por anúncio); a chave muda só quando os donos mudam
+  const donos = useMemo(() => donoDosAnuncios(lista, detalhes), [lista, detalhes])
+  const chaveDosDonos = useMemo(() => [...donos].map(([a, b]) => `${a}:${b}`).join(','), [donos])
   const pixels = useMemo(() => {
     const r: Record<string, PixelDoBloco | null> = {}, c = cachePixel.current
     for (const b of lista) {
       if (b.tipo === 'etapa') continue
       const o = c.get(b.id)
-      if (o && o.d === detalhes && o.p === parceiro && o.b.conteudo === b.conteudo && o.b.titulo === b.titulo && o.b.tipo === b.tipo) { r[b.id] = o.v; continue }
-      const v = pixelDoBloco(b, detalhes, parceiro); c.set(b.id, { b, d: detalhes, p: parceiro, v }); r[b.id] = v
+      if (o && o.d === detalhes && o.p === parceiro && o.dn === chaveDosDonos && o.b.conteudo === b.conteudo && o.b.titulo === b.titulo && o.b.tipo === b.tipo) { r[b.id] = o.v; continue }
+      const v = pixelDoBloco(b, detalhes, parceiro, donos); c.set(b.id, { b, d: detalhes, p: parceiro, dn: chaveDosDonos, v }); r[b.id] = v
     }
     return r
-  }, [lista, detalhes, parceiro])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `donos` muda junto com a chave
+  }, [lista, detalhes, parceiro, chaveDosDonos])
   const acoes = useMemo(() => ({ ligar: (e: PE, id: string) => acoesRef.current.ligar(e, id), editar: (id: string) => acoesRef.current.editar(id), tocar: (id: string) => acoesRef.current.tocar(id), medir }), [medir])
 
   const setas = useMemo(() => Object.values(ligacoes).map((l) => {
@@ -1205,7 +1209,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
         {medida && <span className="fe-aovivo-sel" title="Os números buscam de novo a cada 30 segundos"><i />Ao vivo{atualizado ? ` · ${atualizado.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : ''}</span>}
       </div>}
 
-    {visao === 'funil' && <VisaoFunil blocos={lista} numeros={numeros} pixels={detalhes ? pixels : undefined} aoAbrir={(b) => { setVisao('quadro'); setSel({ tipo: 'bloco', id: b.id }); window.setTimeout(() => irPara(b), 60) }} />}
+    {visao === 'funil' && <VisaoFunil blocos={lista} numeros={numeros} pixels={detalhes ? pixels : undefined} detalhes={detalhes} aoAbrir={(b) => { setVisao('quadro'); setSel({ tipo: 'bloco', id: b.id }); window.setTimeout(() => irPara(b), 60) }} />}
     {visao === 'paginas' && <VisaoPaginas blocos={lista} aoAbrir={(b) => { setVisao('quadro'); setSel({ tipo: 'bloco', id: b.id }); setAba('editar'); window.setTimeout(() => irPara(b), 60) }} />}
     {visao === 'emails' && api.emails && <VisaoEmails api={api} parceiro={parceiro} nomeDoParceiro={(parceiros.find((p) => p.codigo === parceiro)?.nome ?? parceiro).split(' ')[0]} janela={janela} blocos={lista}
       aoAbrir={(b) => { setVisao('quadro'); setSel({ tipo: 'bloco', id: b.id }); setAba('previa'); window.setTimeout(() => irPara(b), 60) }} />}

@@ -1,6 +1,7 @@
 import type { Anuncio } from '../../core/teeds/anuncios'
 import { memo } from 'react'
-import type { Bloco, DetalhesDoFunil, NumerosDaPagina } from '../../core/teeds/funil'
+import type { AnuncioDoFunil, Bloco, DetalhesDoFunil, NumerosDaPagina } from '../../core/teeds/funil'
+import { ListaNaMeta, SeloNaMeta } from './NaMeta'
 import { txt } from './tipos'
 import { Conta } from './Vivo'
 
@@ -14,7 +15,7 @@ import { Conta } from './Vivo'
 */
 
 export type PixelDoBloco =
-  | { tipo: 'anuncio'; nomes: string[]; m: Record<string, number>; anuncio?: Anuncio }
+  | { tipo: 'anuncio'; nomes: string[]; m: Record<string, number>; anuncio?: Anuncio; lista: AnuncioDoFunil[] }
   | { tipo: 'pagina'; caminho: string; p: NumerosDaPagina }
   | { tipo: 'mensagem'; codigo: string; pessoas: number }
 
@@ -29,21 +30,45 @@ const codigoDoAnuncio = (b: Bloco) => {
   return m ? `${m[1].toUpperCase()}${m[2]}` : ''
 }
 
+const reDoCodigo = (cod: string) => new RegExp(`(^|[^A-Z0-9])${cod}($|[^0-9])`)
+
+/** 11/12/2026: cada anúncio da Meta fica com um cartão só. "T14 #P60 | ..." casa com o T14 e com o P60: fica com
+ *  o código que vem depois de "#" (a cópia), senão com o que abre o nome ("W2 | T14 ..." é do W2), senão com o
+ *  primeiro que casar. Antes ele entrava somado nos dois cartões. */
+export function donoDosAnuncios(blocos: Bloco[], d: DetalhesDoFunil | null): Map<string, string> {
+  const r = new Map<string, string>()
+  if (!d) return r
+  const cartoes = blocos.filter((b) => b.tipo === 'anuncio').map((b) => ({ id: b.id, cod: codigoDoAnuncio(b) })).filter((c) => c.cod).map((c) => ({ ...c, re: reDoCodigo(c.cod) }))
+  for (const a of d.anuncios) {
+    const nome = semEspaco(a.nome)
+    let dono = '', nota = 0
+    for (const c of cartoes) {
+      const m = c.re.exec(nome)
+      if (!m) continue
+      const i = m.index + m[1].length
+      const n = nome[i - 1] === '#' ? 3 : i === 0 ? 2 : 1
+      if (n > nota) { nota = n; dono = c.id }
+    }
+    if (dono) r.set(a.id, dono)
+  }
+  return r
+}
+
 /** O pedaço dos números detalhados que é deste cartão (ou null quando não tem). */
-export function pixelDoBloco(b: Bloco, d: DetalhesDoFunil | null, parceiro: string): PixelDoBloco | null {
+export function pixelDoBloco(b: Bloco, d: DetalhesDoFunil | null, parceiro: string, donos?: Map<string, string>): PixelDoBloco | null {
   if (!d) return null
   if (b.tipo === 'anuncio') {
     const cod = codigoDoAnuncio(b)
     if (!cod) return null
-    const re = new RegExp(`(^|[^A-Z0-9])${cod}($|[^0-9])`)
-    const achados = d.anuncios.filter((a) => re.test(semEspaco(a.nome)))
+    const re = reDoCodigo(cod)
+    const achados = d.anuncios.filter((a) => (donos ? donos.get(a.id) === b.id : re.test(semEspaco(a.nome))))
     if (!achados.length) return null
     const m: Record<string, number> = {}
     for (const a of achados) for (const [k, v] of Object.entries(a.m)) if (typeof v === 'number') m[k] = (m[k] ?? 0) + v
     m.ctrLink = m.impressoes ? (m.cliquesLink / m.impressoes) * 100 : 0
     // o anúncio que mais apareceu é o da prévia da Meta no painel
     const principal = [...achados].sort((x, y) => (y.m.impressoes ?? 0) - (x.m.impressoes ?? 0)).find((a) => a.bruto)?.bruto
-    return { tipo: 'anuncio', nomes: achados.map((a) => a.nome), m, anuncio: principal }
+    return { tipo: 'anuncio', nomes: achados.map((a) => a.nome), m, anuncio: principal, lista: achados }
   }
   const url = txt(b.conteudo, 'url')
   if (url) {
@@ -83,6 +108,7 @@ export const PixelDoCartao = memo(function PixelDoCartao({ d }: { d: PixelDoBloc
     // 08/12/2026: a ponte da Meta não traz as views de 3 s; aí a base da curva são os plays do vídeo
     const m = d.m, v3 = m.video3s || m.videoPlay || 0, rotuloV = m.video3s ? 'views' : 'plays'
     return <div className="fnp">
+      <div className="fnm-no-cartao"><SeloNaMeta lista={d.lista} /></div>
       <div className="fnp-linha">
         <span><b><Conta v={m.impressoes || 0} fmt={num} /></b><small>impressões</small></span>
         <span><b>{(m.ctrLink || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%</b><small>CTR</small></span>
@@ -128,6 +154,8 @@ export function PixelDetalhado({ d, pixelMeta }: { d: PixelDoBloco; pixelMeta: A
     return <section className="fnp-det">
       <h4>Na Meta</h4>
       <p className="fnp-det-nota">{d.nomes.length === 1 ? d.nomes[0] : `${d.nomes.length} anúncios com este código, somados`}</p>
+      <SeloNaMeta lista={d.lista} />
+      <ListaNaMeta lista={d.lista} doWhats={!!(m.wppBotao || m.wppConversas)} />
       <div className="fnp-grade">
         <span><small>Investido</small><b>{reais(m.gasto || 0)}</b></span>
         <span><small>Impressões</small><b>{num(m.impressoes || 0)}</b></span>

@@ -4,7 +4,8 @@
  *   - Funil: as etapas em ordem, quem entra e quem sai, conversão contra a meta, custo e a leitura;
  *   - Páginas e mensagens: todos os mockups lado a lado, por etapa, com o endereço e o momento.
  */
-import type { Bloco, Numeros } from '../../core/teeds/funil'
+import type { Bloco, DetalhesDoFunil, Numeros } from '../../core/teeds/funil'
+import { NaMetaAgora } from './NaMeta'
 import { FONTES_DO_QUIZ, NOME_DA_SITUACAO } from '../../core/teeds/funil'
 import { Mockup } from './Mockups'
 import { SeloDoBloco, nomeDoTipo } from './SeloDoBloco'
@@ -76,9 +77,11 @@ export function TotaisDoFunil({ numeros, blocos }: { numeros: Numeros; blocos: B
   })}</div>
 }
 
-export function VisaoFunil({ blocos, numeros, aoAbrir, pixels }: { blocos: Bloco[]; numeros: Numeros; aoAbrir: (b: Bloco) => void
+export function VisaoFunil({ blocos, numeros, aoAbrir, pixels, detalhes }: { blocos: Bloco[]; numeros: Numeros; aoAbrir: (b: Bloco) => void
   /** Os números de cada cartão (já chegaram da Meta): a etapa de anúncios vira um ranking. Sem eles, os nomes soltos. */
-  pixels?: Record<string, PixelDoBloco | null> }) {
+  pixels?: Record<string, PixelDoBloco | null>
+  /** 11/12/2026: com os detalhes, a etapa dos anúncios mostra tudo o que está no ar na Meta, com a situação */
+  detalhes?: DetalhesDoFunil | null }) {
   const etapas = blocos.filter((b) => b.tipo === 'etapa').sort((a, b) => a.x - b.x)
   const leituras = etapas.map((e) => ({ e, l: lerEtapa(e, numeros), dentro: blocos.filter((b) => b.tipo !== 'etapa' && dentroDe(e, b)) }))
   const maior = Math.max(1, ...leituras.map(({ l }) => l?.entrada ?? 0))
@@ -128,9 +131,9 @@ export function VisaoFunil({ blocos, numeros, aoAbrir, pixels }: { blocos: Bloco
             {(() => {
               const pecas = dentro.filter((b) => b.tipo !== 'nota')
               const anuncios = pecas.filter((b) => b.tipo === 'anuncio')
-              if (!pixels || anuncios.length < 2) return <Pecas pecas={pecas} aoAbrir={aoAbrir} />
+              if (!pixels || !anuncios.length) return <Pecas pecas={pecas} aoAbrir={aoAbrir} />
               return <>
-                <RankingDeAnuncios anuncios={anuncios} pixels={pixels} aoAbrir={aoAbrir} />
+                {detalhes ? <NaMetaAgora anuncios={anuncios} detalhes={detalhes} pixels={pixels} aoAbrir={aoAbrir} /> : <RankingDeAnuncios anuncios={anuncios} pixels={pixels} aoAbrir={aoAbrir} />}
                 {pecas.length > anuncios.length && <Pecas pecas={pecas.filter((b) => b.tipo !== 'anuncio')} aoAbrir={aoAbrir} />}
               </>
             })()}

@@ -78,12 +78,21 @@ export interface PessoaDoEmail { nome: string | null; para: string; parceiro: st
 export const normalizarAssunto = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
 
 /** Os números detalhados do quadro: páginas e mensagens (nosso rastreio), anúncios e pixel (Meta). */
+export interface AnuncioDoFunil {
+  id: string; nome: string; m: Record<string, number>; bruto?: Anuncio
+  status: string; noAr: boolean; conjuntoId: string; conjunto: string; orcDia: number; campanha: string
+}
+
 export interface DetalhesDoFunil {
   paginas: Record<string, NumerosDaPagina>
   /** utm_content da mensagem -> pessoas que chegaram pelo link dela */
   mensagens: Record<string, number>
-  /** `bruto` = o anúncio inteiro como a aba Anúncios usa (para a prévia da própria Meta no painel do cartão). */
-  anuncios: Array<{ id: string; nome: string; m: Record<string, number>; bruto?: Anuncio }>
+  /** `bruto` = o anúncio inteiro como a aba Anúncios usa (para a prévia da própria Meta no painel do cartão).
+   *  11/12/2026: a situação na Meta (status = effective_status), `noAr` (ligado, entregando ou não; reprovado só
+   *  com o conjunto ligado) e o conjunto com o orçamento por dia, para o Funil mostrar tudo o que está no ar. */
+  anuncios: Array<AnuncioDoFunil>
+  /** quando a Meta foi lida (a ponte grava de 30 em 30 min; com a chave, na hora) */
+  metaEm?: string | null
   pixel: Array<{ nome: string; total: number }>
   em: string
 }
@@ -411,13 +420,25 @@ export function funilDoBanco(sessao: SessaoTeeds, marca: string = MARCA.id): Fun
       ])
       // 08/12/2026: o que cada anúncio levou ao WhatsApp (pela versão da mensagem pronta), junto dos números da Meta
       const doWpp = new Map<string, any>((Array.isArray(wpp?.por_anuncio) ? wpp.por_anuncio : []).map((p: any) => [String(p.anuncio), p]))
+      const conjuntos = new Map<string, any>((Array.isArray(meta?.conjuntos) ? meta.conjuntos : []).map((c: any) => [String(c.id), c]))
+      const campanhas = new Map<string, any>((Array.isArray(meta?.campanhas) ? meta.campanhas : []).map((c: any) => [String(c.id), c]))
       const comWpp = (id: string, m: Record<string, number>) => {
         const p = doWpp.get(id)
         return p ? { ...m, wppBotao: Number(p.botao) || 0, wppConversas: Number(p.conversas) || 0, wppEtapa2: Number(p.etapa2) || 0, wppPrints: Number(p.prints) || 0, wppLiberados: Number(p.liberados) || 0 } : m
       }
       return {
         paginas: pg?.paginas ?? {}, mensagens: pg?.mensagens ?? {},
-        anuncios: Array.isArray(meta?.anuncios) ? meta.anuncios.map((a: any) => ({ id: String(a.id), nome: String(a.nome ?? ''), m: comWpp(String(a.id), a.m ?? {}), bruto: a?.criativo ? a as Anuncio : undefined })) : [],
+        anuncios: Array.isArray(meta?.anuncios) ? meta.anuncios.map((a: any): AnuncioDoFunil => {
+          const cj = conjuntos.get(String(a.conjuntoId ?? '')), cp = campanhas.get(String(a.campanhaId ?? ''))
+          const status = String(a.status ?? '')
+          return {
+            id: String(a.id), nome: String(a.nome ?? ''), m: comWpp(String(a.id), a.m ?? {}), bruto: a?.criativo ? a as Anuncio : undefined,
+            // a função antiga não mandava `noAr`: aí vale só o ativo
+            status, noAr: typeof a.noAr === 'boolean' ? a.noAr : status === 'ACTIVE',
+            conjuntoId: String(a.conjuntoId ?? ''), conjunto: String(cj?.nome ?? ''), orcDia: Number(cj?.orcDia) || Number(cp?.orcDia) || 0, campanha: String(cp?.nome ?? ''),
+          }
+        }) : [],
+        metaEm: typeof meta?.em === 'string' ? meta.em : null,
         pixel: Array.isArray(meta?.pixel?.eventos) ? meta.pixel.eventos : [],
         em: new Date().toISOString(),
       }
