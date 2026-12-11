@@ -1461,9 +1461,11 @@ const temVideo = (b: Bloco) => (b.tipo === 'anuncio' && !!txt(b.conteudo, 'video
 /** O celular/e-mail/página em miniatura do cartão. Só redesenha quando o conteúdo muda (arrastar não). */
 const Vitrine = memo(function Vitrine({ b }: { b: Bloco }) {
   // com o retrato da página real, o mouse em cima faz a página rolar sozinha (só neste cartão)
+  // 11/12/2026: só com mouse. No toque, o "entrar" disparava ao tocar e nunca saía: a imagem da página inteira
+  // (até 7.800 px) ficava animando para sempre e somava memória a cada cartão tocado, até o iPhone derrubar o app.
   const [perto, setPerto] = useState(false)
   const rola = !!txt(b.conteudo, 'retratoInteiro')
-  return <div className="fe-vitrine" onPointerEnter={rola ? () => setPerto(true) : undefined} onPointerLeave={rola ? () => setPerto(false) : undefined}><div className="fe-vitrine-escala"><Mockup bloco={b} mini rolar={perto} /></div></div>
+  return <div className="fe-vitrine" onPointerEnter={rola ? (e) => { if (e.pointerType === 'mouse') setPerto(true) } : undefined} onPointerLeave={rola ? () => setPerto(false) : undefined}><div className="fe-vitrine-escala"><Mockup bloco={b} mini rolar={perto} /></div></div>
 }, (a, z) => a.b.conteudo === z.b.conteudo && a.b.tipo === z.b.tipo && a.b.titulo === z.b.titulo && a.b.subtitulo === z.b.subtitulo)
 
 /** Um cartão do quadro. memo: arrastar um cartão ou mexer na vista não redesenha os outros 30. */

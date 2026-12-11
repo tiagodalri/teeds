@@ -142,7 +142,7 @@ function MockAnuncio({ b, mini, tocar }: { b: Bloco; mini?: boolean; tocar?: boo
   const aGravar = !video
   return <Celular>
     <div className={`fm-ad ${aGravar ? 'a-gravar' : ''} ${formato === 'organico' ? 'organico' : ''}`}>
-      {v ? <PlayerDoFunil src={v} capa={capa || undefined} auto={tocar} topo /> : capa ? <img className="fm-ad-midia" decoding="async" src={capa} alt="" draggable={false} /> : null}
+      {v ? <PlayerDoFunil src={v} capa={capa || undefined} auto={tocar} topo /> : capa ? <img className="fm-ad-midia" decoding="async" loading="lazy" src={capa} alt="" draggable={false} /> : null}
       <div className="fm-ad-topo"><span className="fm-av foto"><img decoding="async" loading="lazy" src={perfil.foto} alt="" /></span><span className="fm-ad-nome"><b>{nome}</b><small>{formato === 'organico' ? 'Vídeo' : rede === 'google' ? 'Anúncio' : 'Patrocinado'}</small></span>{formato === 'organico' && <span className="fm-ad-seguir">Seguir</span>}<LogoDaRede rede={rede} className="fm-ad-rede" /></div>
       {aGravar && <div className="fm-ad-vazio"><b>{formato === 'organico' ? 'Vídeo a gravar' : 'Criativo a gravar'}</b>{txt(b.conteudo, 'notas') && <small>{txt(b.conteudo, 'notas')}</small>}</div>}
       {formato === 'organico' && <div className="fm-ad-trilho" aria-hidden="true"><span>♥</span><span>💬</span><span>↗</span></div>}
@@ -165,7 +165,7 @@ function MockLive({ b, rede, nome, foto }: { b: Bloco; rede: Rede; nome: string;
     <div className={`fm-ad fm-live ${batalha ? 'batalha' : ''}`}>
       {batalha
         ? <div className="fm-live-pk"><div><img decoding="async" loading="lazy" src={FOTO.victorRosto} alt="" draggable={false} /><small>Victor</small></div><div><img decoding="async" loading="lazy" src={FOTO.naorRosto} alt="" draggable={false} /><small>Naor</small></div><b className="fm-live-vs">VS</b><span className="fm-live-placar" aria-hidden="true"><i /></span></div>
-        : capa ? <img className="fm-ad-midia" decoding="async" src={capa} alt="" draggable={false} /> : null}
+        : capa ? <img className="fm-ad-midia" decoding="async" loading="lazy" src={capa} alt="" draggable={false} /> : null}
       <div className="fm-ad-topo"><span className="fm-av foto"><img decoding="async" loading="lazy" src={foto} alt="" /></span><span className="fm-ad-nome"><b>{nome}</b><small>{notas || 'Ao vivo agora'}</small></span><span className="fm-live-selo">LIVE</span><LogoDaRede rede={rede} className="fm-ad-rede" /></div>
       <div className="fm-ad-pe fm-live-pe">
         <div className="fm-live-chat">{chat.map((x, i) => <p key={i}><b>{txt(x, 'nome')}</b> {txt(x, 'texto')}</p>)}</div>
@@ -195,7 +195,7 @@ function MockRetrato({ b, mini, rolar, tocar }: { b: Bloco; mini?: boolean; rola
   return <>
     <Celular barra={barra}>
       <div className={`fm-retrato-caixa ${mini ? 'mini' : ''}`}>
-        <img className="fm-retrato" decoding="async" loading={mini ? 'lazy' : undefined} src={mini || !inteira ? retrato : inteira} alt="" draggable={false} />
+        <img className="fm-retrato" decoding="async" loading="lazy" src={mini || !inteira ? retrato : inteira} alt="" draggable={false} />
         {mini && rolar && inteira && desce > 0 && <img className="fm-retrato rola" decoding="async" src={inteira} alt="" draggable={false} style={{ ['--d' as string]: `-${desce}px`, animationDuration: `${Math.max(6, Math.round(desce / 110))}s` }} />}
       </div>
     </Celular>
