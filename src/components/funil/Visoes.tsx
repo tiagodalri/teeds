@@ -14,6 +14,7 @@ import { TIPO, enderecoParaAbrir, txt } from './tipos'
 import { Funil3D, type EtapaDoFunil } from '../anuncios/Funil3D'
 import type { PixelDoBloco } from './Pixel'
 import './funil3d.css'
+import { Reais } from '../admin/EmReais'
 
 const INT = (x: number) => Math.round(x).toLocaleString('pt-BR')
 const n = (v: number | null | undefined) => (v == null ? '—' : v.toLocaleString('pt-BR'))
@@ -64,8 +65,9 @@ export function TotaisDoFunil({ numeros, blocos }: { numeros: Numeros; blocos: B
     else if (fontes[i]) window.dispatchEvent(new CustomEvent('funil:pessoas', { detail: { fonte: fontes[i] } }))
   }
   return <div className="fe-totais" style={comDeposito ? { ['--fe-colunas' as string]: 7 } : undefined}>{itens.map(([r, , d], i) => {
-    const miolo = <><small>{r}</small><b><Conta v={vals[i][0]} fmt={vals[i][1]} dur={1200} /></b>{d && <span>{d}</span>}</>
     const deposito = comDeposito && i === itens.length - 1
+    // 11/12/2026 (Tiago: "colocar menorzinho a conversão pra reais nos valores depositados"): os reais na cotação do dia, embaixo
+    const miolo = <><small>{r}</small><b><Conta v={vals[i][0]} fmt={vals[i][1]} dur={1200} /></b>{d && <span>{d}</span>}{deposito && dep ? <i className="fe-total-brl"><Reais v={dep} animado /></i> : null}</>
     return deposito || fontes[i]
       ? <div key={r} role="button" tabIndex={0} className={deposito ? 'fe-total-abre' : 'fe-kpi-pessoas'} title={deposito ? 'Ver cada comprovante de depósito' : 'Ver as pessoas deste número'}
           onPointerDown={(e) => e.stopPropagation()} onClick={() => abrir(i)}

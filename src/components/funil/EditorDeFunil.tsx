@@ -30,6 +30,7 @@ import { TotaisDoFunil, VisaoFunil, VisaoPaginas, funilDeQuiz } from './Visoes'
 import { TIPO, TIPOS, type Campo, enderecoParaAbrir, txt } from './tipos'
 import { marcarEmUso } from '../../core/atualizacaoSegura'
 import { AgoraNaEtapa, AgoraNoCartao, definirAgora, zonasDasEtapas } from './AgoraNoFunil'
+import { Reais } from '../admin/EmReais'
 import { SeletorDePeriodo, janelaDo, periodoGuardado, diaMenos, rotuloDaJanela, type IdDoPeriodo, type Janela } from './periodo'
 import './editor-funil.css'
 
@@ -1389,7 +1390,7 @@ function EtapaCab({ b, numeros, subiu, zonas = '' }: { b: Bloco; numeros: Numero
       {l.valor != null && (b.conteudo.valor === 'wpp_depositos_usd'
         // 09/12/2026: o total de depósitos abre a janela com cada print/PDF para conferir
         ? <button type="button" className="fe-kpi-abre" title="Ver cada comprovante" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); window.dispatchEvent(new CustomEvent('funil:comprovantes')) }}>
-          <em><Conta v={l.valor} fmt={dolares} /></em>{l.rotuloValor}<small>Ver os comprovantes ›</small></button>
+          <em><Conta v={l.valor} fmt={dolares} /></em><i className="fe-kpi-brl"><Reais v={l.valor} animado /></i>{l.rotuloValor}<small>Ver os comprovantes ›</small></button>
         : <span className="fe-kpi-valor"><em><Conta v={l.valor} fmt={l.moedaDoValor === 'brl' ? reais : dolares} /></em>{l.rotuloValor}</span>)}
     </div>}
     {l && <BarraDaMeta l={l} />}

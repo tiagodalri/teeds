@@ -32,7 +32,8 @@ export default function LabFunil() {
       alterarLigacao: (i, rotulo) => { const l = { ...ligacoes.get(i)!, rotulo }; ligacoes.set(i, l); return espera(l) },
       desligar: (i) => { ligacoes.delete(i); return espera(undefined) },
       numeros: () => espera({ meta_gasto: 3051, meta_impressoes: 52012, meta_cliques: 2280, meta_cadastros: 542, cadastros: 612, cadastros_anuncio: 542, contas: 180, live: 310, liberados: 96,
-        quiz_chegaram: 904, quiz_comecaram: 409, quiz_aprovados: 204, vsl_assistiram: 203, vsl_metade: 189, vsl_botao: 158, quiz_concluiram: 135 }),
+        quiz_chegaram: 904, quiz_comecaram: 409, quiz_aprovados: 204, vsl_assistiram: 203, vsl_metade: 189, vsl_botao: 158, quiz_concluiram: 135,
+        wpp_conversas: 135, wpp_etapa2: 41, wpp_liberados: 12, wpp_depositos_usd: 58.51, wpp_depositantes: 2 }),
       // 01/12/2026: números detalhados de exemplo (pixel das páginas, vídeo, anúncios)
       detalhes: (p) => {
         const pg = (pessoas: number, video = 0) => ({ pessoas, visitas: Math.round(pessoas * 1.3), r25: Math.round(pessoas * .7), r50: Math.round(pessoas * .52), r75: Math.round(pessoas * .3), r100: Math.round(pessoas * .18), cliques: Math.round(pessoas * .41), t30: Math.round(pessoas * .46), t60: Math.round(pessoas * .27), form_comecou: Math.round(pessoas * .38), form_enviou: Math.round(pessoas * .29), cadastros: Math.round(pessoas * .28), video_play: video, v25: Math.round(video * .62), v50: Math.round(video * .41), v75: Math.round(video * .27), v95: Math.round(video * .16), v100: Math.round(video * .12), escolheu_plano: 0, checkout: 0 })

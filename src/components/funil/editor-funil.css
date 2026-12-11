@@ -1178,3 +1178,7 @@ span.fe-conta.fe-conta { display: inline; font: inherit; color: inherit; letter-
 @media (hover: none), (pointer: coarse) {
   .fe-agora-etapa.tem i, .fe-agora-cartao i { animation: none; }
 }
+
+/* 11/12/2026: o depósito também em reais (cotação do dia, a mesma da Visão geral), pequeno e verde embaixo do dólar */
+.fe-total-brl { grid-column: 1 / -1; display: block; font-style: normal; font-size: 12px; line-height: 1.2; }
+.fe-kpi-brl { display: block; margin: -1px 0 2px; font-style: normal; font-size: 13px; line-height: 1.2; }
