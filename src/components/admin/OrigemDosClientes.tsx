@@ -13,7 +13,12 @@ import { createPortal } from 'react-dom'
 import type { ClienteRegistro, OrigemDoCliente, OrigensDaLista } from '../../core/teeds/clientes'
 import { MARCA } from '../../marca'
 import { naPagina } from '../../core/escala'
+import { AvatarDoParceiro } from '../parceiros/FiltroDeParceiros'
+import '../parceiros/selo-do-parceiro.css'
 import './origem-dos-clientes.css'
+
+/** 11/12/2026 (Tiago: "uma tagzinha indicando se é do Naor ou do Victor, uma fotinho em miniatura, com a inicial"). */
+const NOMES_DOS_PARCEIROS: Record<string, string> = { n: 'Naor Bezerra', v: 'Victor Cordeiro', d: 'Douglas' }
 
 export interface FiltroDeOrigem { canal: string; campanha: string; anuncio: string; inteligente: string; dias: number }
 export const SEM_FILTRO_DE_ORIGEM: FiltroDeOrigem = { canal: '', campanha: '', anuncio: '', inteligente: '', dias: 0 }
@@ -106,11 +111,14 @@ export function CelulaDaOrigem({ cliente, filtrar }: { cliente: ClienteRegistro;
     setAberto({ x: naPagina(r.left), y: naPagina(acima ? r.top : r.bottom), acima })
   }
   const sair = () => { fechar.current = window.setTimeout(() => setAberto(null), 160) }
-  const parceiro = cliente.parceiro ? `/${cliente.parceiro}` : ''
+  const parceiro = cliente.parceiro && cliente.parceiro !== 'direto' ? cliente.parceiro : ''
+  const nomeDoParceiro = parceiro ? NOMES_DOS_PARCEIROS[parceiro] ?? parceiro : ''
   return <span className="odc-cel" ref={ref} onMouseEnter={abrir} onMouseLeave={sair}>
     <Selo canal={o.canal} />
     <span className="odc-txt"><b>{titulo}</b>{detalhe && <small>{detalhe}</small>}</span>
-    {parceiro && <em className="odc-parc">{parceiro}</em>}
+    {parceiro && <em className={`psl odc-parc c-${parceiro}`} title={`Cliente do ${nomeDoParceiro}`}>
+      <AvatarDoParceiro codigo={parceiro} nome={nomeDoParceiro} tamanho={18} /><span className="psl-nome">{nomeDoParceiro.slice(0, 1).toUpperCase()}</span>
+    </em>}
     {aberto && createPortal(<Jornada cliente={cliente} origem={o} pos={aberto} manter={() => window.clearTimeout(fechar.current)} sair={sair}
       filtrar={(f) => { setAberto(null); filtrar(f) }} />, document.body)}
   </span>
