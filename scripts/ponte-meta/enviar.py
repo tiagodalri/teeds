@@ -16,6 +16,9 @@ Arquivos esperados na pasta (a resposta da ferramenta, sem mexer):
   campanhas.json   ads_get_ad_entities, level=campaign, só as "GF |"
   conjuntos.json   level=adset
   anuncios.json    level=ad, time_increment=1 (mais páginas: anuncios-2.json, anuncios-3.json...)
+  anuncios-lista.json  level=ad, sem métricas, date_preset=maximum: todos os anúncios com a situação de agora
+                   (11/12/2026: o anuncios.json só traz quem entregou no período; o recém-criado e o em análise
+                   ficavam de fora do Funil)
   criativos.json   ads_get_creatives
   q-idadeGenero.json, q-posicionamento.json, q-aparelho.json, q-regiao.json   level=campaign com breakdowns, time_increment=1
   pixel.json       ads_get_dataset_stats, aggregation=event
@@ -162,6 +165,17 @@ def enviar():
         m.update({'campanhaId': str(a.get('campaign_id', '')), 'conjuntoId': str(a.get('adset_id', ''))})
         dias.append({'dia': a['date_start'], 'id': str(a['id']), 'dados': m})
         vistos[str(a['id'])] = a
+    # 11/12/2026: todos os anúncios das campanhas GF, mesmo sem entrega no período, com a situação de agora
+    agora = {}
+    for a in (ler('anuncios-lista.json') or []) + [x for x in (ler('anuncios.json') or []) if not x.get('date_start')]:
+        if a.get('id') and str(a.get('campaign_id')) in gf:
+            agora.setdefault(str(a['id']), a)
+    for id_, a in agora.items():
+        if id_ in vistos:
+            vistos[id_] = {**vistos[id_], 'effective_status': a.get('effective_status') or vistos[id_].get('effective_status', '')}
+    soVistos = len(vistos)
+    for id_, a in agora.items():
+        vistos.setdefault(id_, a)
     for id_, a in vistos.items():
         cr = criativos.get(str(a.get('creative_id', ''))) or {}
         entidades.append({'tipo': 'anuncio', 'id': id_, 'dados': {
@@ -214,7 +228,7 @@ def enviar():
     pedido = urllib.request.Request(FUNCAO, data=corpo, method='POST', headers={'Content-Type': 'application/json', 'x-ponte': segredo})
     with urllib.request.urlopen(pedido, timeout=60) as r:
         resposta = json.loads(r.read().decode())
-    print(json.dumps({'campanhas_gf': len(gf), 'linhas_por_dia': len(dias), 'anuncios': len(vistos), 'quebras': len(quebras),
+    print(json.dumps({'campanhas_gf': len(gf), 'linhas_por_dia': len(dias), 'anuncios': len(vistos), 'sem_entrega': len(vistos) - soVistos, 'quebras': len(quebras),
                       'pixel': len(pixel), 'servidor': resposta}, ensure_ascii=False))
 
 
