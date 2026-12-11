@@ -222,6 +222,7 @@ async function mandarTexto(user_ns: string, content: string) {
   await dormir(1200)               // o fluxo lê o campo: dá tempo antes de um próximo texto regravar
 }
 const etiquetar = (user_ns: string, tag_name: string) => nico('subscriber/add-tag-by-name', 'POST', { user_ns, tag_name }).catch(() => null)
+const tirarEtiqueta = (user_ns: string, tag_name: string) => nico('subscriber/remove-tag-by-name', 'POST', { user_ns, tag_name }).catch(() => null)
 
 async function mensagens(user_ns: string, limite = 15): Promise<any[]> {
   // include_bot=1: sem isso a API só devolve as mensagens do lead e as da equipe (as do bot ficam de fora)
@@ -760,16 +761,38 @@ async function aoPrint(b: any) {
     return
   }
   if (veredito.veredito === 'duvida' && veredito.tipo === 'erro_ou_verificacao') {
-    // print de erro ou de verificação (pergunta 06 da base do Victor): a equipe ajuda
+    // print de erro ou de verificação. 11/12/2026 (Tiago: "precisa funcionar tudo de forma fluida"): em vez de só "vou ver
+    // o que está acontecendo", a I.A. orienta na hora (pergunta 06 da base: mandar os documentos e esperar a aprovação) e a
+    // equipe fica avisada pela etiqueta. Se a conversa falhar, sai a frase de antes.
     await etiquetar(contato.user_ns, 'precisa-humano')
-    await mandarTexto(contato.user_ns, 'Recebi o print. Vou ver aqui o que está acontecendo na sua conta e já te respondo.')
-    await registrar('print', tel, user_id, true, { veredito, r: 'erro/verificação: equipe ajuda' })
+    let orientou = ''
+    if (imgId) {
+      try {
+        const tr = { ...((await conversa(tel))?.transcricoes ?? {}) }
+        tr[imgId] = `[print de erro ou de verificação na Deriv: ${String(veredito.descricao || veredito.motivo || '').slice(0, 300)}] (oriente agora com a pergunta 06 da base: o que a tela pede e o próximo passo; não diga que vai ver depois)`
+        await guardar(tel, { transcricoes: tr })
+        const r = await aoConversa({ user_ns: contato.user_ns, telefone: tel, semEspera: true })
+        orientou = String(r.fim ?? '')
+      } catch (e) { console.error('erro/verificação na conversa', e) }
+    }
+    if (orientou !== 'respondido') await mandarTexto(contato.user_ns, 'Recebi o print. Vou ver aqui o que está acontecendo na sua conta e já te respondo.')
+    await registrar('print', tel, user_id, true, { veredito, r: orientou === 'respondido' ? 'erro/verificação: orientei pela conversa (equipe avisada)' : 'erro/verificação: equipe ajuda' })
     return
   }
   if (veredito.veredito === 'duvida') {
+    // 11/12/2026: as 4 dúvidas de 08 a 11/12 eram depósitos verdadeiros, e o lead ficava parado em "vou conferir". Agora:
+    // pede na hora o print que resolve (a tela inicial da Deriv com o saldo, que é conferido sozinho) e, se a dúvida é só
+    // de forma (depósito com valor, conta real, sem sinal de fraude), a ronda aprova sozinha em DUVIDA_MINUTOS se ninguém
+    // resolver antes. Sinal de edição, print de outra pessoa ou data antiga continuam só com a equipe.
+    const deposito = ['saldo_deriv', 'comprovante_deposito'].includes(veredito.tipo) && Number(veredito.valor) > 0 && veredito.conta_demo !== true
+    const grave = /edi[cçt]|montag|adulter|manipul|fals|outra pessoa|terceir|reaproveit|antig|tr[eê]s dias|binary|pessoa f[ií]sica/i.test(`${veredito.motivo ?? ''} ${veredito.descricao ?? ''}`)
+    const auto = deposito && !grave
+    await guardar(tel, { print_veredito: { ...veredito, auto } })
     await etiquetar(contato.user_ns, 'print-conferir')
-    await mandarTexto(contato.user_ns, `Recebi o seu ${oque}! Vou conferir aqui e já te dou retorno.`)
-    await registrar('print', tel, user_id, true, { veredito, r: 'equipe confere' })
+    await mandarTexto(contato.user_ns, deposito && !String(veredito.tipo).startsWith('saldo')
+      ? `Recebi o seu ${oque}! Pra eu liberar mais rápido, me manda também um print da tela inicial da Deriv mostrando o saldo da sua conta *real* (pode esconder os dados pessoais) 👇`
+      : `Recebi o seu ${oque}! Pra eu liberar mais rápido, me manda também o comprovante do depósito (o do Pix ou a tela de "Transação aprovada" da Deriv) 👇`)
+    await registrar('print', tel, user_id, true, { veredito, r: auto ? 'dúvida: pedi o print que resolve; aprova sozinho se ninguém resolver' : 'dúvida: pedi o print que resolve; equipe confere' })
     return
   }
   // recusado: pede o print certo até 2 vezes; depois deixa para a equipe
@@ -778,7 +801,9 @@ async function aoPrint(b: any) {
   if (recusas <= 2) {
     await mandarTexto(contato.user_ns, `Não consegui confirmar o depósito por ${arquivo ? 'esse arquivo' : 'essa imagem'} 🤔\n\nMe manda o print do *saldo da sua conta REAL* dentro da Deriv (o valor aparece no topo da tela), ou o comprovante do Pix para a Deriv.${veredito.conta_demo ? '\n\nObs.: essa parece ser a conta *demo*. Troca para a conta real antes de tirar o print.' : ''}`)
   } else {
+    // 11/12/2026: da 3ª vez o lead ficava sem resposta nenhuma. Agora orienta de novo, mais direto, e a equipe é avisada.
     await etiquetar(contato.user_ns, 'print-conferir')
+    await mandarTexto(contato.user_ns, `Esse ${arquivo ? 'arquivo' : 'print'} ainda não mostra o depósito 🤔 O que libera o seu acesso é um destes dois:\n\n1️⃣ A tela inicial da Deriv mostrando o *saldo da conta real* (o "Valor total" no topo)\n2️⃣ O comprovante do Pix do depósito\n\nSe estiver com dificuldade, me conta aqui o que está aparecendo que eu te ajudo.`)
   }
   await registrar('print', tel, user_id, true, { veredito, recusas })
 }
@@ -1069,7 +1094,7 @@ async function situacaoDoLead(c: Contato, tel: string): Promise<{ texto: string;
     : '- Atendimento: recebeu só o primeiro passo (boas-vindas e o link da corretora). Ainda não recebeu o passo do depósito.')
   if (!temAcesso) {
     l.push(print ? '- Print do saldo: já mandou e foi aprovado.'
-      : t.has('print-conferir') ? '- Print do saldo: mandou um print que está em conferência.'
+      : t.has('print-conferir') ? '- Print do saldo: mandou um print que ainda não deu para confirmar sozinho, e já foi pedido o print que resolve (a tela inicial da Deriv com o saldo da conta real, ou o comprovante do Pix). Se ele perguntar, diga que é só mandar esse print aqui, que a liberação é na hora; não diga que está "em conferência".'
       : reg.print_veredito?.conta_aberta ? '- Print do saldo: mandou um print que mostra a conta na corretora ABERTA, mas ainda sem depósito (conta demo ou saldo zero). Já foi parabenizado pela conta aberta e avisado de que falta o primeiro depósito na conta real.'
       : t.has('print-recebido') ? '- Print do saldo: mandou imagem, mas o depósito ainda não foi confirmado por ela.'
       : '- Print do saldo: ainda não mandou.')
@@ -1184,14 +1209,14 @@ async function aoConversa(b: any): Promise<Record<string, any>> {
   const deFora = [...todas].reverse().find((m) => m.type !== 'in')
   const daEquipe = [...todas].reverse().find((m) => m.type === 'agent')
   // novas = o que chegou depois da última vez que o assistente respondeu (ou, na 1ª vez, depois da última mensagem nossa)
-  const corte = simular && b.desde_ts ? Number(b.desde_ts)
+  const corte = (simular || b.semEquipe === true) && b.desde_ts ? Number(b.desde_ts)
     : Math.max(Number(reg.respondido_ts ?? 0) || Number(deFora?.ts ?? 0), Number(daEquipe?.ts ?? 0))
   const novas = todas.filter((m) => m.type === 'in' && Number(m.ts) > corte && (forcar || agora - Number(m.ts) < 15 * 60))
   if (!novas.length) return { fim: 'nada novo para responder' }
   const ts = Math.floor(Number(novas[novas.length - 1].ts))
 
   // só uma chamada responde cada leva de mensagens
-  if (!simular) {
+  if (!simular && b.semEquipe !== true) {          // o modo semEquipe vem só da ronda, que já evita repetir (log sem-equipe)
     await guardar(tel, { user_ns: c0.user_ns })
     if (!(await reservar(tel, `or=(respondido_ts.is.null,respondido_ts.lt.${ts})`, { respondido_ts: ts }))) return { fim: 'outra chamada já está respondendo' }
   }
@@ -1254,7 +1279,8 @@ async function aoConversa(b: any): Promise<Record<string, any>> {
   const sit = await situacaoDoLead(c0, tel)
   const idsNovas = new Set(novas.map((m) => String(m.id)))
   const linhas = todas.slice(-24).map((m) => linhaDaConversa(m, tr, idsNovas.has(String(m.id)))).join('\n')
-  const pedido = `SITUAÇÃO DO LEAD (dados do sistema)\n${sit.texto}\n\nCONVERSA (da mais antiga para a mais nova). As linhas com ▶ são as mensagens novas do lead:\n${linhas}\n\nResponda às mensagens ▶ (e a alguma pergunta do lead logo antes delas que tenha ficado sem resposta), na voz do Victor, sem se apresentar.`
+  let pedido = `SITUAÇÃO DO LEAD (dados do sistema)\n${sit.texto}\n\nCONVERSA (da mais antiga para a mais nova). As linhas com ▶ são as mensagens novas do lead:\n${linhas}\n\nResponda às mensagens ▶ (e a alguma pergunta do lead logo antes delas que tenha ficado sem resposta), na voz do Victor, sem se apresentar.`
+  if (b.semEquipe === true) pedido += `\n\nATENÇÃO: você tinha dito que ia confirmar uma informação e a equipe não respondeu a tempo. Responda AGORA à pergunta do lead com o que a base e o roteiro permitem, sem pedir desculpas longas, sem dizer de novo que vai confirmar ou verificar, e leve ele ao próximo passo dele. Se o assunto for saque que não caiu, conta bloqueada, reclamação, reembolso, jurídico ou imposto, ou se não houver nada na base que responda, use "sem_resposta" (a equipe continua com o caso).`
   if (b.so_pedido === true) return { pedido }
 
   let r: { intencao: string; resposta: string; modelo: string; nome?: string }
@@ -1319,6 +1345,7 @@ async function aoConversa(b: any): Promise<Record<string, any>> {
     await mandarTexto(c0.user_ns, resposta)
   }
   if (r.intencao === 'precisa_humano') await etiquetar(c0.user_ns, 'precisa-humano')
+  else if (b.semEquipe === true && resposta) await tirarEtiqueta(c0.user_ns, 'precisa-humano')     // respondido: sai da fila da equipe
   return { ...saida, fim: 'respondido' }
 }
 
@@ -1391,7 +1418,53 @@ async function rondaDaConta(): Promise<Record<string, unknown>> {
       await registrar('retomada', tel, null, false, { erro: String((e as Error)?.message ?? e).slice(0, 300) })
     }
   }
-  return { vistos: ((d?.data ?? []) as any[]).length, pausados_esperando: lista.length, retomados }
+  // 11/12/2026 (Tiago: "precisa funcionar tudo de forma fluida"): nenhum caminho fica esperando a equipe sem prazo.
+  const fluxo: string[] = []
+  const minDuvida = Number((await config()).NICOCHAT_DUVIDA_MINUTOS || 20)
+  const minEquipe = Number((await config()).NICOCHAT_EQUIPE_MINUTOS || 15)
+  // (a) print em dúvida só de forma: ninguém resolveu em DUVIDA_MINUTOS -> aprova (segue igual à aprovação da equipe)
+  try {
+    const ate = new Date(Date.now() - minDuvida * 60_000).toISOString(), desde = new Date(Date.now() - 24 * 3600_000).toISOString()
+    const presos = await banco(`wpp_atendimento?parceiro=eq.${conta().parceiro}&print_aprovado_em=is.null&etapa3_em=is.null&print_em=lt.${ate}&print_em=gt.${desde}&print_veredito->>veredito=eq.duvida&print_veredito->>auto=eq.true&select=telefone,user_ns,print_em,print_veredito&limit=2`) as any[]
+    for (const p of presos ?? []) {
+      const contato = p.user_ns ? await contatoPorNs(String(p.user_ns)) : null
+      if (!contato || !doFunil(contato) || contato.pausado || contato.tags.includes('print-aprovado')) continue
+      // alguém da equipe falou com ele depois do print: a decisão é da equipe (e não volta a tentar)
+      const ms = await mensagens(contato.user_ns, 8).catch(() => [])
+      if (ms.some((m) => m.type === 'agent' && Number(m.ts) > Date.parse(String(p.print_em)) / 1000)) {
+        await guardar(String(p.telefone), { print_veredito: { ...(p.print_veredito ?? {}), auto: false, auto_cancelado: 'a equipe falou depois do print' } })
+        continue
+      }
+      const r = await comPrintAprovado(contato, String(p.telefone), `print-ia-${minDuvida}min`)
+      await registrar('print-auto', String(p.telefone), null, true, { r, motivo: `dúvida só de forma e ninguém resolveu em ${minDuvida} min` })
+      fluxo.push(`aprovado:${p.telefone}`)
+    }
+  } catch (e) { console.error('ronda: dúvidas', e) }
+  // (b) "vou confirmar" sem resposta da equipe em EQUIPE_MINUTOS -> a I.A. volta e responde o que dá (assunto delicado fica)
+  let voltas = 0
+  for (const x of (d?.data ?? []) as any[]) {
+    if (voltas >= 2) break
+    const tags = ((x.tags ?? []) as any[]).map((t) => String(t?.name ?? ''))
+    const tel = digitos(x.phone), user_ns = String(x.user_ns ?? '')
+    if (!tel || !user_ns || !tags.includes('precisa-humano') || !tags.some((t) => ETIQUETAS_DO_FUNIL.includes(t)) || Number(x.paused_diff_seconds ?? 0) > 0) continue
+    const idade = Date.now() / 1000 - Date.parse(String(x.last_message_at ?? '').replace(' ', 'T') + '-03:00') / 1000
+    if (Number.isFinite(idade) && (idade < minEquipe * 60 - 30 || idade > 6 * 3600)) continue
+    try {
+      const ms = await mensagens(user_ns, 12)                                                   // da mais nova para a mais antiga
+      const i = ms.findIndex((m) => m.type !== 'in')
+      const ultima = ms[i]
+      if (!ultima || ultima.type !== 'out' || !DESVIO.test(textoDe(ultima))) continue           // a equipe já falou, ou não foi um desvio
+      if (Date.now() / 1000 - Number(ultima.ts) < minEquipe * 60) continue
+      const ja = await banco(`wpp_atendimento_log?telefone=eq.${tel}&acao=eq.sem-equipe&em=gt.${new Date(Date.now() - 6 * 3600_000).toISOString()}&select=id&limit=1`).catch(() => []) as any[]
+      if (ja?.length) continue
+      // a pergunta que ficou sem resposta: as mensagens do lead logo antes do desvio
+      const antes = ms.slice(i + 1).find((m) => m.type !== 'in')
+      const r = await aoConversa({ user_ns, semEquipe: true, forcar: true, semEspera: true, desde_ts: Number(antes?.ts ?? 0) })
+      await registrar('sem-equipe', tel, null, r.fim === 'respondido' && r.intencao !== 'sem_resposta', { ...r, minutos: minEquipe })
+      voltas++; fluxo.push(`retomou:${tel}`)
+    } catch (e) { await registrar('sem-equipe', tel, null, false, { erro: String((e as Error)?.message ?? e).slice(0, 300) }) }
+  }
+  return { vistos: ((d?.data ?? []) as any[]).length, pausados_esperando: lista.length, retomados, fluxo }
 }
 
 /* ------------------------------------------------------------------ entrada */
