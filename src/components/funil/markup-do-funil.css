@@ -1,0 +1,65 @@
+/* Funil › Markup por campanha (MarkupDoFunil.tsx, 16/12/2026). Prefixo fmk-. Cores das variáveis --fk-* do editor (os dois temas). */
+.fmk-fundo { position: fixed; inset: 0; z-index: 900; display: grid; place-items: center; padding: 24px; background: rgb(3 8 18 / .62); color: var(--fk-txt); }
+.fmk-fundo :where(button) { font: inherit; color: inherit; }
+.fmk { display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); width: min(1100px, 100%); height: min(860px, 100%); border-radius: 24px; border: 1px solid var(--fk-borda); background: var(--fk-sup2); box-shadow: 0 30px 90px rgb(0 0 0 / .4); overflow: hidden; }
+.fmk-topo { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; padding: 22px 26px 14px; }
+.fmk-topo small { font-size: 11px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: var(--fk-ouro); }
+.fmk-topo h3 { margin: 4px 0; font-size: 24px; line-height: 1.2; letter-spacing: -.01em; }
+.fmk-topo p { margin: 0; max-width: 720px; font-size: 13.5px; line-height: 1.45; color: var(--fk-mut); }
+.fmk-x { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; border: 1px solid var(--fk-borda); background: var(--fk-card); cursor: pointer; color: var(--fk-mut); }
+.fmk-x:hover { color: var(--fk-txt); border-color: var(--fk-borda3); }
+.fmk-erro { margin: 0 26px 10px; padding: 10px 14px; border-radius: 12px; background: rgb(var(--fk-t-verm) / .8); color: var(--fk-verm2); font-size: 13px; }
+
+.fmk-resumo { display: grid; grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr)); gap: 12px; padding: 0 26px 14px; }
+.fmk-resumo > div { display: grid; align-content: start; gap: 3px; padding: 14px 16px; border-radius: 16px; border: 1px solid var(--fk-borda); background: var(--fk-card); min-width: 0; }
+.fmk-resumo small { font-size: 10.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--fk-mut); }
+.fmk-resumo b { font-size: 24px; line-height: 1.15; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.fmk-resumo span { font-size: 12px; line-height: 1.35; color: var(--fk-mut); }
+.fmk-resumo > .fmk-total { border-color: color-mix(in srgb, var(--fk-verde) 45%, var(--fk-borda)); background: linear-gradient(135deg, color-mix(in srgb, var(--fk-verde) 10%, var(--fk-card)), var(--fk-card)); }
+.fmk-resumo > .fmk-total b { font-size: 32px; color: var(--fk-verde); }
+.fmk-brl { display: block; font-style: normal; font-size: 13px; line-height: 1.2; }
+
+.fmk-lista { overflow: auto; overscroll-behavior: contain; padding: 0 26px 26px; display: flex; flex-direction: column; gap: 10px; }
+.fmk-vazio { margin: 6px 2px; font-size: 13px; color: var(--fk-mut); }
+.fmk-camp { flex: none; border-radius: 16px; border: 1px solid var(--fk-borda); background: var(--fk-card); overflow: hidden; }
+.fmk-camp.fmk-filtrada { border-color: var(--fk-ouro); }
+.fmk-camp-linha { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 150px 170px 20px; align-items: center; gap: 14px; padding: 14px 16px; border: 0; background: none; text-align: left; cursor: pointer; }
+.fmk-camp-linha:hover { background: rgb(var(--fk-t-fundo3) / .35); }
+.fmk-camp-nome { display: grid; gap: 3px; min-width: 0; }
+.fmk-camp-nome b { font-size: 14.5px; line-height: 1.3; overflow-wrap: anywhere; }
+.fmk-camp-nome small { font-size: 12px; color: var(--fk-mut); }
+.fmk-camp-num { display: grid; justify-items: end; gap: 1px; text-align: right; }
+.fmk-camp-num small { font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--fk-mut); }
+.fmk-camp-num b { font-size: 17px; font-variant-numeric: tabular-nums; }
+.fmk-camp-num em { font-style: normal; font-size: 11.5px; color: var(--fk-mut); }
+.fmk-camp-num em.fmk-bom { color: var(--fk-verde); font-weight: 700; }
+.fmk-camp-num .fmk-brl { font-size: 12px; }
+.fmk-seta { color: var(--fk-mut); }
+.fmk-clientes { padding: 4px 16px 16px; border-top: 1px solid var(--fk-borda); display: grid; gap: 10px; }
+.fmk-filtrar { justify-self: start; margin-top: 10px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--fk-ouro); background: none; color: var(--fk-ouro); font-weight: 700; font-size: 13px; cursor: pointer; }
+.fmk-filtrar:hover { background: color-mix(in srgb, var(--fk-ouro) 12%, transparent); }
+.fmk-clientes table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.fmk-clientes th { padding: 8px 8px; text-align: left; font-size: 10.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--fk-mut); border-bottom: 1px solid var(--fk-borda); }
+.fmk-clientes td { padding: 9px 8px; border-bottom: 1px solid var(--fk-borda); vertical-align: top; font-variant-numeric: tabular-nums; }
+.fmk-clientes td b { display: block; font-weight: 700; }
+.fmk-clientes td small { display: block; font-size: 11.5px; color: var(--fk-mut); overflow-wrap: anywhere; }
+.fmk-clientes td small.fmk-ad { color: var(--fk-ouro); }
+.fmk-clientes td.fmk-mk { font-weight: 800; color: var(--fk-verde); white-space: nowrap; }
+
+@media (max-width: 760px) {
+  .fmk-fundo { padding: 0; }
+  .fmk { display: block; width: 100%; height: 100%; border-radius: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .fmk-topo { padding: 18px 16px 10px; } .fmk-topo h3 { font-size: 20px; }
+  .fmk-resumo { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0 16px 12px; gap: 8px; }
+  .fmk-resumo > .fmk-total { grid-column: 1 / -1; }
+  .fmk-lista { overflow: visible; padding: 0 16px 20px; }
+  .fmk-camp-linha { grid-template-columns: minmax(0, 1fr) auto; }
+  .fmk-camp-nome { grid-column: 1 / -1; }
+  .fmk-camp-num { justify-items: start; text-align: left; }
+  .fmk-seta { display: none; }
+  .fmk-clientes thead { display: none; }
+  .fmk-clientes tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 10px; padding: 10px 0; border-bottom: 1px solid var(--fk-borda); }
+  .fmk-clientes td { padding: 0; border: 0; }
+  .fmk-clientes td:first-child { grid-column: 1 / -1; }
+  .fmk-clientes td[data-r]::before { content: attr(data-r); display: block; font-size: 9.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--fk-mut); }
+}

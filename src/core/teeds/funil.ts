@@ -32,6 +32,7 @@ export type FonteDaMetrica =
   | 'wpp_conversas' | 'wpp_etapa2' | 'wpp_lembrete_2h' | 'wpp_lembrete_20h' | 'wpp_prints' | 'wpp_prints_ok' | 'wpp_email' | 'wpp_liberados' | 'wpp_etapa3'
   | 'wpp_msgs_recebidas' | 'wpp_msgs_enviadas' | 'wpp_msgs_equipe' | 'wpp_com_anuncio'
   | 'wpp_depositos_usd' | 'wpp_depositantes' | 'wpp_ativados'
+  | 'wpp_markup_usd' | 'wpp_markup_clientes'
 export interface Metrica { fonte: FonteDaMetrica; parceiro?: string; valor?: number; rotulo?: string }
 
 export interface Bloco {
@@ -117,6 +118,16 @@ export interface RetencaoDaVsl {
 }
 
 /**
+ * 16/12/2026 (Tiago: "um cardzinho depois do de depósito com o markup gerado por esse funil... filtrar por campanha"):
+ * o markup dos clientes que entraram pelo WhatsApp no período, contado só depois que chegaram (teeds_funil_markup).
+ */
+export interface MarkupPorCampanha { campanhaId: string | null; campanha: string | null; leads: number; contas: number; ativados: number; depositosUsd: number; markupUsd: number; clientes: number; operacoes: number }
+export interface MarkupDoFunil { total: number; clientes: number; operacoes: number; porCampanha: MarkupPorCampanha[] }
+export interface ClienteDoMarkup { nome: string | null; email: string | null; telefone: string; campanha: string | null; conjunto: string | null; anuncio: string | null; entrouEm: string; ativadoEm: string | null; depositoUsd: number | null; markupUsd: number; operacoes: number; ultimaOperacao: string | null }
+/** Uma campanha da Meta do parceiro, com o que gastou no período (o filtro "Campanha" do topo). */
+export interface CampanhaDoFunil { id: string; nome: string; gasto: number; impressoes: number; cliquesLink: number; ligada: boolean }
+
+/**
  * 10/12/2026: quem está no funil NESTE momento (teeds_funil_agora, lido a cada 10 s): pessoas por página
  * (sinal de presença das páginas), no quiz, na VSL (e quem está com o vídeo tocando, com o segundo),
  * conversando no WhatsApp nos últimos 5 min e online na plataforma.
@@ -196,7 +207,13 @@ export interface FunilApi {
   criarLigacoes: (mapaId: string, l: Array<{ de: string; para: string; rotulo?: string }>) => Promise<Ligacao[]>
   alterarLigacao: (id: string, rotulo: string) => Promise<Ligacao>
   desligar: (id: string) => Promise<void>
-  numeros: (parceiro: string, de: string, ate: string) => Promise<Numeros>
+  /** `campanha` (16/12/2026): só os números de uma campanha da Meta (quiz, WhatsApp, depósitos, markup e o gasto dela). */
+  numeros: (parceiro: string, de: string, ate: string, campanha?: string | null) => Promise<Numeros>
+  /** 16/12/2026: o markup do funil por campanha (`campanha` '-' = sem campanha) e os clientes por trás dele. */
+  markup?: (parceiro: string, de: string, ate: string, campanha?: string | null) => Promise<MarkupDoFunil>
+  markupClientes?: (parceiro: string, de: string, ate: string, campanha?: string | null) => Promise<ClienteDoMarkup[]>
+  /** As campanhas da Meta do parceiro no período, para o filtro. */
+  campanhas?: (parceiro: string, de: string, ate: string) => Promise<CampanhaDoFunil[]>
   /** Os números detalhados de cada cartão (a cada 5 min; a Meta guarda 5 min no servidor). */
   detalhes?: (parceiro: string, de: string, ate: string) => Promise<DetalhesDoFunil>
   /** 04/12/2026: a retenção das VSLs da /<parceiro>/trafego, segundo a segundo (teeds_vsl_retencao). */
@@ -257,6 +274,18 @@ export function funilDoBanco(sessao: SessaoTeeds, marca: string = MARCA.id): Fun
     return r.status === 204 ? (undefined as T) : ((await r.json().catch(() => undefined)) as T)
   }
   const rpc = <T>(nome: string, corpo: unknown) => rest<T>(`/rpc/${nome}`, { method: 'POST', body: JSON.stringify(corpo) })
+  // 16/12/2026: o painel da Meta (campanhas com gasto) guardado 2 min: o filtro de campanha relê os números a cada 30 s
+  const painelGuardado = new Map<string, { em: number; p: Promise<any> }>()
+  const painelDaMeta = (parceiro: string, de: string, ate: string): Promise<any> => {
+    const chave = `${parceiro}|${de}|${ate}`, g = painelGuardado.get(chave)
+    if (g && Date.now() - g.em < 120_000) return g.p
+    const p = fetch(`${SUPABASE.url}/functions/v1/meta-ads`, {
+      method: 'POST', headers: { apikey: SUPABASE.anonKey, Authorization: `Bearer ${sessao.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ marca, acao: 'painel', parceiro, de, ate }),
+    }).then((x) => x.json()).catch(() => null)
+    painelGuardado.set(chave, { em: Date.now(), p })
+    return p
+  }
   const devolver = { Prefer: 'return=representation' }
   const um = <T>(l: T[] | undefined) => {
     if (!l || !l.length) throw new Error('Não encontrei esse item. Ele pode ter sido apagado por outra pessoa.')
@@ -298,8 +327,27 @@ export function funilDoBanco(sessao: SessaoTeeds, marca: string = MARCA.id): Fun
     },
     async alterarLigacao(id, rotulo) { return daLigacao(um(await rest<any[]>(`/funil_ligacoes?id=eq.${id}`, { method: 'PATCH', headers: devolver, body: JSON.stringify({ rotulo: rotulo.slice(0, 80) }) }))) },
     async desligar(id) { await rest(`/funil_ligacoes?id=eq.${id}`, { method: 'DELETE' }) },
-    async numeros(parceiro, de, ate) {
+    async numeros(parceiro, de, ate, campanha) {
       const n: Numeros = {}
+      // 16/12/2026: só uma campanha. Quiz, WhatsApp e depósitos pela marcação do anúncio; a Meta pelo painel da campanha.
+      if (campanha) {
+        const [c, mk, meta] = await Promise.all([
+          rpc<any>('teeds_funil_campanha', { p_marca: marca, p_parceiro: parceiro, p_de: de, p_ate: ate, p_campanha: campanha }).catch(() => null),
+          rpc<any>('teeds_funil_markup', { p_marca: marca, p_parceiro: parceiro, p_de: de, p_ate: ate, p_campanha: campanha }).catch(() => null),
+          painelDaMeta(parceiro, de, ate),
+        ])
+        if (c) for (const k of [...FONTES_DO_QUIZ, ...FONTES_DO_WHATSAPP, ...FONTES_DOS_DEPOSITOS]) if (c[k] != null) n[k] = Number(c[k]) || 0
+        if (mk) for (const k of FONTES_DO_MARKUP) if (mk[k] != null) n[k] = Number(mk[k]) || 0
+        const cm = Array.isArray(meta?.campanhas) ? meta.campanhas.find((x: any) => String(x.id) === campanha) : null
+        if (meta) {
+          n.meta_gasto = Number(cm?.m?.gasto) || 0
+          n.meta_impressoes = Number(cm?.m?.impressoes) || 0
+          n.meta_cliques = Number(cm?.m?.cliquesLink) || 0
+          n.meta_cadastros = Number(cm?.m?.cadastros) || 0
+        }
+        return n
+      }
+      const markupP = rpc<any>('teeds_funil_markup', { p_marca: marca, p_parceiro: parceiro, p_de: de, p_ate: ate }).catch(() => null)
       // o caminho dos cadastros (banco): cadastros, contas, live, liberados; e só os que vieram de anúncio
       const quizP = rpc<any>('teeds_funil_quiz', { p_marca: marca, p_parceiro: parceiro, p_de: de, p_ate: ate }).catch(() => null)
       const depositosP = rpc<any>('teeds_funil_depositos', { p_marca: marca, p_parceiro: parceiro, p_de: de, p_ate: ate }).catch(() => null)
@@ -320,6 +368,9 @@ export function funilDoBanco(sessao: SessaoTeeds, marca: string = MARCA.id): Fun
       // 09/12/2026: o que os prints aprovados mostram de depósito, em dólar (marcação de cada lead, wpp_marcacoes)
       const dep = await depositosP
       if (dep) for (const k of FONTES_DOS_DEPOSITOS) if (dep[k] != null) n[k] = Number(dep[k]) || 0
+      // 16/12/2026: o markup que os clientes do WhatsApp geraram depois de chegar
+      const mk = await markupP
+      if (mk) for (const k of FONTES_DO_MARKUP) if (mk[k] != null) n[k] = Number(mk[k]) || 0
       // a Meta (mesma função da aba Anúncios; sem chave, os números da Meta ficam em branco)
       const r = await fetch(`${SUPABASE.url}/functions/v1/meta-ads`, {
         method: 'POST', headers: { apikey: SUPABASE.anonKey, Authorization: `Bearer ${sessao.token}`, 'Content-Type': 'application/json' },
@@ -405,6 +456,31 @@ export function funilDoBanco(sessao: SessaoTeeds, marca: string = MARCA.id): Fun
         vsl_pessoas: Array.isArray(r?.vsl_pessoas) ? r.vsl_pessoas : [], wpp_conversa: Number(r?.wpp_conversa) || 0, wpp_ativacao: Number(r?.wpp_ativacao) || 0,
         wpp_liberado: Number(r?.wpp_liberado) || 0, plataforma: Number(r?.plataforma) || 0 }
     },
+    async markup(parceiro, de, ate, campanha) {
+      const r = await rpc<any>('teeds_funil_markup', { p_marca: marca, p_parceiro: parceiro, p_de: de, p_ate: ate, p_campanha: campanha ?? null })
+      return {
+        total: Number(r?.wpp_markup_usd) || 0, clientes: Number(r?.wpp_markup_clientes) || 0, operacoes: Number(r?.wpp_markup_operacoes) || 0,
+        porCampanha: (Array.isArray(r?.por_campanha) ? r.por_campanha : []).map((x: any) => ({
+          campanhaId: x.campanha_id ?? null, campanha: x.campanha ?? null, leads: Number(x.leads) || 0, contas: Number(x.contas) || 0, ativados: Number(x.ativados) || 0,
+          depositosUsd: Number(x.depositos_usd) || 0, markupUsd: Number(x.markup_usd) || 0, clientes: Number(x.clientes) || 0, operacoes: Number(x.operacoes) || 0,
+        })),
+      }
+    },
+    async markupClientes(parceiro, de, ate, campanha) {
+      const r = await rpc<any[]>('teeds_funil_markup_clientes', { p_marca: marca, p_parceiro: parceiro, p_de: de, p_ate: ate, p_campanha: campanha ?? null })
+      return (Array.isArray(r) ? r : []).map((x: any) => ({
+        nome: x.nome ?? null, email: x.email ?? null, telefone: String(x.telefone ?? ''), campanha: x.campanha ?? null, conjunto: x.conjunto ?? null, anuncio: x.anuncio ?? null,
+        entrouEm: x.entrou_em, ativadoEm: x.ativado_em ?? null, depositoUsd: x.deposito_usd == null ? null : Number(x.deposito_usd), markupUsd: Number(x.markup_usd) || 0,
+        operacoes: Number(x.operacoes) || 0, ultimaOperacao: x.ultima_operacao ?? null,
+      }))
+    },
+    async campanhas(parceiro, de, ate) {
+      const meta = await painelDaMeta(parceiro, de, ate)
+      return (Array.isArray(meta?.campanhas) ? meta.campanhas : []).map((c: any) => ({
+        id: String(c.id), nome: String(c.nome ?? ''), gasto: Number(c?.m?.gasto) || 0, impressoes: Number(c?.m?.impressoes) || 0,
+        cliquesLink: Number(c?.m?.cliquesLink) || 0, ligada: c.ligado === true || c.status === 'ACTIVE',
+      }))
+    },
     async retencao(parceiro, de, ate) {
       const r = await rpc<RetencaoDaVsl>('teeds_vsl_retencao', { p_marca: marca, p_parceiro: parceiro, p_de: de, p_ate: ate })
       return { videos: r?.videos ?? [], faixas: r?.faixas ?? {}, chegaram: r?.chegaram ?? {}, desde: r?.desde ?? null }
@@ -412,10 +488,7 @@ export function funilDoBanco(sessao: SessaoTeeds, marca: string = MARCA.id): Fun
     async detalhes(parceiro, de, ate) {
       const [pg, meta, wpp] = await Promise.all([
         rpc<any>('teeds_funil_paginas', { p_marca: marca, p_parceiro: parceiro, p_de: de, p_ate: ate }).catch(() => null),
-        fetch(`${SUPABASE.url}/functions/v1/meta-ads`, {
-          method: 'POST', headers: { apikey: SUPABASE.anonKey, Authorization: `Bearer ${sessao.token}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ marca, acao: 'painel', parceiro, de, ate }),
-        }).then((x) => x.json()).catch(() => null),
+        painelDaMeta(parceiro, de, ate),
         rpc<any>('teeds_funil_whatsapp', { p_marca: marca, p_parceiro: parceiro, p_de: de, p_ate: ate }).catch(() => null),
       ])
       // 08/12/2026: o que cada anúncio levou ao WhatsApp (pela versão da mensagem pronta), junto dos números da Meta
@@ -504,6 +577,8 @@ export const NOME_DA_FONTE: Record<FonteDaMetrica, string> = {
   wpp_depositos_usd: 'WhatsApp: depósitos nos prints aprovados (US$)',
   wpp_depositantes: 'WhatsApp: prints aprovados com valor',
   wpp_ativados: 'WhatsApp: contas ativadas',
+  wpp_markup_usd: 'Markup gerado pelos clientes do funil (US$)',
+  wpp_markup_clientes: 'Clientes do funil que geraram markup',
 }
 
 /** As fontes que vêm do quiz da /trafego (e não da Meta nem dos cadastros). */
@@ -512,5 +587,7 @@ export const FONTES_DO_QUIZ = ['quiz_chegaram', 'quiz_comecaram', 'quiz_aprovado
 export const FONTES_DO_WHATSAPP = ['wpp_conversas', 'wpp_etapa2', 'wpp_lembrete_2h', 'wpp_lembrete_20h', 'wpp_prints', 'wpp_prints_ok', 'wpp_email', 'wpp_liberados', 'wpp_etapa3', 'wpp_msgs_recebidas', 'wpp_msgs_enviadas', 'wpp_msgs_equipe', 'wpp_com_anuncio'] as const
 /** 09/12/2026: o depósito que os prints aprovados mostram, em dólar (teeds_funil_depositos). */
 export const FONTES_DOS_DEPOSITOS = ['wpp_depositos_usd', 'wpp_depositantes', 'wpp_ativados'] as const
+/** 16/12/2026: o markup dos clientes do WhatsApp do funil (teeds_funil_markup). */
+export const FONTES_DO_MARKUP = ['wpp_markup_usd', 'wpp_markup_clientes'] as const
 
 export const NOME_DA_SITUACAO: Record<Situacao, string> = { existe: 'Já existe', parte: 'Parte pronta', construir: 'A construir', decidir: 'A decidir' }

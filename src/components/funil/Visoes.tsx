@@ -57,20 +57,26 @@ export function TotaisDoFunil({ numeros, blocos }: { numeros: Numeros; blocos: B
   // 09/12/2026: o que os prints aprovados somam de depósito (só o funil com o WhatsApp medido); o cartão abre os comprovantes
   const dep = whatsMedido(numeros, blocos) ? numeros.wpp_depositos_usd : undefined, depN = numeros.wpp_depositantes ?? 0
   const comDeposito = dep != null
+  const iDeposito = comDeposito ? itens.length : -1
   if (comDeposito) { itens.push(['Depósitos', '', `${depN} ${depN === 1 ? 'comprovante' : 'comprovantes'} · ver`]); vals.push([dep, dolares]) }
+  // 16/12/2026: o markup que os clientes do funil geraram depois de chegar pelo WhatsApp; o cartão abre o resultado por campanha
+  const mk = whatsMedido(numeros, blocos) ? numeros.wpp_markup_usd : undefined, mkN = numeros.wpp_markup_clientes ?? 0
+  const iMarkup = mk != null ? itens.length : -1
+  if (mk != null) { itens.push(['Markup', '', `${mkN} ${mkN === 1 ? 'cliente' : 'clientes'} · ver`]); vals.push([mk, dolares]) }
   // 09/12/2026: cada cartão abre a lista das pessoas daquele passo (quiz + WhatsApp do Victor, cadastro do Naor)
   const fontes: Array<string | null> = quiz ? ['meta_gasto', 'meta_impressoes', 'meta_cliques', 'quiz_aprovados', 'quiz_concluiram', whatsMedido(numeros, blocos) ? 'wpp_liberados' : null]
     : ['meta_gasto', 'meta_impressoes', 'meta_cliques', 'cadastros', 'live', 'liberados']       // funil de cadastro (Naor)
   const abrir = (i: number) => {
-    if (comDeposito && i === itens.length - 1) window.dispatchEvent(new CustomEvent('funil:comprovantes'))
+    if (i === iDeposito) window.dispatchEvent(new CustomEvent('funil:comprovantes'))
+    else if (i === iMarkup) window.dispatchEvent(new CustomEvent('funil:markup'))
     else if (fontes[i]) window.dispatchEvent(new CustomEvent('funil:pessoas', { detail: { fonte: fontes[i] } }))
   }
-  return <div className="fe-totais" style={comDeposito ? { ['--fe-colunas' as string]: 7 } : undefined}>{itens.map(([r, , d], i) => {
-    const deposito = comDeposito && i === itens.length - 1
+  return <div className="fe-totais" style={itens.length > 6 ? { ['--fe-colunas' as string]: itens.length } : undefined}>{itens.map(([r, , d], i) => {
+    const deposito = i === iDeposito || i === iMarkup
     // 11/12/2026 (Tiago: "colocar menorzinho a conversão pra reais nos valores depositados"): os reais na cotação do dia, embaixo
-    const miolo = <><small>{r}</small><b><Conta v={vals[i][0]} fmt={vals[i][1]} dur={1200} /></b>{d && <span>{d}</span>}{deposito && dep ? <i className="fe-total-brl"><Reais v={dep} animado /></i> : null}</>
+    const miolo = <><small>{r}</small><b><Conta v={vals[i][0]} fmt={vals[i][1]} dur={1200} /></b>{d && <span>{d}</span>}{deposito && vals[i][0] ? <i className="fe-total-brl"><Reais v={vals[i][0] as number} animado /></i> : null}</>
     return deposito || fontes[i]
-      ? <div key={r} role="button" tabIndex={0} className={deposito ? 'fe-total-abre' : 'fe-kpi-pessoas'} title={deposito ? 'Ver cada comprovante de depósito' : 'Ver as pessoas deste número'}
+      ? <div key={r} role="button" tabIndex={0} className={deposito ? 'fe-total-abre' : 'fe-kpi-pessoas'} title={i === iMarkup ? 'Ver o markup por campanha e os clientes' : deposito ? 'Ver cada comprovante de depósito' : 'Ver as pessoas deste número'}
           onPointerDown={(e) => e.stopPropagation()} onClick={() => abrir(i)}
           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrir(i) } }}>{miolo}</div>
       : <div key={r}>{miolo}</div>

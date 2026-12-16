@@ -1182,3 +1182,8 @@ span.fe-conta.fe-conta { display: inline; font: inherit; color: inherit; letter-
 /* 11/12/2026: o depósito também em reais (cotação do dia, a mesma da Visão geral), pequeno e verde embaixo do dólar */
 .fe-total-brl { grid-column: 1 / -1; display: block; font-style: normal; font-size: 12px; line-height: 1.2; }
 .fe-kpi-brl { display: block; margin: -1px 0 2px; font-style: normal; font-size: 13px; line-height: 1.2; }
+
+/* 16/12/2026: o filtro de campanha ao lado do período; dourado quando o funil está filtrado */
+.fe-sel.fe-sel-campanha { max-width: 260px; text-overflow: ellipsis; }
+.fe-sel.fe-sel-campanha.on { border-color: var(--fk-ouro); color: var(--fk-ouro); font-weight: 700; box-shadow: 0 0 0 3px color-mix(in srgb, var(--fk-ouro) 18%, transparent); }
+@media (max-width: 760px) { .fe-sel.fe-sel-campanha { max-width: 100%; } }

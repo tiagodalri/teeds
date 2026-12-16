@@ -18,13 +18,14 @@ import { fonteDoMapa, nomeParaFonte, type FonteDoFunil } from './fontes'
 import { REDES_DE_ANUNCIO } from './logosDasRedes'
 import { Suspense, lazy, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type PointerEvent as PE, type ReactNode } from 'react'
 import { naPagina } from '../../core/escala'
-import { NOME_DA_FONTE, NOME_DA_SITUACAO, type Bloco, type FonteDaMetrica, type FunilApi, type Ligacao, type Mapa, type Metrica, type Numeros, type NovoBloco, type Situacao, type TipoBloco, type DetalhesDoFunil, type EmailsDoFunil, type TipoDeEmail, normalizarAssunto } from '../../core/teeds/funil'
+import { NOME_DA_FONTE, NOME_DA_SITUACAO, type Bloco, type FonteDaMetrica, type FunilApi, type Ligacao, type Mapa, type Metrica, type Numeros, type NovoBloco, type Situacao, type TipoBloco, type DetalhesDoFunil, type EmailsDoFunil, type TipoDeEmail, type CampanhaDoFunil, normalizarAssunto } from '../../core/teeds/funil'
 import { modeloDoFunilPerpetuo } from '../../core/teeds/funilModelos'
 import { Mockup, ParceiroDoFunil } from './Mockups'
 import { BarraDaMeta, Conta } from './Vivo'
 import { PixelDetalhado, PixelDoCartao, donoDosAnuncios, pixelDoBloco, type PixelDoBloco } from './Pixel'
 import { lerEtapa, pct, reais, dolares } from './leitura'
 import { ComprovantesDoFunil } from './Comprovantes'
+import { MarkupDoFunilJanela } from './MarkupDoFunil'
 import { PessoasDoFunil, PASSO_DA_FONTE } from './Pessoas'
 import { TotaisDoFunil, VisaoFunil, VisaoPaginas, funilDeQuiz } from './Visoes'
 import { TIPO, TIPOS, type Campo, enderecoParaAbrir, txt } from './tipos'
@@ -385,6 +386,10 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   const janelaEfetiva = useMemo<Janela>(() => ({ de: inicio, ate: fim }), [inicio, fim])
   // 09/12/2026: a janela dos comprovantes de depósito (abre no número "em depósitos" da etapa) e o pedido de refazer os números depois de uma conferência
   const [comprovantes, setComprovantes] = useState(false)
+  // 16/12/2026: a janela do markup por campanha (cartão Markup) e o filtro de campanha dos números
+  const [janelaMarkup, setJanelaMarkup] = useState(false)
+  const [campanha, setCampanha] = useState<string | null>(null)
+  const [campanhas, setCampanhas] = useState<CampanhaDoFunil[]>([])
   const telaLarga = useTelaLarga()
   const [ajuda, setAjuda] = useState(false)
   const [refazNumeros, setRefazNumeros] = useState(0)
@@ -393,15 +398,16 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   useEffect(() => {
     const f = () => setComprovantes(true)
     const g = (e: Event) => { const fonte = (e as CustomEvent<{ fonte?: string }>).detail?.fonte; if (fonte) setPessoasDa(fonte) }
-    window.addEventListener('funil:comprovantes', f); window.addEventListener('funil:pessoas', g)
-    return () => { window.removeEventListener('funil:comprovantes', f); window.removeEventListener('funil:pessoas', g) }
+    const h = () => setJanelaMarkup(true)
+    window.addEventListener('funil:comprovantes', f); window.addEventListener('funil:pessoas', g); window.addEventListener('funil:markup', h)
+    return () => { window.removeEventListener('funil:comprovantes', f); window.removeEventListener('funil:pessoas', g); window.removeEventListener('funil:markup', h) }
   }, [])
   // números do período, ao vivo: buscam de novo a cada 30 s; o que subiu acende por uns segundos
   useEffect(() => {
     gravar('funil-periodo', periodo); gravar('funil-datas', JSON.stringify(escolha)); if (parceiro) gravar('funil-parceiro', parceiro)
     if (!medida) { anteriores.current = {}; setNumeros({}); setAtualizado(null); return }
     let vivo = true
-    const buscar = () => api.numeros(parceiro, inicio, fim).then((n) => {
+    const buscar = () => api.numeros(parceiro, inicio, fim, campanha).then((n) => {
       if (!vivo) return
       const antes = anteriores.current, agora = Date.now(), acendeu: Record<string, number> = {}
       for (const [k, v] of Object.entries(n)) if (typeof v === 'number' && typeof antes[k as keyof Numeros] === 'number' && v > (antes[k as keyof Numeros] as number)) acendeu[k] = agora
@@ -413,7 +419,16 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     void buscar()
     const t = window.setInterval(() => { if (document.visibilityState === 'visible') void buscar() }, 30000)
     return () => { vivo = false; window.clearInterval(t) }
-  }, [api, inicio, fim, parceiro, medida, refazNumeros])
+  }, [api, inicio, fim, parceiro, medida, refazNumeros, campanha])
+  // 16/12/2026: as campanhas da Meta do parceiro no período (as que gastaram ou estão ligadas), para o filtro
+  useEffect(() => {
+    if (!api.campanhas || !medida || !parceiro) { setCampanhas([]); return }
+    let vivo = true
+    void api.campanhas(parceiro, inicio, fim).then((l) => { if (vivo) setCampanhas(l.filter((c) => c.gasto > 0 || c.ligada).sort((a, b) => b.gasto - a.gasto)) }).catch(() => { if (vivo) setCampanhas([]) })
+    return () => { vivo = false }
+  }, [api, parceiro, inicio, fim, medida])
+  // trocar de parceiro (ou de funil) volta para todas as campanhas
+  useEffect(() => { setCampanha(null) }, [parceiro, mapaId])
   // 01/12/2026: os números detalhados de cada cartão (pixel das páginas, vídeo, anúncios), a cada 5 min
   useEffect(() => {
     if (!api.detalhes) return
@@ -1152,6 +1167,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
       {!telaLarga && <div className="fe-grupo fe-g-numeros">
         {parceiros.length > 1 && <select className="fe-sel" value={parceiro} onChange={(e) => setParceiro(e.target.value)} aria-label="Números de">{parceiros.map((p) => <option key={p.codigo} value={p.codigo}>{p.nome}</option>)}</select>}
         <SeletorDePeriodo periodo={periodo} escolha={escolha} aoMudar={setPeriodo} aoEscolher={setEscolha} />
+        {campanhas.length > 0 && <SeletorDeCampanha campanhas={campanhas} valor={campanha} aoMudar={setCampanha} />}
         {desdeDoMapa && inicio === desdeDoMapa && <span className="fe-desde" title="Este funil começou do zero nesse dia: os números antigos não entram">Contando desde {desdeDoMapa.slice(8, 10)}/{desdeDoMapa.slice(5, 7)}</span>}
         <button className={`fe-btn ${cheia ? 'on' : ''}`} title="Tecla F" onClick={alternarCheia}>{cheia ? '⤡ Sair da tela cheia' : '⤢ Tela cheia'}</button>
         <span className={`fe-salvo ${salvando > 0 ? 'on' : ''}`}>{salvando > 0 ? 'Salvando…' : 'Tudo salvo'}</span>
@@ -1165,6 +1181,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
           <small>Números</small>
           {parceiros.length > 1 && <select className="fe-sel" value={parceiro} onChange={(e) => setParceiro(e.target.value)} aria-label="Números de">{parceiros.map((p) => <option key={p.codigo} value={p.codigo}>{p.nome}</option>)}</select>}
           <SeletorDePeriodo periodo={periodo} escolha={escolha} aoMudar={setPeriodo} aoEscolher={setEscolha} />
+        {campanhas.length > 0 && <SeletorDeCampanha campanhas={campanhas} valor={campanha} aoMudar={setCampanha} />}
           {desdeDoMapa && inicio === desdeDoMapa && <span className="fe-desde" title="Este funil começou do zero nesse dia: os números antigos não entram">Desde {desdeDoMapa.slice(8, 10)}/{desdeDoMapa.slice(5, 7)}</span>}
           {medida && <span className="fe-aovivo-sel" title="Os números buscam de novo a cada 30 segundos"><i />Ao vivo{atualizado ? ` · ${atualizado.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : ''}</span>}
         </div>
@@ -1276,6 +1293,8 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
     </div>
     {pessoasDa && api.pessoas && <PessoasDoFunil api={api} parceiro={parceiro} de={inicio} ate={fim} fonte={pessoasDa} tipo={funilDeQuiz(lista) ? 'quiz' : 'cadastro'}
       periodo={rotuloDaJanela(janelaEfetiva)} aoFechar={() => setPessoasDa(null)} />}
+    {janelaMarkup && api.markup && <MarkupDoFunilJanela api={api} parceiro={parceiro} de={inicio} ate={fim} periodo={rotuloDaJanela(janelaEfetiva)}
+      campanhaAtual={campanha} aoFechar={() => setJanelaMarkup(false)} aoFiltrar={setCampanha} />}
     {comprovantes && api.comprovantes && <ComprovantesDoFunil api={api} parceiro={parceiro} de={inicio} ate={fim}
       periodo={rotuloDaJanela(janelaEfetiva)} aoFechar={() => setComprovantes(false)} aoMudar={() => setRefazNumeros((n) => n + 1)} />}
   </div></ParceiroDoFunil.Provider>
@@ -1595,4 +1614,19 @@ function FluxoAoVivo({ caminhos, ralos, vista, realce, ligado }: {
     return () => cancelAnimationFrame(id)
   }, [ligado, vista, realce])
   return <canvas ref={tela} className="fe-fluxo" aria-hidden="true" />
+}
+
+/**
+ * 16/12/2026 (Tiago: "quero poder filtrar por campanha também"): todas as campanhas ou uma só. Com uma escolhida,
+ * os números do quadro e da faixa (investido, cliques, quiz, WhatsApp, depósitos, markup) são só dela; o seletor
+ * fica dourado para ninguém esquecer que o funil está filtrado.
+ */
+function SeletorDeCampanha({ campanhas, valor, aoMudar }: { campanhas: CampanhaDoFunil[]; valor: string | null; aoMudar: (c: string | null) => void }) {
+  const fora = valor && !campanhas.some((c) => c.id === valor)
+  return <select className={`fe-sel fe-sel-campanha ${valor ? 'on' : ''}`} value={valor ?? ''} onChange={(e) => aoMudar(e.target.value || null)} aria-label="Campanha"
+    title={valor ? 'O funil está mostrando só esta campanha' : 'Filtrar os números do funil por campanha'}>
+    <option value="">Todas as campanhas</option>
+    {fora && <option value={valor!}>Campanha escolhida</option>}
+    {campanhas.map((c) => <option key={c.id} value={c.id}>{c.nome}{c.gasto > 0 ? ` · R$ ${Math.round(c.gasto).toLocaleString('pt-BR')}` : ''}</option>)}
+  </select>
 }

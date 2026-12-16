@@ -33,7 +33,7 @@ export default function LabFunil() {
       desligar: (i) => { ligacoes.delete(i); return espera(undefined) },
       numeros: () => espera({ meta_gasto: 3051, meta_impressoes: 52012, meta_cliques: 2280, meta_cadastros: 542, cadastros: 612, cadastros_anuncio: 542, contas: 180, live: 310, liberados: 96,
         quiz_chegaram: 904, quiz_comecaram: 409, quiz_aprovados: 204, vsl_assistiram: 203, vsl_metade: 189, vsl_botao: 158, quiz_concluiram: 135,
-        wpp_conversas: 135, wpp_etapa2: 41, wpp_liberados: 12, wpp_depositos_usd: 58.51, wpp_depositantes: 2 }),
+        wpp_conversas: 135, wpp_etapa2: 41, wpp_liberados: 12, wpp_depositos_usd: 58.51, wpp_depositantes: 2, wpp_markup_usd: 129.6, wpp_markup_clientes: 9 }),
       // 01/12/2026: números detalhados de exemplo (pixel das páginas, vídeo, anúncios)
       detalhes: (p) => {
         const pg = (pessoas: number, video = 0) => ({ pessoas, visitas: Math.round(pessoas * 1.3), r25: Math.round(pessoas * .7), r50: Math.round(pessoas * .52), r75: Math.round(pessoas * .3), r100: Math.round(pessoas * .18), cliques: Math.round(pessoas * .41), t30: Math.round(pessoas * .46), t60: Math.round(pessoas * .27), form_comecou: Math.round(pessoas * .38), form_enviou: Math.round(pessoas * .29), cadastros: Math.round(pessoas * .28), video_play: video, v25: Math.round(video * .62), v50: Math.round(video * .41), v75: Math.round(video * .27), v95: Math.round(video * .16), v100: Math.round(video * .12), escolheu_plano: 0, checkout: 0 })
@@ -49,6 +49,23 @@ export default function LabFunil() {
           em: agora(),
         })
       },
+      // 16/12/2026: markup por campanha, clientes e campanhas de exemplo
+      markup: (_p, _d, _a, c) => {
+        const linhas = [
+          { campanhaId: '111', campanha: 'GF | Victor | VSL /v/trafego | Teste 14 criativos | ABO R$20 cada | 09/12', leads: 185, contas: 21, ativados: 21, depositosUsd: 412.81, markupUsd: 115.38, clientes: 6, operacoes: 4128 },
+          { campanhaId: '222', campanha: 'GF | Victor | VSL /v/trafego | Benz | ABO | Públicos 4 e 2 | 08/12', leads: 35, contas: 4, ativados: 4, depositosUsd: 76.72, markupUsd: 14.22, clientes: 3, operacoes: 447 },
+          { campanhaId: null, campanha: null, leads: 3, contas: 0, ativados: 0, depositosUsd: 0, markupUsd: 0, clientes: 0, operacoes: 0 },
+        ].filter((l) => !c || l.campanhaId === c)
+        return espera({ total: linhas.reduce((s, l) => s + l.markupUsd, 0), clientes: linhas.reduce((s, l) => s + l.clientes, 0), operacoes: linhas.reduce((s, l) => s + l.operacoes, 0), porCampanha: linhas })
+      },
+      markupClientes: () => espera([
+        { nome: 'Cliente de exemplo', email: 'exemplo@globalfly.test', telefone: '5511999990001', campanha: 'Teste 14 criativos', conjunto: null, anuncio: 'Criativo campeão 2000', entrouEm: new Date(Date.now() - 5 * 864e5).toISOString(), ativadoEm: new Date(Date.now() - 4 * 864e5).toISOString(), depositoUsd: 50, markupUsd: 61.2, operacoes: 2210, ultimaOperacao: new Date().toISOString() },
+        { nome: null, email: null, telefone: '5511999990002', campanha: 'Teste 14 criativos', conjunto: null, anuncio: null, entrouEm: new Date(Date.now() - 3 * 864e5).toISOString(), ativadoEm: null, depositoUsd: null, markupUsd: 0, operacoes: 0, ultimaOperacao: null },
+      ]),
+      campanhas: () => espera([
+        { id: '111', nome: 'GF | Victor | VSL /v/trafego | Teste 14 criativos | ABO R$20 cada | 09/12', gasto: 2105.4, impressoes: 60000, cliquesLink: 1200, ligada: true },
+        { id: '222', nome: 'GF | Victor | VSL /v/trafego | Benz | ABO | Públicos 4 e 2 | 08/12', gasto: 765.9, impressoes: 16000, cliquesLink: 294, ligada: true },
+      ]),
       // 10/12/2026: o "agora" de exemplo, mexendo a cada busca
       agora: () => {
         const r = (n: number) => Math.max(0, Math.round(n + (Math.random() - 0.5) * n))
