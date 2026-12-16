@@ -127,7 +127,11 @@ def plano():
     shutil.rmtree(PASTA, ignore_errors=True)
     os.makedirs(PASTA, exist_ok=True)
     hoje = datetime.now(BRT).date()
-    desde = max(datetime.strptime(INICIO, '%Y-%m-%d').date(), hoje - timedelta(days=2))
+    # 16/12/2026: relia só 3 dias; com o Mac desligado de 11/12 a 16/12, os dias 12 e 13 nunca mais voltaram e o Funil
+    # do Victor ficou sem gasto. Agora relê a semana: qualquer buraco de até 7 dias se fecha sozinho na rodada seguinte.
+    # PONTE_DESDE=AAAA-MM-DD força um começo mais antigo (para tapar um buraco maior à mão).
+    forcado = os.environ.get('PONTE_DESDE')
+    desde = max(datetime.strptime(INICIO, '%Y-%m-%d').date(), datetime.strptime(forcado, '%Y-%m-%d').date() if forcado else hoje - timedelta(days=6))
     meia_noite = datetime.combine(desde, datetime.min.time(), BRT)
     print(json.dumps({
         'pasta': PASTA, 'since': desde.isoformat(), 'until': hoje.isoformat(),
