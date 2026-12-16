@@ -57,7 +57,13 @@ QUEBRAS = {'idadeGenero': ['age', 'gender'], 'posicionamento': ['publisher_platf
 
 def numero(v):
     if isinstance(v, dict):
-        v = v.get('value')
+        # 16/12/2026: o "results" agora vem como {"values": [{"attribution_windows": ["default"], "value": "6"}]}; lia 0 e os
+        # contatos do /v sumiram do Funil. Vale a janela padrão (a primeira), sem somar janelas que se sobrepõem.
+        if v.get('value') is None and isinstance(v.get('values'), list):
+            v = v['values'][0] if v['values'] else None
+            v = v.get('value') if isinstance(v, dict) else v
+        else:
+            v = v.get('value')
     if isinstance(v, list):  # lista de ações: soma os valores
         return sum(numero(x) for x in v)
     try:
