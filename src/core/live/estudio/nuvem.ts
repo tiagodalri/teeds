@@ -81,7 +81,18 @@ export async function enviarArquivoDaLive(sessao: SessaoTeeds, arquivo: Blob, no
 
 /* ------------------------------------------------- juntar duas versões */
 
-const json = (x: unknown) => (x === undefined ? '' : JSON.stringify(x))
+/**
+ * Texto para comparar telas. 16/12/2026: com as chaves em ordem. O banco (jsonb) devolve as chaves
+ * reordenadas (id, nome, fontes, modelo...) e o painel monta em outra ordem: com JSON.stringify puro,
+ * toda tela parecia "mudada aqui", a junção nunca aceitava que alguém apagou uma tela, e as 36 cópias
+ * da GlobalFly voltavam toda vez que um painel aberto gravava.
+ */
+const emOrdem = (x: unknown): unknown => {
+  if (Array.isArray(x)) return x.map(emOrdem)
+  if (x && typeof x === 'object') return Object.fromEntries(Object.keys(x as object).sort().map((k) => [k, emOrdem((x as Record<string, unknown>)[k])]))
+  return x
+}
+const json = (x: unknown) => (x === undefined ? '' : JSON.stringify(emOrdem(x)))
 
 /**
  * Junta a versão deste computador com a da nuvem, tela por tela, a partir da última
