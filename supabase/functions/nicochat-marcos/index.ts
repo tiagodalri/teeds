@@ -143,16 +143,23 @@ async function aoContar() {
   const semana = new Date(Date.now() - 7 * 864e5).toISOString()
   // 17/12/2026: primeiro quem teve o depósito aprovado na semana (antes o limite de 200 deixava FTDs de fora: 297 conversas
   // na semana e 2 Compras nunca foram), depois as conversas mais recentes
-  const ftds = ((await banco(`wpp_atendimento?print_aprovado_em=gte.${semana}&select=telefone&limit=300`).catch(() => [])) as any[]).map((x) => x.telefone).filter((t) => /^\d{8,15}$/.test(String(t)))
-  const vistos = new Set<string>()
-  const dosFtds = ftds.length ? (await banco(`wpp_funil?telefone=in.(${ftds.join(',')})&select=*`).catch(() => [])) as any[] : []
-  const recentes = (await banco(`wpp_funil?criado_em=gte.${semana}&select=*&order=atualizado_em.desc&limit=200`).catch(() => [])) as any[]
-  for (const f of [...dosFtds, ...recentes]) {
-    if (vistos.has(f.telefone)) continue
-    vistos.add(f.telefone)
-    await eventosDoLead(f).catch((e) => console.error('meta', e))
-  }
+  // 17/12/2026: o 1º depósito pela plataforma (só quem veio de anúncio) vai primeiro: é leve e não pode ficar para trás
   await ftdsDaPlataforma('n').catch((e) => console.error('ftds', e))
+  const ftds = ((await banco(`wpp_atendimento?print_aprovado_em=gte.${semana}&select=telefone&limit=300`).catch(() => [])) as any[]).map((x) => x.telefone).filter((t) => /^\d{8,15}$/.test(String(t)))
+  const dosFtds = ftds.length ? (await banco(`wpp_funil?telefone=in.(${ftds.join(',')})&select=*`).catch(() => [])) as any[] : []
+  const recentes = (await banco(`wpp_funil?criado_em=gte.${semana}&select=*&order=atualizado_em.desc&limit=300`).catch(() => [])) as any[]
+  const vistos = new Set<string>()
+  const fila = [...dosFtds, ...recentes].filter((f) => /^\d{8,15}$/.test(String(f.telefone)) && !vistos.has(f.telefone) && vistos.add(f.telefone))
+  // 17/12/2026: tudo de uma vez (antes eram ~1.200 consultas uma a uma e a chamada passava de 150 s e era cortada):
+  // o que já foi à Meta e o atendimento de cada um
+  const dezDias = new Date(Date.now() - 10 * 864e5).toISOString()
+  const ja = new Set(((await banco(`meta_conversoes?marca=eq.globalfly&criado_em=gte.${dezDias}&or=(event_id.like.Lead-wpp-*,event_id.like.SubmitApplication-wpp-*,event_id.like.Purchase-*)&select=event_id&order=criado_em.desc&limit=5000`).catch(() => [])) as any[]).map((x) => x.event_id))
+  const atend = new Map<string, any>()
+  for (let i = 0; i < fila.length; i += 150) {
+    const tels = fila.slice(i, i + 150).map((f) => f.telefone).join(',')
+    for (const a of (await banco(`wpp_atendimento?telefone=in.(${tels})&select=telefone,print_aprovado_em,teste_sem_conta,email,email_informado,user_id`).catch(() => [])) as any[]) atend.set(a.telefone, a)
+  }
+  for (const f of fila) await eventosDoLead(f, { a: atend.get(f.telefone) ?? null, ja }).catch((e) => console.error('meta', e))
   let n = 0
   for (const x of linhas) {
     try {
@@ -298,12 +305,15 @@ async function ftdsDaPlataforma(parceiro: 'n') {
   return n
 }
 /** Os passos que o lead já deu e que a Meta ainda não recebeu (o depósito vem do atendimento: print aprovado). */
-async function eventosDoLead(f: Record<string, any>) {
-  const a = ((await banco(`wpp_atendimento?telefone=eq.${f.telefone}&select=print_aprovado_em,teste_sem_conta,email,email_informado,user_id`).catch(() => [])) as any[])[0] ?? null
+async function eventosDoLead(f: Record<string, any>, pre?: { a: Record<string, any> | null; ja: Set<string> }) {
+  const a = pre ? pre.a : ((await banco(`wpp_atendimento?telefone=eq.${f.telefone}&select=print_aprovado_em,teste_sem_conta,email,email_informado,user_id`).catch(() => [])) as any[])[0] ?? null
   if (a?.teste_sem_conta) return                                       // o número de teste do Tiago não vai à Meta
-  await paraMeta('Lead', f, f.etapa1_em ?? f.primeira_msg_em)
-  if (f.etapa2_em) await paraMeta('SubmitApplication', f, f.etapa2_em)
-  if (a?.print_aprovado_em) await paraMeta('Purchase', f, a.print_aprovado_em, a)
+  // com a lista do que já foi (pre.ja), só chama a Meta para o que falta
+  const falta = (id: string) => !pre?.ja.has(id)
+  if (falta(`Lead-wpp-${f.telefone}`)) await paraMeta('Lead', f, f.etapa1_em ?? f.primeira_msg_em)
+  if (f.etapa2_em && falta(`SubmitApplication-wpp-${f.telefone}`)) await paraMeta('SubmitApplication', f, f.etapa2_em)
+  const compraVelhaDoV = f.parceiro !== 'n' && !falta(`Purchase-wpp-${f.telefone}`)
+  if (a?.print_aprovado_em && falta(`Purchase-ftd-${f.telefone}`) && !compraVelhaDoV) await paraMeta('Purchase', f, a.print_aprovado_em, a)
 }
 
 const json = (corpo: unknown, status = 200) => new Response(JSON.stringify(corpo), { status, headers: { 'Content-Type': 'application/json' } })
@@ -311,7 +321,14 @@ const json = (corpo: unknown, status = 200) => new Response(JSON.stringify(corpo
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ erro: 'só POST' }, 405)
   const b = await req.json().catch(() => ({})) as Record<string, any>
-  if (b.acao === 'contar') return json(await aoContar().catch((e) => ({ erro: String((e as Error).message).slice(0, 300) })))
+  if (b.acao === 'contar') {
+    // 17/12/2026: responde na hora e trabalha em segundo plano (o pg_net desiste em 5 s e a chamada era cortada em 150 s)
+    const t0 = Date.now()
+    const trabalho = aoContar().then((r) => console.log('contar', JSON.stringify(r), `${Date.now() - t0} ms`)).catch((e) => console.error('contar', e))
+    // @ts-ignore EdgeRuntime existe no Supabase
+    if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(trabalho); else await trabalho
+    return json({ ok: true })
+  }
   if (b.acao !== 'marco') return json({ erro: 'ação desconhecida' }, 400)
   const etapa = String(b.etapa ?? ''), user_ns = String(b.user_ns ?? '')
   const canal = canalDoNs(user_ns)
