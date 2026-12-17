@@ -93,6 +93,19 @@ async function contatoDoQuiz(req: Request, d: Record<string, unknown>, marca: st
   const chegou = r.ok ? (await r.json())[0] : null
   if (!chegou) return json({ ok: false, motivo: 'sem-quiz' })
 
+  // 17/12/2026: guarda o navegador do visitante (aparelho, IP, fbp/fbc) para o FTD do WhatsApp ir à Meta como Compra do
+  // site (nicochat-marcos lê de meta_visitantes). A cada evento do quiz, os dados mais novos; o que vier vazio não apaga.
+  const navegador: Record<string, unknown> = { marca, parceiro, visitante, atualizado_em: new Date().toISOString() }
+  const ipDoPedido = (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim()
+  if (ipDoPedido) navegador.ip = ipDoPedido.slice(0, 60)
+  if (req.headers.get('user-agent')) navegador.ua = String(req.headers.get('user-agent')).slice(0, 400)
+  if (ID_META.test(String(d.fbp ?? ''))) navegador.fbp = d.fbp
+  if (ID_META.test(String(d.fbc ?? ''))) navegador.fbc = d.fbc
+  if (String(d.url ?? '').startsWith(SITES[marca])) navegador.pagina = String(d.url).slice(0, 500)
+  await rest('meta_visitantes?on_conflict=marca,parceiro,visitante', {
+    method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(navegador),
+  }).catch(() => null)
+
   // cada evento uma vez por navegador e por dia (o event_id do navegador vai junto para a Meta juntar os dois)
   const ins = await rest('meta_conversoes?select=id&on_conflict=marca,parceiro,event_id', {
     method: 'POST', headers: { Prefer: 'return=representation,resolution=ignore-duplicates' },

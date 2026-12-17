@@ -15,7 +15,8 @@
 // vira um evento do pixel do /v pela API de Conversões (chave META_CAPI_GLOBALFLY_V, pixel de META_CONTA_GLOBALFLY_V), com o
 // telefone embaralhado e o mesmo id do navegador dos eventos do quiz (external_id), uma vez só por lead (meta_conversoes):
 //   Lead = começou a conversa (Etapa 1) · SubmitApplication = abriu a conta na corretora (Etapa 2)
-//   Purchase = print do depósito aprovado (o FTD; valor US$ 20, o depósito mínimo do funil)
+//   Purchase = print do depósito aprovado (o FTD). Desde 17/12/2026 vai como evento do SITE, com o valor real em US$,
+//   o e-mail e o navegador do quiz (meta_visitantes), para as campanhas de Compra somarem (ver paraMeta)
 // O número do WhatsApp não é ligado à Meta: ele roda na Z-API e isso poderia derrubar o atendimento.
 //
 // Sem segredo de propósito: a função não manda nada a ninguém, só anota datas e contagens, e só para contatos que
@@ -170,27 +171,55 @@ async function chaveDaMeta(parceiro: string) {
   try { pixel = String(JSON.parse(l.find((x) => x.chave === c.conta)?.valor ?? 'null')?.pixel ?? '') } catch { /* sem pixel */ }
   return (metas[parceiro] = { chave: (l.find((x) => x.chave === c.capi)?.valor ?? '').trim(), pixel, em: Date.now() })
 }
-/** Manda um passo do WhatsApp à Meta, uma vez só por lead (event_id = evento + telefone). */
-async function paraMeta(evento: 'Lead' | 'SubmitApplication' | 'Purchase', f: Record<string, any>, quandoIso: string | null) {
+/**
+ * Manda um passo do WhatsApp à Meta, uma vez só por lead (event_id = evento + telefone).
+ * 17/12/2026 (Naor: "o cara depositou, entrou na GlobalFly, tem que ir lá mandar o sentido de compra pro Facebook, pra otimizar
+ * as campanhas por depósito, pra FTD"): a Compra (o FTD) vai como evento do SITE, porque as campanhas de Compra são de site e só
+ * somam Compra do site (como "chat" ela chegava e não contava: 3 Compras e 0 na campanha). Vai com o valor real do depósito em
+ * US$ (wpp_marcacoes, o print revisado; sem ele, US$ 20), o e-mail da conta e o navegador do quiz (meta_visitantes). Novo
+ * event_id (Purchase-ftd-<tel>) para não ser descartado como repetido das Compras de "chat" que já foram.
+ */
+async function paraMeta(evento: 'Lead' | 'SubmitApplication' | 'Purchase', f: Record<string, any>, quandoIso: string | null, a: Record<string, any> | null = null) {
   if (!f?.telefone || !quandoIso) return
   const t = new Date(quandoIso).getTime()
   if (!t || Date.now() - t > 7 * 864e5) return                       // a Meta só aceita até 7 dias para trás
+  const doSite = evento === 'Purchase'
+  const parceiro = f.parceiro === 'n' ? 'n' : 'v'
+  const eventId = doSite ? `Purchase-ftd-${f.telefone}` : `${evento}-wpp-${f.telefone}`
+  // no /v, quem já foi como Compra de "chat" não vai de novo (a conta do Victor contaria duas vezes); o /n reenvia (pedido do Naor)
+  if (doSite && parceiro === 'v') {
+    const velha = ((await banco(`meta_conversoes?marca=eq.globalfly&parceiro=eq.v&event_id=eq.Purchase-wpp-${f.telefone}&select=id`).catch(() => [])) as any[])[0]
+    if (velha) return
+  }
   const ins = await banco('meta_conversoes?select=id&on_conflict=marca,parceiro,event_id', 'POST',
-    { marca: 'globalfly', parceiro: f.parceiro === 'n' ? 'n' : 'v', evento, event_id: `${evento}-wpp-${f.telefone}`, lead_id: null, detalhe: f.anuncio ? `anuncio ${f.anuncio}` : 'whatsapp' },
+    { marca: 'globalfly', parceiro, evento, event_id: eventId, lead_id: null, detalhe: f.anuncio ? `anuncio ${f.anuncio}` : 'whatsapp' },
     { Prefer: 'return=representation,resolution=ignore-duplicates' }).catch(() => null) as any[] | null
   const linha = ins?.[0]
   if (!linha) return                                                   // já foi
   const anotar = (situacao: string, detalhe: string | null) => banco(`meta_conversoes?id=eq.${linha.id}`, 'PATCH', { situacao, detalhe: detalhe?.slice(0, 300) ?? null }, { Prefer: 'return=minimal' }).catch(() => null)
-  const { chave, pixel } = await chaveDaMeta(f.parceiro === 'n' ? 'n' : 'v')
+  const { chave, pixel } = await chaveDaMeta(parceiro)
   if (!chave || !pixel) { await anotar('sem-chave', null); return }
   const user_data: Record<string, unknown> = { ph: [await sha256(String(f.telefone))], country: [await sha256('br')] }
   if (f.visitante) user_data.external_id = [await sha256(String(f.visitante))]
   const custom_data: Record<string, unknown> = { canal: 'whatsapp', ...(f.anuncio ? { anuncio: String(f.anuncio) } : {}) }
-  if (evento === 'Purchase') Object.assign(custom_data, { value: 20, currency: 'USD' })
+  const evt: Record<string, unknown> = { event_name: evento, event_time: Math.floor(t / 1000), event_id: eventId, action_source: 'chat', user_data, custom_data }
+  if (doSite) {
+    const email = String(a?.email || a?.email_informado || '').trim().toLowerCase()
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) user_data.em = [await sha256(email)]
+    const nav = f.visitante ? ((await banco(`meta_visitantes?marca=eq.globalfly&parceiro=eq.${parceiro}&visitante=eq.${encodeURIComponent(String(f.visitante))}&select=fbp,fbc,ip,ua,pagina`).catch(() => [])) as any[])[0] : null
+    if (nav?.fbp) user_data.fbp = nav.fbp
+    if (nav?.fbc) user_data.fbc = nav.fbc
+    if (nav?.ip) user_data.client_ip_address = nav.ip
+    if (nav?.ua) user_data.client_user_agent = nav.ua
+    const m = ((await banco(`wpp_marcacoes?telefone=eq.${f.telefone}&select=deposito_usd,deposito_conta`).catch(() => [])) as any[])[0]
+    const usd = m && m.deposito_conta !== false && Number(m.deposito_usd) > 0 ? Math.round(Number(m.deposito_usd) * 100) / 100 : 20
+    Object.assign(custom_data, { value: usd, currency: 'USD', content_name: 'ftd' })
+    Object.assign(evt, { action_source: 'website', event_source_url: nav?.pagina || `https://globalflytrade.com/${parceiro}/trafego` })
+  }
   try {
     const r = await fetch(`${GRAPH}/${pixel}/events?access_token=${encodeURIComponent(chave)}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ data: [{ event_name: evento, event_time: Math.floor(t / 1000), event_id: `${evento}-wpp-${f.telefone}`, action_source: 'chat', user_data, custom_data }] }),
+      body: JSON.stringify({ data: [evt] }),
     })
     const d = await r.json().catch(() => ({}))
     await anotar(r.ok ? 'enviado' : 'erro', r.ok ? null : (d?.error?.message ?? `HTTP ${r.status}`))
@@ -198,11 +227,11 @@ async function paraMeta(evento: 'Lead' | 'SubmitApplication' | 'Purchase', f: Re
 }
 /** Os passos que o lead já deu e que a Meta ainda não recebeu (o depósito vem do atendimento: print aprovado). */
 async function eventosDoLead(f: Record<string, any>) {
-  const a = ((await banco(`wpp_atendimento?telefone=eq.${f.telefone}&select=print_aprovado_em,teste_sem_conta`).catch(() => [])) as any[])[0] ?? null
+  const a = ((await banco(`wpp_atendimento?telefone=eq.${f.telefone}&select=print_aprovado_em,teste_sem_conta,email,email_informado`).catch(() => [])) as any[])[0] ?? null
   if (a?.teste_sem_conta) return                                       // o número de teste do Tiago não vai à Meta
   await paraMeta('Lead', f, f.etapa1_em ?? f.primeira_msg_em)
   if (f.etapa2_em) await paraMeta('SubmitApplication', f, f.etapa2_em)
-  if (a?.print_aprovado_em) await paraMeta('Purchase', f, a.print_aprovado_em)
+  if (a?.print_aprovado_em) await paraMeta('Purchase', f, a.print_aprovado_em, a)
 }
 
 const json = (corpo: unknown, status = 200) => new Response(JSON.stringify(corpo), { status, headers: { 'Content-Type': 'application/json' } })
