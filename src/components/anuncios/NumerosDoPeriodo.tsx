@@ -1,5 +1,6 @@
 import type { Metricas } from '../../core/teeds/anuncios'
 import './numeros-do-periodo.css'
+import { termoDoResultado, type TermoDoResultado } from './termoDoResultado'
 
 /*
   Os números do período no topo (09/11/2026, Tiago: "melhore mais ainda, quero uma experiência FODA").
@@ -31,7 +32,8 @@ function Linha({ valores, ruimSobe = false, julgar = false }: { valores: Array<n
   )
 }
 
-export function NumerosDoPeriodo({ total, porDia, periodo, alertas, verAlertas, brl, int }: {
+export function NumerosDoPeriodo({ total, porDia, periodo, alertas, verAlertas, brl, int, termo = termoDoResultado('n') }: {
+  termo?: TermoDoResultado
   total: Metricas; porDia: Dia[]; periodo: string; alertas: number; verAlertas: () => void
   brl: (v: number) => string; int: (v: number) => string
 }) {
@@ -44,8 +46,8 @@ export function NumerosDoPeriodo({ total, porDia, periodo, alertas, verAlertas, 
   const dec = (v: number, c = 1) => v.toLocaleString('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: c })
   const cartoes = [
     { id: 'gasto', nome: 'Valor gasto', valor: brl(total.gasto), sub: varios ? `${brl(total.gasto / dias)} por dia em média` : 'no dia', linha: porDia.map((d) => d.gasto), destaque: true },
-    { id: 'res', nome: 'Resultados', valor: int(total.cadastros), sub: varios ? `${dec(total.cadastros / dias)} por dia em média` : total.cadastros === 1 ? 'cadastro na Meta' : 'cadastros na Meta', linha: porDia.map((d) => d.cadastros), julgar: true },
-    { id: 'custo', nome: 'Custo por resultado', valor: custo == null ? '—' : brl(custo), sub: melhor && varios ? `melhor dia: ${brl(melhor.v)} em ${ddmm(melhor.dia)}` : custo == null ? 'ainda sem resultado' : 'o que cada cadastro custou', linha: custos, ruimSobe: true, julgar: true },
+    { id: 'res', nome: 'Resultados', valor: int(total.cadastros), sub: varios ? `${dec(total.cadastros / dias)} por dia em média` : `${total.cadastros === 1 ? termo.um : termo.varios} na Meta`, linha: porDia.map((d) => d.cadastros), julgar: true },
+    { id: 'custo', nome: 'Custo por resultado', valor: custo == null ? '—' : brl(custo), sub: melhor && varios ? `melhor dia: ${brl(melhor.v)} em ${ddmm(melhor.dia)}` : custo == null ? 'ainda sem resultado' : `o que cada ${termo.um} custou`, linha: custos, ruimSobe: true, julgar: true },
     { id: 'alcance', nome: 'Alcance', valor: int(total.alcance), sub: 'pessoas diferentes que viram', linha: porDia.map((d) => d.alcance) },
     { id: 'freq', nome: 'Frequência', valor: dec(total.frequencia, 2), sub: 'vezes que cada pessoa viu', linha: porDia.map((d) => d.frequencia), ruimSobe: true },
   ]

@@ -13,6 +13,7 @@
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Anuncio, FunilDoBanco, Metricas } from '../../core/teeds/anuncios'
+import { termoDoResultado, type TermoDoResultado } from './termoDoResultado'
 
 export const brl = (v: number, casas = 2) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: casas, maximumFractionDigits: casas })
 export const int = (v: number) => Math.round(v).toLocaleString('pt-BR')
@@ -104,7 +105,7 @@ export function somarLinhas(linhas: Linha[]): Linha {
 export interface Base { meta: Metricas | null; banco: FunilDoBanco['total'] | null; comecou: number | null }
 const variacao = (agora: number | null, antes: number | null) => (agora == null || antes == null || antes === 0 ? null : ((agora - antes) / antes) * 100)
 
-export function Custos({ atual, anterior, origem }: { atual: Base; anterior: Base | null; origem: 'todos' | 'anuncios' }) {
+export function Custos({ atual, anterior, origem, termo = termoDoResultado('n') }: { atual: Base; anterior: Base | null; origem: 'todos' | 'anuncios'; termo?: TermoDoResultado }) {
   const g = (b: Base | null) => b?.meta?.gasto ?? 0
   const itens: Array<{ nome: string; v: (b: Base) => number | null; base: (b: Base) => string; nota?: string }> = [
     { nome: 'Custo por mil impressões', v: (b) => b.meta?.cpm || null, base: (b) => `${int(b.meta?.impressoes ?? 0)} impressões` },
@@ -115,7 +116,7 @@ export function Custos({ atual, anterior, origem }: { atual: Base; anterior: Bas
     { nome: 'Custo por clique no link', v: (b) => b.meta?.cpcLink || null, base: (b) => `${int(b.meta?.cliquesLink ?? 0)} cliques no link` },
     { nome: 'Custo por visita na página', v: (b) => div(g(b), b.meta?.lpv ?? 0), base: (b) => `${int(b.meta?.lpv ?? 0)} visitas` },
     { nome: 'Custo por quem começou o cadastro', v: (b) => div(g(b), b.comecou ?? 0), base: (b) => `${int(b.comecou ?? 0)} começaram`, nota: origem === 'anuncios' ? 'só quem veio de anúncio' : 'inclui quem chegou sem anúncio' },
-    { nome: 'Custo por cadastro', v: (b) => div(g(b), b.meta?.cadastros ?? 0), base: (b) => `${int(b.meta?.cadastros ?? 0)} cadastros, como no Gerenciador` },
+    { nome: `Custo por ${termo.um}`, v: (b) => div(g(b), b.meta?.cadastros ?? 0), base: (b) => `${int(b.meta?.cadastros ?? 0)} ${termo.varios}, como no Gerenciador` },
     // 05/11/2026, noite: no "só anúncio" o cadastro é um número só, o do Gerenciador (o item acima)
     ...(origem === 'anuncios' ? [] : [{ nome: 'Custo por cadastro do /n', v: (b: Base) => div(g(b), b.banco?.cadastros ?? 0), base: (b: Base) => `${int(b.banco?.cadastros ?? 0)} cadastros, de anúncio ou não` }]),
     { nome: 'Custo por inscrição completa', v: (b) => div(g(b), b.banco?.questionario ?? 0), base: (b) => `${int(b.banco?.questionario ?? 0)} com o questionário` },
@@ -309,7 +310,7 @@ export function Filtros({ linhas, ctx, busca, setBusca, atalhos, setAtalhos, reg
 /* ------------------------------------------------------------------ alertas */
 
 export interface Alerta { tipo: 'bom' | 'atencao' | 'critico'; titulo: string; texto: string }
-export function alertas(linhas: Linha[], total: Metricas | null, banco: FunilDoBanco['total'] | null, anterior: { meta: Metricas | null; banco: FunilDoBanco['total'] | null } | null, deAnuncio?: { agora: number; antes: number | null } | null): Alerta[] {
+export function alertas(linhas: Linha[], total: Metricas | null, banco: FunilDoBanco['total'] | null, anterior: { meta: Metricas | null; banco: FunilDoBanco['total'] | null } | null, deAnuncio?: { agora: number; antes: number | null } | null, termo: TermoDoResultado = termoDoResultado('n')): Alerta[] {
   const lista: Alerta[] = []
   const c = contexto(linhas)
   if (total && total.cliquesLink >= 50 && total.lpv / total.cliquesLink < 0.6)
@@ -319,7 +320,7 @@ export function alertas(linhas: Linha[], total: Metricas | null, banco: FunilDoB
   // 04/11/2026: com os cadastros da Meta (os do Gerenciador)
   const lpvAds = linhas.reduce((s, l) => s + l.a.m.lpv, 0), cadAds = linhas.reduce((s, l) => s + l.a.m.cadastros, 0)
   if (lpvAds >= 150 && cadAds / lpvAds < 0.08)
-    lista.push({ tipo: 'atencao', titulo: 'A página está convertendo pouco', texto: `${pc((cadAds / lpvAds) * 100, 1)} de quem chega pelos anúncios se cadastra (${int(cadAds)} de ${int(lpvAds)} visitas). Abaixo de 8% a promessa do anúncio e a da página costumam estar desencontradas.` })
+    lista.push({ tipo: 'atencao', titulo: 'A página está convertendo pouco', texto: `${pc((cadAds / lpvAds) * 100, 1)} de quem chega pelos anúncios ${termo.fazem} (${int(cadAds)} de ${int(lpvAds)} visitas). Abaixo de 8% a promessa do anúncio e a da página costumam estar desencontradas.` })
   if (banco && banco.cadastros >= 20 && banco.questionario / banco.cadastros < 0.6)
     lista.push({ tipo: 'atencao', titulo: 'Muitos param no questionário', texto: `${pc((banco.questionario / banco.cadastros) * 100, 0)} completam a inscrição depois do cadastro.` })
   if (total && total.frequencia >= 2.5 && total.impressoes >= 3000)
@@ -329,8 +330,8 @@ export function alertas(linhas: Linha[], total: Metricas | null, banco: FunilDoB
   // e sempre com os cadastros QUE VIERAM de anúncio (um post orgânico não pode baratear o anúncio)
   if (anterior?.meta && total && deAnuncio && deAnuncio.antes != null && total.gasto >= 30 && anterior.meta.gasto >= 30 && deAnuncio.agora >= 5 && deAnuncio.antes >= 5) {
     const agora = div(total.gasto, deAnuncio.agora), antes = div(anterior.meta.gasto, deAnuncio.antes)
-    if (agora != null && antes != null && antes > 0 && agora > antes * 1.25) lista.push({ tipo: 'critico', titulo: 'O cadastro ficou mais caro', texto: `${brl(agora)} agora contra ${brl(antes)} no período anterior (+${dec(((agora - antes) / antes) * 100, 0)}%).` })
-    if (agora != null && antes != null && antes > 0 && agora < antes * 0.85) lista.push({ tipo: 'bom', titulo: 'O cadastro ficou mais barato', texto: `${brl(agora)} agora contra ${brl(antes)} no período anterior (−${dec(((antes - agora) / antes) * 100, 0)}%).` })
+    if (agora != null && antes != null && antes > 0 && agora > antes * 1.25) lista.push({ tipo: 'critico', titulo: `O ${termo.um} ficou mais caro`, texto: `${brl(agora)} agora contra ${brl(antes)} no período anterior (+${dec(((agora - antes) / antes) * 100, 0)}%).` })
+    if (agora != null && antes != null && antes > 0 && agora < antes * 0.85) lista.push({ tipo: 'bom', titulo: `O ${termo.um} ficou mais barato`, texto: `${brl(agora)} agora contra ${brl(antes)} no período anterior (−${dec(((antes - agora) / antes) * 100, 0)}%).` })
   }
   for (const l of linhas) {
     // 05/11/2026, noite: com os Resultados do Gerenciador
@@ -340,7 +341,7 @@ export function alertas(linhas: Linha[], total: Metricas | null, banco: FunilDoB
     else if (custo != null && c.custoCad != null && custo <= c.custoCad * 0.7 && res >= 5 && linhas.filter((x) => x.a.m.cadastros > 0).length >= 2)
       lista.push({ tipo: 'bom', titulo: `Campeão: ${l.a.nome}`, texto: `${brl(custo)} por resultado, ${pc((1 - custo / c.custoCad) * 100, 0)} abaixo da média. Bom candidato para receber mais verba.` })
     if (l.a.status === 'ACTIVE' && l.a.criativo.marcacoes != null && !/utm_content=\{\{ad\.id\}\}/.test(l.a.criativo.marcacoes))
-      lista.push({ tipo: 'atencao', titulo: `Sem marcação: ${l.a.nome}`, texto: 'O link não tem utm_content={{ad.id}}. Os cadastros dele contam (são os da Meta), mas a plataforma não consegue seguir essas pessoas até o depósito.' })
+      lista.push({ tipo: 'atencao', titulo: `Sem marcação: ${l.a.nome}`, texto: `O link não tem utm_content={{ad.id}}. Os ${termo.varios} dele contam (são os da Meta), mas a plataforma não consegue seguir essas pessoas até o depósito.` })
   }
   const peso = { critico: 0, atencao: 1, bom: 2 }
   return lista.sort((a, b) => peso[a.tipo] - peso[b.tipo]).slice(0, 12)

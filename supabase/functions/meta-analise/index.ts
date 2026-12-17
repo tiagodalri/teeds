@@ -251,9 +251,17 @@ const ESQUEMA = {
 
 // o que a I.A. nunca escreve (a mesma lista de scripts/conferir-textos.mjs)
 const PROIBIDAS = 'robô, aposta, apostar, sorte, chute, jogar, garantido, garante, lucro certo' // texto-ok: é a lista do que NÃO pode
-function instrucoes(entrada: any) {
+// 17/12/2026 (Tiago: "pode arrumar"): no /v (Conta 10 - BENNZ MOTORS) o resultado da Meta é o Contato, não o cadastro.
+// Os números chegam com o mesmo nome de campo (cadastros = o resultado do parceiro); a I.A. só precisa falar certo.
+const RESULTADO_CONTATO = `RESULTADO DESTE PARCEIRO (vale acima de tudo o que vem depois)
+- Nesta conta o resultado da Meta NÃO é cadastro: é CONTATO, o clique em "Garantir minha vaga" que leva a pessoa ao WhatsApp do parceiro. Os conjuntos otimizam para Contato.
+- No JSON, "cadastros" e "custoPorCadastro" são contatos e custo por contato. Em tudo o que escrever, diga "contato(s)" e "custo por contato", nunca "cadastro".
+- As regras abaixo valem iguais, lendo cadastro como contato (amostra mínima, empate, risco...). Os cadastros da plataforma (jornada) continuam sendo cadastros.
+
+`
+function instrucoes(entrada: any, parceiro = '') {
   const totalDia = entrada.conta.orcamentoTotalPorDia
-  return `Você é a gestora de tráfego sênior da GlobalFly e escreve para o Tiago, o dono, que vai ler isso no painel e decidir em um minuto.
+  return `${parceiro === 'v' ? RESULTADO_CONTATO : ''}Você é a gestora de tráfego sênior da GlobalFly e escreve para o Tiago, o dono, que vai ler isso no painel e decidir em um minuto.
 
 CONTEXTO
 - A GlobalFly é uma plataforma de I.A. que opera no mercado financeiro (corretora Deriv) junto com o cliente. As campanhas (conta "${entrada.conta.nome}", moeda ${entrada.moeda}) levam ao cadastro gratuito para a live de lançamento de 09/11/2026, às 20h. Depois da live, quem se cadastrou vira GF Member.
@@ -297,7 +305,7 @@ async function analisar(id: string, cab: Record<string, string>, marca: string, 
     const cliente = new Anthropic({ apiKey: chave })
     const resposta = await cliente.messages.create({
       model: MODELO, max_tokens: 16000,
-      system: instrucoes(entrada),
+      system: instrucoes(entrada, parceiro),
       output_config: { effort: 'high', format: { type: 'json_schema', schema: ESQUEMA } },
       messages: [{ role: 'user', content: `Os números do período, em JSON:\n${JSON.stringify(entrada)}\n\nEscreva a leitura e o plano no formato pedido.` }],
     } as any)

@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import type { Alvo, Campanha, Conjunto, QuebraDoConjunto } from '../../core/teeds/anuncios'
 import { estaLigado, Interruptor, type TipoDoItem } from './Interruptor'
 import './publico-dos-conjuntos.css'
+import { termoDoResultado, type TermoDoResultado } from './termoDoResultado'
 
 /*
   A aba Público conjunto por conjunto (09/11/2026, Tiago: "quero mais controles do público também, tá muito vago,
@@ -57,7 +58,7 @@ function QuemPodeVer({ a, nomeDaPosicao }: { a: Alvo; nomeDaPosicao: (plataforma
 }
 
 /** As barrinhas de quem viu e se cadastrou (por gasto, com os cadastros ao lado), só do conjunto. */
-function Barrinhas({ titulo, linhas, nome, brl }: { titulo: string; linhas: QuebraDoConjunto[]; nome: (chave: string) => string; brl: (v: number) => string }) {
+function Barrinhas({ titulo, linhas, nome, brl, termo }: { titulo: string; linhas: QuebraDoConjunto[]; nome: (chave: string) => string; brl: (v: number) => string; termo: TermoDoResultado }) {
   const juntas = new Map<string, { gasto: number; cadastros: number }>()
   for (const q of linhas) { const k = nome(q.chave), j = juntas.get(k) ?? { gasto: 0, cadastros: 0 }; j.gasto += q.gasto; j.cadastros += q.cadastros; juntas.set(k, j) }
   const lista = [...juntas].sort((a, b) => b[1].gasto - a[1].gasto).slice(0, 6)
@@ -70,7 +71,7 @@ function Barrinhas({ titulo, linhas, nome, brl }: { titulo: string; linhas: Queb
           <li key={k}>
             <span>{k}</span>
             <i><b style={{ width: `${(v.gasto / max) * 100}%` }} /></i>
-            <em>{brl(v.gasto)}{v.cadastros ? <small> · {v.cadastros} cad. · {brl(v.gasto / v.cadastros)}</small> : null}</em>
+            <em>{brl(v.gasto)}{v.cadastros ? <small> · {v.cadastros} {termo.abrev} · {brl(v.gasto / v.cadastros)}</small> : null}</em>
           </li>
         ))}</ul>
       )}
@@ -78,7 +79,8 @@ function Barrinhas({ titulo, linhas, nome, brl }: { titulo: string; linhas: Queb
   )
 }
 
-export function PublicoDosConjuntos({ conjuntos, campanhas, quebras, contaId, brl, int, nomeDaPosicao, orcamento, ligadoDe, indo, alternar }: {
+export function PublicoDosConjuntos({ conjuntos, campanhas, quebras, contaId, brl, int, nomeDaPosicao, orcamento, ligadoDe, indo, alternar, termo = termoDoResultado('n') }: {
+  termo?: TermoDoResultado
   conjuntos: Conjunto[]; campanhas: Campanha[]; quebras: QuebraDoConjunto[]; contaId: string
   brl: (v: number) => string; int: (v: number) => string; nomeDaPosicao: (plataforma: string, posicao: string) => string
   orcamento: (c: Conjunto) => ReactNode
@@ -106,7 +108,7 @@ export function PublicoDosConjuntos({ conjuntos, campanhas, quebras, contaId, br
   return (
     <section className="aa-cartao pc">
       <header className="pc-topo">
-        <div><span className="rot">Público de cada conjunto</span><h3>Quem pode ver e quem se cadastrou</h3></div>
+        <div><span className="rot">Público de cada conjunto</span><h3>Quem pode ver e quem {termo.fez}</h3></div>
         <div className="pc-controles">
           <div className="aa-troca" role="group" aria-label="Quais conjuntos">
             {(['todos', 'ligados', 'desligados'] as const).map((f) => (
@@ -153,8 +155,8 @@ export function PublicoDosConjuntos({ conjuntos, campanhas, quebras, contaId, br
                       <div><dt>CPM</dt><dd>{brl(c.m.cpm)}</dd></div><div><dt>CTR do link</dt><dd>{c.m.ctrLink.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%</dd></div>
                       <div><dt>Cliques no link</dt><dd>{int(c.m.cliquesLink)}</dd></div><div><dt>Visitas à página</dt><dd>{int(c.m.lpv)}</dd></div>
                     </dl>
-                    <Barrinhas titulo="Idade e gênero" brl={brl} linhas={q.filter((x) => x.tipo === 'idade')} nome={(k) => { const [idade, g] = k.split('|'); return `${idade} · ${genero(g)}` }} />
-                    <Barrinhas titulo="Onde apareceu" brl={brl} linhas={q.filter((x) => x.tipo === 'posicao')} nome={(k) => { const [pl, po] = k.split('|'); return nomeDaPosicao(pl, po) }} />
+                    <Barrinhas termo={termo} titulo="Idade e gênero" brl={brl} linhas={q.filter((x) => x.tipo === 'idade')} nome={(k) => { const [idade, g] = k.split('|'); return `${idade} · ${genero(g)}` }} />
+                    <Barrinhas termo={termo} titulo="Onde apareceu" brl={brl} linhas={q.filter((x) => x.tipo === 'posicao')} nome={(k) => { const [pl, po] = k.split('|'); return nomeDaPosicao(pl, po) }} />
                   </div>
                   <footer>
                     <a href={`https://adsmanager.facebook.com/adsmanager/manage/adsets/edit?act=${contaId}&selected_adset_ids=${c.id}`} target="_blank" rel="noreferrer">Editar o público no Gerenciador <span aria-hidden="true">↗</span></a>

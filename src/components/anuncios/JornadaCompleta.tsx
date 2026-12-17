@@ -15,6 +15,7 @@ import type { SessaoTeeds } from '../../core/teeds/conta'
 import type { Anuncio, Metricas } from '../../core/teeds/anuncios'
 import { jornadaCompleta, nomeDoCanal, type PessoaDaJornada } from '../../core/teeds/central'
 import './jornada.css'
+import { termoDoResultado, type TermoDoResultado } from './termoDoResultado'
 
 const int = (v: number) => Math.round(v).toLocaleString('pt-BR')
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -188,7 +189,7 @@ export const DoAnuncioAoDinheiro = memo(function DoAnuncioAoDinheiro({ pessoas, 
       { nome: 'Viram o anúncio', dica: meta.alcance ? `Pessoas diferentes (Meta) · ${int(meta.impressoes)} vezes na tela` : 'Impressões (Meta)', n: meta.alcance || meta.impressoes, meta: true },
       { nome: 'Clicaram no link', dica: 'Cliques no link (Meta)', n: meta.cliquesLink, meta: true },
       { nome: 'Chegaram na página', dica: 'A página abriu (Meta)', n: meta.lpv, meta: true },
-      { nome: 'Se cadastraram', dica: 'Cadastros da Meta, como no Gerenciador', n: meta.cadastros, meta: true },
+      { nome: termoDoResultado(parceiro).fizeram, dica: `${termoDoResultado(parceiro).Varios} da Meta, como no Gerenciador`, n: meta.cadastros, meta: true },
     ] : []),
     // 05/11/2026, noite ("não temos que ter 2 números diferentes para o mesmo indicador"): no só anúncio o cadastro
     // é o da Meta (acima); a contagem própria da plataforma não aparece como um segundo número de cadastro
@@ -244,7 +245,7 @@ export const DoAnuncioAoDinheiro = memo(function DoAnuncioAoDinheiro({ pessoas, 
             )
           })}
         </ol>
-        <p className="aa-nota">{soAnuncio && meta ? 'Nas etapas da Meta (até os cadastros, como no Gerenciador), a % é quantos seguiram da etapa anterior. ' : ''}{acomp ? 'Da plataforma em diante, contam as pessoas que chegaram pelo link dos anúncios.' : 'Da plataforma em diante, a % é sobre os cadastros.'} Clique numa etapa para ver quem são. Comunidade conta desde 04/11.</p>
+        <p className="aa-nota">{soAnuncio && meta ? `Nas etapas da Meta (até os ${termoDoResultado(parceiro).varios}, como no Gerenciador), a % é quantos seguiram da etapa anterior. ` : ''}{acomp ? 'Da plataforma em diante, contam as pessoas que chegaram pelo link dos anúncios.' : 'Da plataforma em diante, a % é sobre os cadastros.'} Clique numa etapa para ver quem são. Comunidade conta desde 04/11.</p>
       </section>
 
       <section className="aa-cartao jc-leitura">

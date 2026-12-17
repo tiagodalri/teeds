@@ -31,6 +31,7 @@ import { Financeiro, ResumoFinanceiro } from './Financeiro'
 import { NumerosDoPeriodo } from './NumerosDoPeriodo'
 import { AvisoDoInterruptor, estaLigado, Interruptor, useLigaDesliga, type TipoDoItem } from './Interruptor'
 import { PublicoDosConjuntos } from './PublicoDosConjuntos'
+import { termoDoResultado, type TermoDoResultado } from './termoDoResultado'
 
 const brl = (v: number, casas = 2) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: casas, maximumFractionDigits: casas })
 const int = (v: number) => Math.round(v).toLocaleString('pt-BR')
@@ -127,7 +128,7 @@ const gancho = (m: Metricas) => razao(m.video3s, m.impressoes) * 100
 const retencao = (m: Metricas) => razao(m.thruplay, m.video3s) * 100
 
 /** O gráfico do dia a dia: barras do investimento, linhas dos cadastros. */
-function GraficoDoDia({ dias, origem, soMeta = false }: { dias: Array<{ dia: string; gasto: number; meta: number; nosso: number }>; origem: 'todos' | 'anuncios'; soMeta?: boolean }) {
+function GraficoDoDia({ dias, origem, soMeta = false, termo = termoDoResultado('n') }: { dias: Array<{ dia: string; gasto: number; meta: number; nosso: number }>; origem: 'todos' | 'anuncios'; soMeta?: boolean; termo?: TermoDoResultado }) {
   const [foco, setFoco] = useState<number | null>(null)
   // o desenho tem a largura real da caixa: o texto dos eixos fica sempre do mesmo tamanho
   const caixa = useRef<HTMLDivElement>(null)
@@ -151,7 +152,7 @@ function GraficoDoDia({ dias, origem, soMeta = false }: { dias: Array<{ dia: str
   const f = foco != null ? dias[foco] : null
   return (
     <div className="aa-grafico" ref={caixa}>
-      <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label="Investimento e cadastros por dia" onMouseLeave={() => setFoco(null)}>
+      <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label={`Investimento e ${termo.varios} por dia`} onMouseLeave={() => setFoco(null)}>
         {marcas.map((k) => (
           <g key={k}>
             <line x1={esq} x2={W - dir} y1={cima + altura * (1 - k)} y2={cima + altura * (1 - k)} className="aa-g-grade" />
@@ -172,15 +173,15 @@ function GraficoDoDia({ dias, origem, soMeta = false }: { dias: Array<{ dia: str
         {dias.map((d, i) => <circle key={d.dia} cx={xg(i)} cy={yc(d.meta)} r={foco === i ? 4.5 : 3} className="aa-g-ponto" />)}
       </svg>
       <div className="aa-g-legenda">
-        <span><i className="barra" />Investido</span><span><i className="meta" />Cadastros (como no Gerenciador)</span>{!soMeta && <span><i className="nosso" />{origem === 'anuncios' ? 'Acompanhados pessoa a pessoa' : 'Todos os cadastros do /n'}</span>}
-        {f && <b>{ddmm(f.dia)}: {brl(f.gasto)} · {int(f.meta)} {f.meta === 1 ? 'cadastro' : 'cadastros'} · {custo(f.gasto, f.meta)} cada{soMeta ? '' : ` · ${int(f.nosso)} ${origem === 'anuncios' ? 'acompanhados' : 'no /n'}`}</b>}
+        <span><i className="barra" />Investido</span><span><i className="meta" />{termo.Varios} (como no Gerenciador)</span>{!soMeta && <span><i className="nosso" />{origem === 'anuncios' ? 'Acompanhados pessoa a pessoa' : 'Todos os cadastros do /n'}</span>}
+        {f && <b>{ddmm(f.dia)}: {brl(f.gasto)} · {int(f.meta)} {f.meta === 1 ? termo.um : termo.varios} · {custo(f.gasto, f.meta)} cada{soMeta ? '' : ` · ${int(f.nosso)} ${origem === 'anuncios' ? 'acompanhados' : 'no /n'}`}</b>}
       </div>
     </div>
   )
 }
 
 /** Barras horizontais de uma quebra (idade, posicionamento, aparelho, estado). */
-function Barras({ titulo, linhas, nome }: { titulo: string; linhas: Quebra[]; nome: (q: Quebra) => string }) {
+function Barras({ titulo, linhas, nome, termo = termoDoResultado('n') }: { titulo: string; linhas: Quebra[]; nome: (q: Quebra) => string; termo?: TermoDoResultado }) {
   const juntas = new Map<string, { gasto: number; impressoes: number; cliquesLink: number; cadastros: number }>()
   for (const q of linhas) {
     const k = nome(q), j = juntas.get(k) ?? { gasto: 0, impressoes: 0, cliquesLink: 0, cadastros: 0 }
@@ -195,7 +196,7 @@ function Barras({ titulo, linhas, nome }: { titulo: string; linhas: Quebra[]; no
         <ul>
           {lista.map(([k, v]) => (
             <li key={k}>
-              <div><b>{k}</b><span>{brl(v.gasto)} · CTR {pc(razao(v.cliquesLink, v.impressoes) * 100)}{v.cadastros ? ` · ${int(v.cadastros)} cad.` : ''}</span></div>
+              <div><b>{k}</b><span>{brl(v.gasto)} · CTR {pc(razao(v.cliquesLink, v.impressoes) * 100)}{v.cadastros ? ` · ${int(v.cadastros)} ${termo.abrev}` : ''}</span></div>
               <i style={{ width: `${(v.gasto / max) * 100}%` }} />
             </li>
           ))}
@@ -319,6 +320,8 @@ export function AdminAnuncios({ sessao, api = API_DO_BANCO, apiEstudio = API_DO_
   // o topo escolheu um parceiro com conta: a tela vai para ela; e o topo sempre sabe qual conta está aberta
   useEffect(() => { if (parceiroDoTopo && parceiroDoTopo !== parceiro && contas.some((c) => c.codigo === parceiroDoTopo)) setParceiro(parceiroDoTopo) }, [parceiroDoTopo]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { aoTrocarConta?.(parceiro, contas.map((c) => c.codigo)) }, [parceiro]) // eslint-disable-line react-hooks/exhaustive-deps
+  // 17/12/2026: o resultado da Meta tem o nome do parceiro (no /v, contatos)
+  const termo = termoDoResultado(parceiro)
   const [periodo, setPeriodo] = useState<IdPeriodo>('lancamento')
   const [meta, setMeta] = useState<RespostaDaMeta | null>(null)
   // 09/11/2026: a cobrança da conta é lida uma vez e vai para o selo, o resumo do topo e a aba Financeiro
@@ -468,7 +471,7 @@ export function AdminAnuncios({ sessao, api = API_DO_BANCO, apiEstudio = API_DO_
     // só anúncio: o cadastro é o da Meta (o mesmo do Gerenciador). As etapas seguintes são de quem a plataforma
     // acompanha pessoa a pessoa, então o questionário não leva % sobre os da Meta (seria outra base)
     origem === 'anuncios'
-      ? { id: 'cad', dica: `Como no Gerenciador · ${total?.lpv ? `${pc(razao(cadMeta, total.lpv) * 100, 1)} de quem chegou na página` : 'cadastros da Meta'}`, nome: 'Cadastrados', valor: cadMeta, fonte: 'Meta', custo: cadMeta ? gasto / cadMeta : null, semTaxa: true }
+      ? { id: 'cad', dica: `Como no Gerenciador · ${total?.lpv ? `${pc(razao(cadMeta, total.lpv) * 100, 1)} de quem chegou na página` : `${termo.varios} da Meta`}`, nome: termo.fizeram, valor: cadMeta, fonte: 'Meta', custo: cadMeta ? gasto / cadMeta : null, semTaxa: true }
       : { id: 'cad', dica: 'Cadastro enviado', nome: 'Cadastrados', valor: etapasDoBanco?.cadastros ?? 0, fonte: 'Plataforma', custo: etapasDoBanco?.cadastros ? gasto / etapasDoBanco.cadastros : null, semTaxa: parcial },
     { id: 'que', dica: 'Inscrição completa',
       nome: 'Questionário respondido', valor: etapasDoBanco?.questionario ?? 0, fonte: 'Plataforma', custo: etapasDoBanco?.questionario ? gasto / etapasDoBanco.questionario : null, semTaxa: origem === 'anuncios' },
@@ -541,7 +544,7 @@ export function AdminAnuncios({ sessao, api = API_DO_BANCO, apiEstudio = API_DO_
       + (painel?.campanhas ?? []).filter((c) => ligado(c.status)).reduce((s, c) => s + c.orcDia, 0)
   }, [painel, orcNovo])
   // o custo comparado com o período anterior usa só os cadastros que vieram de anúncio, qualquer que seja a escolha da tela
-  const listaDeAlertas = useMemo(() => alertas(linhas, total, etapasDoBanco, anterior, total ? { agora: total.cadastros, antes: anterior?.meta?.cadastros ?? null } : null), [linhas, total, etapasDoBanco, anterior])
+  const listaDeAlertas = useMemo(() => alertas(linhas, total, etapasDoBanco, anterior, total ? { agora: total.cadastros, antes: anterior?.meta?.cadastros ?? null } : null, termo), [linhas, total, etapasDoBanco, anterior, termo])
   const dias = useMemo(() => {
     const mapa = new Map<string, { dia: string; gasto: number; meta: number; nosso: number }>()
     for (let d = new Date(`${de}T12:00:00`); iso(d) <= ate; d.setDate(d.getDate() + 1)) mapa.set(iso(d), { dia: iso(d), gasto: 0, meta: 0, nosso: 0 })
@@ -632,7 +635,7 @@ export function AdminAnuncios({ sessao, api = API_DO_BANCO, apiEstudio = API_DO_
     <div className="aa-origem">
       <div>
         <b>Quem entra na jornada</b>
-        <small>{origem === 'anuncios' ? 'Só quem chegou pelos anúncios: o cadastro é o da Meta e o resto é de quem a plataforma acompanha.' : `Todos os cadastros do /${parceiro}, de qualquer origem (anúncio, Instagram, link direto…).`}</small>
+        <small>{origem === 'anuncios' ? `Só quem chegou pelos anúncios: o ${termo.um} é o da Meta e o resto é de quem a plataforma acompanha.` : `Todos os cadastros do /${parceiro}, de qualquer origem (anúncio, Instagram, link direto…).`}</small>
       </div>
       <div className="aa-troca" role="group" aria-label="De onde vieram os cadastros">
         <button type="button" className={origem === 'anuncios' ? 'on' : ''} onClick={() => setOrigem('anuncios')}>Só os de anúncio</button>
@@ -766,7 +769,7 @@ export function AdminAnuncios({ sessao, api = API_DO_BANCO, apiEstudio = API_DO_
 
       {/* o resumo do período: antes uma frase, desde 09/11/2026 os cinco números do Gerenciador com a linha de cada dia */}
       {total && (
-        <NumerosDoPeriodo total={{ ...total, cadastros: cadDeAnuncio }} porDia={painel?.porDia ?? []} periodo={de === ate ? dataBr(de) : `${ddmm(de)} a ${ddmm(ate)}`}
+        <NumerosDoPeriodo termo={termo} total={{ ...total, cadastros: cadDeAnuncio }} porDia={painel?.porDia ?? []} periodo={de === ate ? dataBr(de) : `${ddmm(de)} a ${ddmm(ate)}`}
           alertas={qtdAlertas} verAlertas={() => setAba('geral')} brl={(v) => brl(v)} int={int} />
       )}
 
@@ -799,8 +802,8 @@ export function AdminAnuncios({ sessao, api = API_DO_BANCO, apiEstudio = API_DO_
 
           {painel && (
             <section className="aa-cartao">
-              <header><div><span className="rot">Dia a dia</span><h3>Investimento e cadastros</h3></div></header>
-              <GraficoDoDia dias={dias} origem={origem} soMeta={origem === 'anuncios'} />
+              <header><div><span className="rot">Dia a dia</span><h3>Investimento e {termo.varios}</h3></div></header>
+              <GraficoDoDia dias={dias} origem={origem} soMeta={origem === 'anuncios'} termo={termo} />
             </section>
           )}
 
@@ -820,7 +823,7 @@ export function AdminAnuncios({ sessao, api = API_DO_BANCO, apiEstudio = API_DO_
             </header>
             <Funil3D etapas={etapas} mostrarCusto={comCusto} />
             <p className="aa-nota">{origem === 'anuncios'
-                ? 'As etapas da Meta (viram, clicaram, chegaram e os cadastros) são as mesmas do Gerenciador, a cada minuto. Começaram o cadastro e do questionário em diante, a plataforma conta quem ela acompanha pessoa a pessoa, a cada 10 segundos.'
+                ? `As etapas da Meta (viram, clicaram, chegaram e os ${termo.varios}) são as mesmas do Gerenciador, a cada minuto. Começaram o cadastro e do questionário em diante, a plataforma conta quem ela acompanha pessoa a pessoa, a cada 10 segundos.`
                 : `As três primeiras etapas vêm da Meta, a cada minuto. As outras vêm da plataforma, a cada 10 segundos, com todos os cadastros do /${parceiro}, de anúncio ou não.`}</p>
           </section>
 
@@ -872,14 +875,14 @@ export function AdminAnuncios({ sessao, api = API_DO_BANCO, apiEstudio = API_DO_
                 <div><small>Custo por clique</small><b>{brl(total.cpcLink)}</b><span>no link do anúncio</span></div>
                 <div><small>Alcance</small><b>{int(total.alcance)}</b><span>pessoas · cada uma viu {dec(total.frequencia)} vezes</span></div>
                 <div><small>Página carregou</small><b>{pc(razao(total.lpv, total.cliquesLink) * 100, 1)}</b><span>{int(total.lpv)} de {int(total.cliquesLink)} cliques</span></div>
-                <div><small>Página → cadastro</small><b>{pc(razao(cadDeAnuncio, total.lpv) * 100, 1)}</b><span>{int(cadDeAnuncio)} cadastros de {int(total.lpv)} visitas</span></div>
+                <div><small>Página → {termo.um}</small><b>{pc(razao(cadDeAnuncio, total.lpv) * 100, 1)}</b><span>{int(cadDeAnuncio)} {termo.varios} de {int(total.lpv)} visitas</span></div>
               </div>
             </section>
           )}
           <section className="aa-cartao">
             <header><div><span className="rot">Comparado com {anteriorA(de, ate).de === anteriorA(de, ate).ate ? dataBr(anteriorA(de, ate).de) : `${dataBr(anteriorA(de, ate).de)} a ${dataBr(anteriorA(de, ate).ate)}`}</span><h3>Quanto custa cada passo</h3></div></header>
             {seletorDeOrigem}
-            <Custos atual={{ meta: total, banco: etapasDoBanco, comecou }} anterior={anterior} origem={origem} />
+            <Custos atual={{ meta: total, banco: etapasDoBanco, comecou }} anterior={anterior} origem={origem} termo={termo} />
           </section>
         </>
       )}
@@ -963,17 +966,17 @@ export function AdminAnuncios({ sessao, api = API_DO_BANCO, apiEstudio = API_DO_
 
       {aba === 'publico' && (!painel ? <p className="aa-vazio">{semChave ? 'O público aparece quando a conta for conectada.' : 'Carregando…'}</p> : (
         <>
-        <PublicoDosConjuntos conjuntos={painel.conjuntos} campanhas={painel.campanhas} quebras={painel.quebras.porConjunto ?? []} contaId={painel.conta.id}
+        <PublicoDosConjuntos termo={termo} conjuntos={painel.conjuntos} campanhas={painel.campanhas} quebras={painel.quebras.porConjunto ?? []} contaId={painel.conta.id}
           brl={(v) => brl(v)} int={int} nomeDaPosicao={(pl, po) => `${PLATAFORMA[pl] ?? pl} · ${POSICAO[po] ?? po.replace(/_/g, ' ')}`}
           orcamento={(c) => <OrcamentoDoConjunto conjunto={c} campanha={campanhaPorId.get(c.campanhaId) ?? null} anuncios={qtdPorConjunto.get(c.id) ?? 1} valorNovo={orcNovo[c.id]} moeda={painel.conta.moeda} salvar={(v) => salvarOrcamento(c.id, v)} />}
           ligadoDe={liga.ligadoDe} indo={liga.indo} alternar={alternarItem} />
         <section className="aa-cartao">
           <header><div><span className="rot">Todos os conjuntos juntos</span><h3>A conta inteira</h3></div></header>
           <div className="aa-quebras">
-            <Barras titulo="Idade e gênero" linhas={painel.quebras.idadeGenero} nome={(q) => `${q.age} · ${q.gender === 'male' ? 'Homens' : q.gender === 'female' ? 'Mulheres' : 'Outros'}`} />
-            <Barras titulo="Onde apareceu" linhas={painel.quebras.posicionamento} nome={(q) => `${PLATAFORMA[String(q.publisher_platform)] ?? q.publisher_platform} · ${POSICAO[String(q.platform_position)] ?? String(q.platform_position).replace(/_/g, ' ')}`} />
-            <Barras titulo="Aparelho" linhas={painel.quebras.aparelho} nome={(q) => APARELHO[String(q.device_platform)] ?? String(q.device_platform)} />
-            <Barras titulo="Estados" linhas={painel.quebras.regiao} nome={(q) => String(q.region)} />
+            <Barras termo={termo} titulo="Idade e gênero" linhas={painel.quebras.idadeGenero} nome={(q) => `${q.age} · ${q.gender === 'male' ? 'Homens' : q.gender === 'female' ? 'Mulheres' : 'Outros'}`} />
+            <Barras termo={termo} titulo="Onde apareceu" linhas={painel.quebras.posicionamento} nome={(q) => `${PLATAFORMA[String(q.publisher_platform)] ?? q.publisher_platform} · ${POSICAO[String(q.platform_position)] ?? String(q.platform_position).replace(/_/g, ' ')}`} />
+            <Barras termo={termo} titulo="Aparelho" linhas={painel.quebras.aparelho} nome={(q) => APARELHO[String(q.device_platform)] ?? String(q.device_platform)} />
+            <Barras termo={termo} titulo="Estados" linhas={painel.quebras.regiao} nome={(q) => String(q.region)} />
           </div>
         </section>
         </>
@@ -1256,7 +1259,7 @@ function TextoDoAnuncio({ a, marcado }: { a: Anuncio; marcado: boolean }) {
           {c.marcacoes ? <code>{c.marcacoes.split('&').map((par, i) => <span key={i}>{i ? '&' : ''}{par}</span>)}</code> : <em className="aa-mudo">Sem marcação no link</em>}
         </section>
       )}
-      {!marcado && <p className="aa-aviso">Este anúncio não tem a marcação utm_content={'{{ad.id}}'} no link: os cadastros dele contam (são os da Meta), mas a plataforma não consegue seguir essas pessoas até o depósito.</p>}
+      {!marcado && <p className="aa-aviso">Este anúncio não tem a marcação utm_content={'{{ad.id}}'} no link: os resultados dele contam (são os da Meta), mas a plataforma não consegue seguir essas pessoas até o depósito.</p>}
     </div>
   )
 }
@@ -1336,10 +1339,10 @@ function AnuncioAberto({ a, fechar, sessao, api, parceiro, de, ate, nosso, campa
         {!det && !erro && <p className="aa-vazio">Carregando o dia a dia…</p>}
         {det && (
           <>
-            <section><h4>Dia a dia</h4><GraficoDoDia dias={dias} origem="anuncios" soMeta /></section>
+            <section><h4>Dia a dia</h4><GraficoDoDia dias={dias} origem="anuncios" soMeta termo={termoDoResultado(parceiro)} /></section>
             <div className="aa-quebras dupla">
-              <Barras titulo="Idade e gênero" linhas={det.idadeGenero} nome={(q) => `${q.age} · ${q.gender === 'male' ? 'Homens' : q.gender === 'female' ? 'Mulheres' : 'Outros'}`} />
-              <Barras titulo="Onde apareceu" linhas={det.posicionamento} nome={(q) => `${PLATAFORMA[String(q.publisher_platform)] ?? q.publisher_platform} · ${POSICAO[String(q.platform_position)] ?? String(q.platform_position).replace(/_/g, ' ')}`} />
+              <Barras termo={termoDoResultado(parceiro)} titulo="Idade e gênero" linhas={det.idadeGenero} nome={(q) => `${q.age} · ${q.gender === 'male' ? 'Homens' : q.gender === 'female' ? 'Mulheres' : 'Outros'}`} />
+              <Barras termo={termoDoResultado(parceiro)} titulo="Onde apareceu" linhas={det.posicionamento} nome={(q) => `${PLATAFORMA[String(q.publisher_platform)] ?? q.publisher_platform} · ${POSICAO[String(q.platform_position)] ?? String(q.platform_position).replace(/_/g, ' ')}`} />
             </div>
           </>
         )}
