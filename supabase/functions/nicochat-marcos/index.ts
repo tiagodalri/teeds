@@ -152,6 +152,7 @@ async function aoContar() {
     vistos.add(f.telefone)
     await eventosDoLead(f).catch((e) => console.error('meta', e))
   }
+  await ftdsDaPlataforma('n').catch((e) => console.error('ftds', e))
   let n = 0
   for (const x of linhas) {
     try {
@@ -201,6 +202,15 @@ async function paraMeta(evento: 'Lead' | 'SubmitApplication' | 'Purchase', f: Re
     const velha = ((await banco(`meta_conversoes?marca=eq.globalfly&parceiro=eq.v&event_id=eq.Purchase-wpp-${f.telefone}&select=id`).catch(() => [])) as any[])[0]
     if (velha) return
   }
+  // 17/12/2026 (Tiago: "não passar esses dados de cadastros por fora para o Facebook"): no /n a Compra do WhatsApp só vai de quem
+  // veio de anúncio (a 1ª mensagem ou o clique do quiz apontam o anúncio). E não vai se a mesma pessoa já foi pela plataforma.
+  if (doSite && parceiro === 'n') {
+    if (!f.anuncio) return
+    if (a?.user_id) {
+      const pelaPlataforma = ((await banco(`meta_conversoes?marca=eq.globalfly&parceiro=eq.n&event_id=eq.Purchase-ftd-u-${a.user_id}&select=id`).catch(() => [])) as any[])[0]
+      if (pelaPlataforma) return
+    }
+  }
   const ins = await banco('meta_conversoes?select=id&on_conflict=marca,parceiro,event_id', 'POST',
     { marca: 'globalfly', parceiro, evento, event_id: eventId, lead_id: null, detalhe: f.anuncio ? `anuncio ${f.anuncio}` : 'whatsapp' },
     { Prefer: 'return=representation,resolution=ignore-duplicates' }).catch(() => null) as any[] | null
@@ -235,9 +245,61 @@ async function paraMeta(evento: 'Lead' | 'SubmitApplication' | 'Purchase', f: Re
     await anotar(r.ok ? 'enviado' : 'erro', r.ok ? null : (d?.error?.message ?? `HTTP ${r.status}`))
   } catch (e) { await anotar('erro', (e as Error).message) }
 }
+/**
+ * 17/12/2026, etapa 2 (Naor): o 1º depósito real feito direto na plataforma também vira Compra do site, MAS só de quem chegou por
+ * anúncio (Tiago: "eu preciso saber isoladamente o resultado que aquela campanha em específico gerou... não passar esses dados de
+ * cadastros por fora para o Facebook"). A lista e a regra estão no banco (meta_ftds_da_plataforma): Instagram, Google, link,
+ * direto e sem rastro ficam de fora, e quem tem FTD pelo WhatsApp vai pelo outro caminho. Uma vez por pessoa
+ * (Purchase-ftd-u-<user_id>); não vai se o mesmo telefone já foi como Compra do WhatsApp.
+ */
+async function ftdsDaPlataforma(parceiro: 'n') {
+  const lista = (await rpc('meta_ftds_da_plataforma', { p_parceiro: parceiro }).catch((e) => { console.error('ftds', e); return [] })) as any[]
+  if (!lista?.length) return 0
+  const { chave, pixel } = await chaveDaMeta(parceiro)
+  let n = 0
+  for (const x of lista) {
+    const tel = digitos(x.telefone)
+    if (tel) {
+      const pelaConversa = ((await banco(`meta_conversoes?marca=eq.globalfly&parceiro=eq.${parceiro}&event_id=in.(Purchase-ftd-${tel},Purchase-wpp-${tel})&select=id`).catch(() => [])) as any[])[0]
+      if (pelaConversa) continue
+    }
+    const eventId = `Purchase-ftd-u-${x.user_id}`
+    const ins = await banco('meta_conversoes?select=id&on_conflict=marca,parceiro,event_id', 'POST',
+      { marca: 'globalfly', parceiro, evento: 'Purchase', event_id: eventId, lead_id: null, detalhe: `plataforma ${x.canal}${x.campanha ? ` · ${x.campanha}` : ''}`.slice(0, 300) },
+      { Prefer: 'return=representation,resolution=ignore-duplicates' }).catch(() => null) as any[] | null
+    const linha = ins?.[0]
+    if (!linha) continue                                               // já foi
+    const anotar = (situacao: string, detalhe: string | null) => banco(`meta_conversoes?id=eq.${linha.id}`, 'PATCH', { situacao, ...(detalhe ? { detalhe: detalhe.slice(0, 300) } : {}) }, { Prefer: 'return=minimal' }).catch(() => null)
+    if (!chave || !pixel) { await anotar('sem-chave', null); continue }
+    const user_data: Record<string, unknown> = { country: [await sha256('br')], external_id: [await sha256(String(x.visitante || x.user_id))] }
+    if (x.email) user_data.em = [await sha256(String(x.email))]
+    if (tel) user_data.ph = [await sha256(tel)]
+    const partes = String(x.nome ?? '').trim().split(/\s+/).map((p) => p.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z]/g, ''))
+    if (partes[0]) user_data.fn = [await sha256(partes[0])]
+    if (partes.length > 1 && partes.at(-1)) user_data.ln = [await sha256(partes.at(-1)!)]
+    const nav = x.visitante ? ((await banco(`meta_visitantes?marca=eq.globalfly&parceiro=eq.${parceiro}&visitante=eq.${encodeURIComponent(String(x.visitante))}&select=fbp,fbc,ip,ua,pagina`).catch(() => [])) as any[])[0] : null
+    if (nav?.fbp) user_data.fbp = nav.fbp
+    if (nav?.fbc) user_data.fbc = nav.fbc
+    if (nav?.ip) user_data.client_ip_address = nav.ip
+    if (nav?.ua) user_data.client_user_agent = nav.ua
+    const valor = Math.round(Number(x.valor) * 100) / 100
+    const evt = {
+      event_name: 'Purchase', event_time: Math.floor(new Date(x.deposito_em).getTime() / 1000), event_id: eventId, action_source: 'website',
+      event_source_url: nav?.pagina || `https://globalflytrade.com/${parceiro}/`, user_data,
+      custom_data: { value: valor > 0 ? valor : 20, currency: /^[A-Z]{3}$/.test(String(x.moeda)) ? x.moeda : 'USD', content_name: 'ftd', canal: 'plataforma', ...(x.anuncio ? { anuncio: String(x.anuncio) } : {}) },
+    }
+    try {
+      const r = await fetch(`${GRAPH}/${pixel}/events?access_token=${encodeURIComponent(chave)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: [evt] }) })
+      const d = await r.json().catch(() => ({}))
+      await anotar(r.ok ? 'enviado' : 'erro', r.ok ? null : (d?.error?.message ?? `HTTP ${r.status}`))
+      if (r.ok) n++
+    } catch (e) { await anotar('erro', (e as Error).message) }
+  }
+  return n
+}
 /** Os passos que o lead já deu e que a Meta ainda não recebeu (o depósito vem do atendimento: print aprovado). */
 async function eventosDoLead(f: Record<string, any>) {
-  const a = ((await banco(`wpp_atendimento?telefone=eq.${f.telefone}&select=print_aprovado_em,teste_sem_conta,email,email_informado`).catch(() => [])) as any[])[0] ?? null
+  const a = ((await banco(`wpp_atendimento?telefone=eq.${f.telefone}&select=print_aprovado_em,teste_sem_conta,email,email_informado,user_id`).catch(() => [])) as any[])[0] ?? null
   if (a?.teste_sem_conta) return                                       // o número de teste do Tiago não vai à Meta
   await paraMeta('Lead', f, f.etapa1_em ?? f.primeira_msg_em)
   if (f.etapa2_em) await paraMeta('SubmitApplication', f, f.etapa2_em)
