@@ -55,11 +55,13 @@ const json = (corpo: unknown, status = 200) => new Response(JSON.stringify(corpo
 // conta de anúncios e pixel de cada parceiro (o pixel é o mesmo de captura.js)
 // 03/11/2026: a conta antiga do Victor (CA Victor Cordeiro Real) era de ações passadas; a nova vem de um
 // login novo e é escolhida na tela (contaDe). Sem ela, o /v não mostra os números da ponte da conta antiga.
-const CONTAS: Record<string, Record<string, { conta: string; pixel: string; semPonte?: boolean }>> = {
+// 17/12/2026: resultado 'contato' = o resultado do parceiro é o Contato do pixel (o clique no botão do WhatsApp do /v),
+// não o cadastro. A ponte já trocava; com a chave, sem isto o Funil do Victor mostrava 8 em vez de 250+.
+const CONTAS: Record<string, Record<string, { conta: string; pixel: string; semPonte?: boolean; resultado?: 'contato' }>> = {
   // 08/11/2026: o /v novo era a GF Victor (portfólio Multichapas, login da Melissa).
   // 08/12/2026: o /v anuncia pela Conta 10 - BENNZ MOTORS (BM Victor Cordeiro) com o Pixel - Cordeiro VELOC;
   // sem chave, lê a ponte do conector "Meta ADS - Victor BM"
-  globalfly: { n: { conta: '977357031377237', pixel: '1625935188283999' }, v: { conta: '1538069457020766', pixel: '1196194908529846' } },
+  globalfly: { n: { conta: '977357031377237', pixel: '1625935188283999' }, v: { conta: '1538069457020766', pixel: '1196194908529846', resultado: 'contato' } },
 }
 
 // A conta do Naor tem outras campanhas (o quiz da Universidade Trading): só entram as da GlobalFly
@@ -71,7 +73,7 @@ const rest = (caminho: string, init: RequestInit = {}) => fetch(`${SUPABASE_URL}
   headers: { apikey: SERVICO, Authorization: `Bearer ${SERVICO}`, 'Content-Type': 'application/json', ...(init.headers ?? {}) },
 })
 
-type Conta = { conta: string; pixel: string; semPonte?: boolean; contaNome?: string; pixelNome?: string; pagina?: string; paginaNome?: string; instagram?: string; usuario?: string }
+type Conta = { conta: string; pixel: string; semPonte?: boolean; resultado?: 'contato'; contaNome?: string; pixelNome?: string; pagina?: string; paginaNome?: string; instagram?: string; usuario?: string }
 /** A conta escolhida na tela (Administração › Anúncios) por cima da do código. */
 async function contaDe(marca: string, parceiro: string): Promise<Conta | null> {
   const base = CONTAS[marca]?.[parceiro]
@@ -108,11 +110,12 @@ const acao = (lista: any[] | undefined, ...tipos: string[]) => {
 // pela atribuição dele (hoje: clique de 7 dias; o NB1 Aberto também visualização de 1 dia). Sem isto a API usa a
 // janela padrão da conta e o número pode sair diferente do Gerenciador.
 const UNIFICADO = { use_unified_attribution_setting: 'true' }
-const CAMPOS = 'spend,impressions,reach,frequency,clicks,inline_link_clicks,inline_link_click_ctr,ctr,cpc,cpm,cost_per_inline_link_click,actions,'
+// conversions: o Contato do site vem só aqui (contact_website), não em actions (17/12/2026)
+const CAMPOS = 'spend,impressions,reach,frequency,clicks,inline_link_clicks,inline_link_click_ctr,ctr,cpc,cpm,cost_per_inline_link_click,actions,conversions,'
   + 'video_play_actions,video_thruplay_watched_actions,video_p25_watched_actions,video_p50_watched_actions,video_p75_watched_actions,video_p95_watched_actions,video_p100_watched_actions'
 
 /** As métricas de uma linha da Meta, com nomes nossos. */
-function metricas(r: any) {
+function metricas(r: any, contato = false) {
   const a = r.actions as any[] | undefined
   const gasto = n(r.spend), impressoes = n(r.impressions), cliquesLink = n(r.inline_link_clicks)
   return {
@@ -121,7 +124,9 @@ function metricas(r: any) {
     lpv: acao(a, 'landing_page_view', 'omni_landing_page_view'),
     viewContent: acao(a, 'offsite_conversion.fb_pixel_view_content', 'omni_view_content', 'view_content'),
     leads: acao(a, 'offsite_conversion.fb_pixel_lead', 'lead', 'onsite_web_lead'),
-    cadastros: acao(a, 'offsite_conversion.fb_pixel_complete_registration', 'omni_complete_registration', 'complete_registration'),
+    cadastros: contato
+      ? acao(r.conversions, 'contact_website', 'contact_total', 'contact') || acao(a, 'offsite_conversion.fb_pixel_contact', 'contact_website', 'contact_total', 'omni_contact')
+      : acao(a, 'offsite_conversion.fb_pixel_complete_registration', 'omni_complete_registration', 'complete_registration'),
     eventosProprios: acao(a, 'offsite_conversion.fb_pixel_custom'),
     engajamento: acao(a, 'post_engagement'), reacoes: acao(a, 'post_reaction'), comentarios: acao(a, 'comment'),
     compartilhamentos: acao(a, 'post'), salvos: acao(a, 'onsite_conversion.post_save'),
@@ -202,6 +207,7 @@ function alvo(t: any) {
 }
 
 async function painel(chave: string, cfg: Conta, de: string, ate: string) {
+  const ct = cfg.resultado === 'contato'
   const act = `act_${cfg.conta}`
   const tr = JSON.stringify({ since: de, until: ate })
   const ins = (extra: Record<string, string>) => graph(chave, `${act}/insights`, { time_range: tr, fields: CAMPOS, limit: '500', filtering: SO_GF, ...UNIFICADO, ...extra })
@@ -237,16 +243,16 @@ async function painel(chave: string, cfg: Conta, de: string, ate: string) {
         .then((l) => ({ ok: true as const, l })).catch((e) => ({ ok: false as const, erro: (e as Error).message }))
       : Promise.resolve({ ok: true as const, l: [] as any[] }),
     // 09/11/2026: quem viu e quem se cadastrou em cada conjunto (a aba Público abre conjunto por conjunto)
-    talvez('Idade e gênero por conjunto', ins({ level: 'adset', fields: 'adset_id,spend,impressions,inline_link_clicks,actions', breakdowns: 'age,gender' }), []),
-    talvez('Posicionamentos por conjunto', ins({ level: 'adset', fields: 'adset_id,spend,impressions,inline_link_clicks,actions', breakdowns: 'publisher_platform,platform_position' }), []),
+    talvez('Idade e gênero por conjunto', ins({ level: 'adset', fields: 'adset_id,spend,impressions,inline_link_clicks,actions,conversions', breakdowns: 'age,gender' }), []),
+    talvez('Posicionamentos por conjunto', ins({ level: 'adset', fields: 'adset_id,spend,impressions,inline_link_clicks,actions,conversions', breakdowns: 'publisher_platform,platform_position' }), []),
   ])
 
   const gf = new Set(campanhas.map((c: any) => c.id))
   const conjuntosGf = conjuntos.filter((c: any) => gf.has(c.campaign_id)), anunciosGf = anuncios.filter((a: any) => gf.has(a.campaign_id))
-  const mapa = (l: any[], campo: string) => new Map(l.map((r) => [String(r[campo]), metricas(r)]))
+  const mapa = (l: any[], campo: string) => new Map(l.map((r) => [String(r[campo]), metricas(r, ct)]))
   const mCamp = mapa(porCampanha, 'campaign_id'), mConj = mapa(porConjunto, 'adset_id'), mAd = mapa(porAnuncio, 'ad_id')
   const rank = new Map(porAnuncio.map((r: any) => [String(r.ad_id), { qualidade: RANKING[r.quality_ranking] ?? '', engajamento: RANKING[r.engagement_rate_ranking] ?? '', conversao: RANKING[r.conversion_rate_ranking] ?? '' }]))
-  const vazio = limpar(metricas({}))
+  const vazio = limpar(metricas({}, ct))
   // só entra na lista o que existiu no período: entregou, está no ar ou foi criado dentro dele
   const doPeriodo = (m: any, status: string, criado?: string) => m?._ok || VIVOS.has(status) || (criado && criado.slice(0, 10) >= de)
   const stConj = new Map<string, string>(conjuntosGf.map((c: any) => [String(c.id), String(c.effective_status ?? '')]))
@@ -260,15 +266,15 @@ async function painel(chave: string, cfg: Conta, de: string, ate: string) {
     }
   }
 
-  const quebra = (l: any[], chaves: string[]) => l.map((r) => ({ ...Object.fromEntries(chaves.map((k) => [k, String(r[k] ?? '')])), ...limpar(metricas(r)) }))
+  const quebra = (l: any[], chaves: string[]) => l.map((r) => ({ ...Object.fromEntries(chaves.map((k) => [k, String(r[k] ?? '')])), ...limpar(metricas(r, ct)) }))
     .sort((a, b) => b.gasto - a.gasto)
 
   return {
     conta: { id: cfg.conta, nome: conta?.name ?? '', moeda: conta?.currency ?? 'BRL', status: n(conta?.account_status), gastoTotal: n(conta?.amount_spent) / 100,
              saldo: n(conta?.balance) / 100, limite: n(conta?.spend_cap) / 100, fuso: conta?.timezone_name ?? '', motivo: n(conta?.disable_reason) },
     periodo: { de, ate },
-    total: total[0] ? limpar(metricas(total[0])) : vazio,
-    porDia: porDia.map((r: any) => ({ dia: r.date_start, ...limpar(metricas(r)) })),
+    total: total[0] ? limpar(metricas(total[0], ct)) : vazio,
+    porDia: porDia.map((r: any) => ({ dia: r.date_start, ...limpar(metricas(r, ct)) })),
     campanhas: campanhas.map((c: any) => ({ c, m: mCamp.get(c.id) })).filter(({ c, m }) => doPeriodo(m, c.effective_status, c.created_time)).map(({ c, m }) => ({
       id: c.id, nome: c.name, status: c.effective_status, ligado: c.status === 'ACTIVE', objetivo: c.objective, orcDia: n(c.daily_budget) / 100, orcTotal: n(c.lifetime_budget) / 100,
       inicio: c.start_time ?? null, fim: c.stop_time ?? null, lance: c.bid_strategy ?? null, m: m ? limpar(m) : vazio,
@@ -294,7 +300,7 @@ async function painel(chave: string, cfg: Conta, de: string, ate: string) {
       // só o que a tela usa por conjunto, para a resposta não crescer demais
       porConjunto: [...(idadeConj as any[]).map((r) => ({ tipo: 'idade', conjunto: String(r.adset_id), chave: `${r.age}|${r.gender}`, r })),
         ...(posConj as any[]).map((r) => ({ tipo: 'posicao', conjunto: String(r.adset_id), chave: `${r.publisher_platform}|${r.platform_position}`, r }))]
-        .map(({ tipo, conjunto, chave, r }) => { const m = metricas(r); return { tipo, conjunto, chave, gasto: m.gasto, impressoes: m.impressoes, cliquesLink: m.cliquesLink, cadastros: m.cadastros } })
+        .map(({ tipo, conjunto, chave, r }) => { const m = metricas(r, ct); return { tipo, conjunto, chave, gasto: m.gasto, impressoes: m.impressoes, cliquesLink: m.cliquesLink, cadastros: m.cadastros } })
         .filter((x) => x.gasto > 0 || x.cadastros > 0),
     },
     pixel: pixel.ok
@@ -370,7 +376,8 @@ async function daPonte(marca: string, parceiro: string, de: string, ate: string,
   }
 }
 
-async function anuncio(chave: string, cfg: { conta: string }, id: string, de: string, ate: string) {
+async function anuncio(chave: string, cfg: Conta, id: string, de: string, ate: string) {
+  const ct = cfg.resultado === 'contato'
   const tr = JSON.stringify({ since: de, until: ate })
   const filtro = JSON.stringify([{ field: 'ad.id', operator: 'EQUAL', value: id }])
   const ins = (extra: Record<string, string>) => graph(chave, `act_${cfg.conta}/insights`, { time_range: tr, fields: CAMPOS, level: 'ad', filtering: filtro, limit: '500', ...UNIFICADO, ...extra })
@@ -378,9 +385,9 @@ async function anuncio(chave: string, cfg: { conta: string }, id: string, de: st
     ins({ time_increment: '1' }), ins({ breakdowns: 'age,gender' }).catch(() => []), ins({ breakdowns: 'publisher_platform,platform_position' }).catch(() => []),
   ])
   return {
-    porDia: porDia.map((r: any) => ({ dia: r.date_start, ...limpar(metricas(r)) })),
-    idadeGenero: idadeGenero.map((r: any) => ({ age: r.age, gender: r.gender, ...limpar(metricas(r)) })),
-    posicionamento: posicionamento.map((r: any) => ({ publisher_platform: r.publisher_platform, platform_position: r.platform_position, ...limpar(metricas(r)) })),
+    porDia: porDia.map((r: any) => ({ dia: r.date_start, ...limpar(metricas(r, ct)) })),
+    idadeGenero: idadeGenero.map((r: any) => ({ age: r.age, gender: r.gender, ...limpar(metricas(r, ct)) })),
+    posicionamento: posicionamento.map((r: any) => ({ publisher_platform: r.publisher_platform, platform_position: r.platform_position, ...limpar(metricas(r, ct)) })),
   }
 }
 
@@ -598,7 +605,8 @@ Deno.serve(async (req) => {
     // o funil ao vivo: só o total do período, uma consulta (a tela pede a cada minuto)
     if (d.acao === 'resumo') {
       const l = await graph(chave, `act_${cfg.conta}/insights`, { time_range: JSON.stringify({ since: de, until: ate }), fields: CAMPOS, level: 'account', filtering: SO_GF, ...UNIFICADO }, 1)
-      return json({ total: l[0] ? limpar(metricas(l[0])) : limpar(metricas({})), em: new Date().toISOString() })
+      const ct = cfg.resultado === 'contato'
+      return json({ total: l[0] ? limpar(metricas(l[0], ct)) : limpar(metricas({}, ct)), em: new Date().toISOString() })
     }
     if (d.acao === 'anuncio') {
       const id = String(d.id ?? '')
