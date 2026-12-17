@@ -141,7 +141,17 @@ async function aoContar() {
   const linhas = await banco(`wpp_funil?atualizado_em=gte.${desde}&user_ns=not.is.null&or=(msgs_contadas_em.is.null,msgs_contadas_em.lt.${corte})&select=telefone,user_ns&limit=40`) as any[]
   // os passos que ainda não foram à Meta (inclui o depósito, que o atendimento aprova fora desta função)
   const semana = new Date(Date.now() - 7 * 864e5).toISOString()
-  for (const f of (await banco(`wpp_funil?criado_em=gte.${semana}&select=*&limit=200`).catch(() => [])) as any[]) await eventosDoLead(f).catch((e) => console.error('meta', e))
+  // 17/12/2026: primeiro quem teve o depósito aprovado na semana (antes o limite de 200 deixava FTDs de fora: 297 conversas
+  // na semana e 2 Compras nunca foram), depois as conversas mais recentes
+  const ftds = ((await banco(`wpp_atendimento?print_aprovado_em=gte.${semana}&select=telefone&limit=300`).catch(() => [])) as any[]).map((x) => x.telefone).filter((t) => /^\d{8,15}$/.test(String(t)))
+  const vistos = new Set<string>()
+  const dosFtds = ftds.length ? (await banco(`wpp_funil?telefone=in.(${ftds.join(',')})&select=*`).catch(() => [])) as any[] : []
+  const recentes = (await banco(`wpp_funil?criado_em=gte.${semana}&select=*&order=atualizado_em.desc&limit=200`).catch(() => [])) as any[]
+  for (const f of [...dosFtds, ...recentes]) {
+    if (vistos.has(f.telefone)) continue
+    vistos.add(f.telefone)
+    await eventosDoLead(f).catch((e) => console.error('meta', e))
+  }
   let n = 0
   for (const x of linhas) {
     try {
