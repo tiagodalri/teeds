@@ -4,7 +4,7 @@
 */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  FORMAS, ROTULO_TIPO, dataCurta, ehEntrada, ehOperacional, fonteDe, fontesPagadoras, hoje, reais, regraDoPagamento, somarMeses,
+  FORMAS, ROTULO_TIPO, dataCurta, ehEntrada, ehOperacional, fonteDe, fontesPagadoras, hoje, partesDe, pessoasDaPartilha, reais, regraDoPagamento, somarMeses,
   type Anexo, type DadosFin, type FinApi, type Lancamento, type NovoLancamento, type TipoLancamento,
 } from '../../core/teeds/financeiro'
 import { Campo, Interruptor, Janela, Segmentado, escreverValor, lerValor } from './ui'
@@ -44,6 +44,9 @@ export function EditorLancamento({ api, dados, lancamento, rascunho, podeEditar,
   const contasAtivas = dados.contas.filter((c) => c.ativo || c.id === l?.conta_id)
   const [conta, setConta] = useState(l?.conta_id ?? contasAtivas[0]?.id ?? '')
   const [socio, setSocio] = useState<string>(l?.socio_id ?? rascunho?.socio_id ?? '')
+  // 18/12/2026: aporte/retirada de parceiro que não é sócio (o Naor): socio_id vazio e pago_por = código dele
+  const [parceiro, setParceiro] = useState<string>((l && (l.tipo === 'aporte' || l.tipo === 'retirada') ? l.pago_por : !l && (rascunho?.tipo === 'aporte' || rascunho?.tipo === 'retirada') ? rascunho?.pago_por : '') ?? '')
+  const parceirosDoAcerto = useMemo(() => [...pessoasDaPartilha(dados).values()].filter((x) => !x.socio).map((x) => ({ codigo: x.quem.slice(2), nome: x.nome, cor: x.cor })), [dados])
   // fonte pagadora da despesa: 'caixa', 's:<sócio>' ou 'p:<parceiro>' (as regras estão em regraDoPagamento)
   const [fonte, setFonte] = useState(l && l.tipo === 'despesa' ? fonteDe(l) : 'caixa')
   // devolução: o parceiro que devolveu
@@ -93,8 +96,9 @@ export function EditorLancamento({ api, dados, lancamento, rascunho, podeEditar,
   const trocarTipo = (t: TipoLancamento) => {
     setTipo(t)
     if (ehEntrada(t) !== entrada) setCategoria('')
-    if (!ehOperacional(t) && !socio && sociosAtivos[0]) setSocio(sociosAtivos[0].id)
+    if (!ehOperacional(t) && !socio && !parceiro && sociosAtivos[0]) setSocio(sociosAtivos[0].id)
     if (ehOperacional(t) && !ehOperacional(tipo)) setSocio('')
+    if (t !== 'aporte' && t !== 'retirada' && parceiro) { setParceiro(''); if (!ehOperacional(t) && sociosAtivos[0]) setSocio(sociosAtivos[0].id) }
   }
 
   // o que a repetição vai criar, para a pessoa ver antes de salvar
@@ -106,12 +110,18 @@ export function EditorLancamento({ api, dados, lancamento, rascunho, podeEditar,
     return { n, parcela, ultima, fim: somarMeses(base, n - 1) }
   }, [novo, repeticao, valor, vezes, base])
 
+  const parceiroNoAcerto = (tipo === 'aporte' || tipo === 'retirada') && !!parceiro
+  const partesDoParceiro = (codigo: string) => dados.projetos.filter((x) => x.ativo).flatMap((pr) => {
+    const pct = partesDe(dados, pr.id).find((x) => x.quem === `p:${codigo}`)?.percentual
+    return pct ? [`${pct.toLocaleString('pt-BR')}% do ${pr.nome}`] : []
+  }).join(' · ')
+
   const validar = (): string | null => {
     if (!valor || valor <= 0) return 'Informe o valor.'
     if (!descricao.trim()) return 'Escreva uma descrição.'
     if (!base) return 'Informe a data.'
     if (pago && !pagoEm) return 'Informe a data do pagamento.'
-    if (!operacional && !socio) return 'Escolha o sócio.'
+    if (!operacional && !socio && !(parceiro && (tipo === 'aporte' || tipo === 'retirada'))) return tipo === 'aporte' || tipo === 'retirada' ? 'Escolha quem.' : 'Escolha o sócio.'
     if (tipo === 'devolucao' && !devolveu) return 'Escolha quem devolveu.'
     if (fixo && !parceiroDoProjetoEscolhido) return 'Escolha o projeto.'
     return null
@@ -130,9 +140,9 @@ export function EditorLancamento({ api, dados, lancamento, rascunho, podeEditar,
         categoria_id: operacional ? categoria || null : null,
         projeto_id: projeto || null,
         conta_id: noBolso || fora ? null : conta || null,
-        socio_id: tipo === 'despesa' ? regra.socio_id : socio || null,
+        socio_id: tipo === 'despesa' ? regra.socio_id : parceiroNoAcerto ? null : socio || null,
         pago_fora: fora,
-        pago_por: tipo === 'despesa' ? regra.pago_por : tipo === 'devolucao' ? devolveu || null : null,
+        pago_por: tipo === 'despesa' ? regra.pago_por : tipo === 'devolucao' ? devolveu || null : parceiroNoAcerto ? parceiro : null,
         contraparte: contraparte.trim() || null, forma: forma || null, observacoes: obs.trim() || null,
         valor_usd: usdTxt.trim() ? lerValor(usdTxt) : null,
         competencia: tipo !== 'devolucao' && competencia ? `${competencia}-01` : null,
@@ -314,12 +324,14 @@ export function EditorLancamento({ api, dados, lancamento, rascunho, podeEditar,
           </Campo>}
 
           {tipo !== 'despesa' && <div className="fin-campo largo">
-            <span className="fin-campo-rot">{tipo === 'receita' ? 'Onde o dinheiro caiu' : tipo === 'aporte' ? 'Sócio que colocou' : tipo === 'devolucao' ? 'Sócio que recebeu' : 'Sócio que tirou'}</span>
+            <span className="fin-campo-rot">{tipo === 'receita' ? 'Onde o dinheiro caiu' : tipo === 'aporte' ? (parceirosDoAcerto.length ? 'Quem colocou' : 'Sócio que colocou') : tipo === 'devolucao' ? 'Sócio que recebeu' : parceirosDoAcerto.length ? 'Quem tirou' : 'Sócio que tirou'}</span>
             <div className="fin-escolha">
               {operacional && <button type="button" className={!socio ? 'on' : ''} onClick={() => setSocio('')}>
                 <b>Conta do projeto</b><small>Entrou no caixa do projeto</small></button>}
-              {sociosAtivos.map((s) => <button key={s.id} type="button" className={socio === s.id ? 'on' : ''} onClick={() => setSocio(s.id)} style={{ ['--fin-cor' as string]: s.cor }}>
+              {sociosAtivos.map((s) => <button key={s.id} type="button" className={socio === s.id && !parceiroNoAcerto ? 'on' : ''} onClick={() => { setSocio(s.id); setParceiro('') }} style={{ ['--fin-cor' as string]: s.cor }}>
                 <b><i className="fin-ponto" />{s.nome}</b><small>{tipo === 'receita' ? 'Caiu na conta pessoal' : tipo === 'devolucao' ? 'Recebeu a devolução' : `${s.percentual.toLocaleString('pt-BR')}% do resultado`}</small></button>)}
+              {(tipo === 'aporte' || tipo === 'retirada') && parceirosDoAcerto.map((p) => <button key={p.codigo} type="button" className={parceiro === p.codigo ? 'on' : ''} onClick={() => { setParceiro(p.codigo); setSocio('') }} style={{ ['--fin-cor' as string]: p.cor }}>
+                <b><i className="fin-ponto" />{p.nome}</b><small>{partesDoParceiro(p.codigo) ? `Parceiro · ${partesDoParceiro(p.codigo)}` : 'Parceiro'}</small></button>)}
               {!sociosAtivos.length && !operacional && <p className="fin-aviso-mini">Cadastre os sócios em Cadastros.</p>}
             </div>
             {noBolso && <small className="fin-campo-dica">Entra no resultado e no acerto entre os sócios, sem mexer no saldo das contas.</small>}

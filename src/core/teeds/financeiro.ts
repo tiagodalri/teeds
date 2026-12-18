@@ -496,6 +496,39 @@ export function dividir(d: DadosFin, p: Periodo): { resultadoPeriodo: number; re
   return { resultadoPeriodo: noPeriodo.lucro, resultadoTotal: total.lucro, somaPercentual, linhas }
 }
 
+/**
+ * Acerto dos parceiros que não são sócios (18/12/2026, Tiago: "por mais que o Naor não é sócio, quero o card dele aqui
+ * também pra gente acompanhar quanto ele tem pra receber, lançar retiradas, registrar aportes... tudo de acordo com a
+ * proporção dele"). A mesma conta dos sócios, do início até o fim do período:
+ *   parte dele nos projetos (a proporção cadastrada em cada projeto)
+ *   + o que colocou: aporte dele, despesa que pagou do bolso (volta para ele, como na partilha) e devolução que fez a um sócio
+ *   − o que tirou: retirada dele.
+ * Aporte e retirada de parceiro ficam com socio_id vazio e pago_por = código do parceiro.
+ */
+export interface LinhaParceiro { codigo: string; nome: string; cor: string; percentuais: Array<{ projeto: string; percentual: number }>; parte: number; parteTotal: number; colocou: number; tirou: number; saldo: number }
+export function acertoDosParceiros(d: DadosFin, p: Periodo): LinhaParceiro[] {
+  const noPeriodo = partilhar(d, p)
+  const total = partilhar(d, { de: '2000-01-01', ate: p.ate })
+  const gente = [...pessoasDaPartilha(d).values()].filter((x) => !x.socio)
+  return gente.map((g) => {
+    const codigo = g.quem.slice(2)
+    let colocou = 0, tirou = 0
+    for (const l of d.lancamentos) {
+      if (l.pago_por !== codigo || !l.pago_em || l.socio_id && l.tipo !== 'devolucao') continue
+      if ((diaDoResultado(l) ?? l.pago_em) > p.ate) continue
+      if (l.tipo === 'retirada') tirou += l.valor
+      else if (l.tipo === 'aporte' || l.tipo === 'despesa' || l.tipo === 'devolucao') colocou += l.valor
+    }
+    const parteDe = (r: Partilha) => r.pessoas.find((x) => x.quem === g.quem)?.parte ?? 0
+    const percentuais = d.projetos.filter((x) => x.ativo).flatMap((pr) => {
+      const pct = partesDe(d, pr.id).find((x) => x.quem === g.quem)?.percentual
+      return pct ? [{ projeto: pr.nome, percentual: pct }] : []
+    })
+    const parteTotal = parteDe(total)
+    return { codigo, nome: g.nome, cor: g.cor, percentuais, parte: parteDe(noPeriodo), parteTotal, colocou: r2(colocou), tirou: r2(tirou), saldo: r2(parteTotal + colocou - tirou) }
+  }).filter((x) => x.percentuais.length > 0 || x.colocou > 0 || x.tirou > 0)
+}
+
 // ── Divisão por projeto (16/11/2026) ──────────────────────────────────────────────────────────────
 /*
   Tiago: "no projeto dele, /v, ele tem 50% e eu tenho 50% (primeiro pagamos as despesas do projeto e depois dividimos
