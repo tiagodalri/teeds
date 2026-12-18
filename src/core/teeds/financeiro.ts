@@ -455,10 +455,13 @@ export interface LinhaDivisao {
 export function dividir(d: DadosFin, p: Periodo): { resultadoPeriodo: number; resultadoTotal: number; somaPercentual: number; linhas: LinhaDivisao[] } {
   // 16/11/2026: a parte de cada sócio sai da divisão de cada projeto (partilhar), não mais de um percentual único
   const noPeriodo = partilhar(d, p)
-  const total = partilhar(d, { de: '2000-01-01', ate: '2100-12-31' })
+  // 17/12/2026 (Tiago, no fechamento de novembro: "esses números não batem, estou no mês de novembro"): o acerto vai do
+  // início até o FIM do período escolhido, não até hoje; senão o fechamento de novembro pegava o que já é de dezembro
+  const total = partilhar(d, { de: '2000-01-01', ate: p.ate })
   const mov = new Map<string, { colocou: number; tirou: number }>()
   for (const l of d.lancamentos) {
     if (!l.pago_em || !l.socio_id) continue
+    if ((diaDoResultado(l) ?? l.pago_em) > p.ate) continue
     const x = mov.get(l.socio_id) ?? { colocou: 0, tirou: 0 }
     // colocou: aporte e despesa paga do bolso (o projeto devolve); tirou: retirada, receita na conta pessoal, devolução
     if (l.tipo === 'aporte' || l.tipo === 'despesa') x.colocou += l.valor

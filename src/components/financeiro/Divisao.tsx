@@ -1,6 +1,6 @@
 /* Divisão: como o resultado se divide entre os sócios e o acerto de cada um desde o início. */
 import { useMemo } from 'react'
-import { ROTULO_TIPO, dataCurta, diaDe, dividir, reais, type DadosFin, type Lancamento, type Periodo } from '../../core/teeds/financeiro'
+import { ROTULO_TIPO, dataCurta, diaDe, dividir, hoje, reais, type DadosFin, type Lancamento, type Periodo } from '../../core/teeds/financeiro'
 import { Icone } from '../Icone'
 import { Avatar, Vazio } from './ui'
 import type { Rascunho } from './EditorLancamento'
@@ -20,7 +20,9 @@ export function Divisao({ api, restrito = false, dados, periodo, rotuloPeriodo, 
   const d = useMemo(() => dividir(dados, periodo), [dados, periodo])
   // só o que já aconteceu (pago_em), como no acerto acima: uma assinatura mensal lançada para 12 meses
   // aparecia 12 vezes como "Pagou do bolso" (26/11/2026, Manychat do Victor), embora só a primeira estivesse paga
-  const movimentos = useMemo(() => dados.lancamentos.filter((l) => l.socio_id && l.pago_em).sort((a, b) => diaDe(b).localeCompare(diaDe(a))), [dados.lancamentos])
+  // 17/12/2026: até o fim do período escolhido (no fechamento de novembro, nada de dezembro)
+  const movimentos = useMemo(() => dados.lancamentos.filter((l) => l.socio_id && l.pago_em && l.pago_em <= periodo.ate).sort((a, b) => diaDe(b).localeCompare(diaDe(a))), [dados.lancamentos, periodo.ate])
+  const ateQuando = periodo.ate >= hoje() ? 'até hoje' : `até ${dataCurta(periodo.ate)}`
   const soc = new Map(dados.socios.map((s) => [s.id, s]))
 
   if (restrito) return <div className="fin-divisao"><Partilha api={api} dados={dados} periodo={periodo} rotuloPeriodo={rotuloPeriodo} souDono={false} restrito aoMudar={aoMudar} /></div>
@@ -34,7 +36,7 @@ export function Divisao({ api, restrito = false, dados, periodo, rotuloPeriodo, 
   return <div className="fin-divisao">
     <Partilha api={api} dados={dados} periodo={periodo} rotuloPeriodo={rotuloPeriodo} souDono={souDono} aoMudar={aoMudar} />
     <h2 className="fin-divisao-titulo">Acerto entre os sócios</h2>
-    <p className="fin-divisao-sub">O que cada sócio já colocou e já tirou, contra a parte dele nos projetos desde o início.</p>
+    <p className="fin-divisao-sub">O que cada sócio já colocou e já tirou, contra a parte dele nos projetos, do início {ateQuando}.</p>
 
     <div className="fin-socios">
       {d.linhas.map((l) => {
@@ -46,7 +48,7 @@ export function Divisao({ api, restrito = false, dados, periodo, rotuloPeriodo, 
           </header>
           <div className="fin-socio-parte"><span>Parte nos projetos · {rotuloPeriodo}</span><strong className={l.parte < 0 ? 'negativo' : ''}>{reais(l.parte)}</strong></div>
           <dl className="fin-socio-conta">
-            <div><dt>Parte nos projetos desde o início</dt><dd>{reais(l.parteTotal)}</dd></div>
+            <div><dt>Parte nos projetos do início {ateQuando}</dt><dd>{reais(l.parteTotal)}</dd></div>
             <div><dt>Colocou no projeto<small>Aportes e despesas pagas do bolso</small></dt><dd className="fin-entra">+ {reais(l.colocou)}</dd></div>
             <div><dt>Já tirou<small>Retiradas, reembolsos e receitas na conta pessoal</small></dt><dd className="fin-sai">− {reais(l.tirou)}</dd></div>
           </dl>
@@ -63,10 +65,10 @@ export function Divisao({ api, restrito = false, dados, periodo, rotuloPeriodo, 
     </div>
 
     <p className="fin-explica"><Icone nome="info" />
-      <span><b>Tem a receber</b> = parte nos projetos desde o início + o que colocou − o que já tirou. Despesa paga do próprio bolso conta como dinheiro colocado (o projeto devolve); receita que caiu na conta pessoal conta como dinheiro já tirado.</span></p>
+      <span><b>Tem a receber</b> = parte nos projetos do início {ateQuando} + o que colocou − o que já tirou. Despesa paga do próprio bolso conta como dinheiro colocado (o projeto devolve); receita que caiu na conta pessoal conta como dinheiro já tirado.</span></p>
 
     <section className="fin-cartao">
-      <header><div><span className="fin-rot">Desde o início</span><h3>Movimentos dos sócios</h3></div><small>{movimentos.length} {movimentos.length === 1 ? 'movimento' : 'movimentos'}</small></header>
+      <header><div><span className="fin-rot">Do início {ateQuando}</span><h3>Movimentos dos sócios</h3></div><small>{movimentos.length} {movimentos.length === 1 ? 'movimento' : 'movimentos'}</small></header>
       {movimentos.length ? <ul className="fin-movimentos">
         {movimentos.slice(0, 60).map((m) => {
           const s = m.socio_id ? soc.get(m.socio_id) : null
