@@ -191,14 +191,16 @@ async function nico(caminho: string, metodo = 'GET', corpo?: unknown) {
   if (!r.ok || !d) throw new Error(`nicochat ${caminho.split('?')[0]} ${r.status}: ${t.slice(0, 160)}`)
   return d
 }
-type Contato = { user_ns: string; phone: string; name: string; tags: string[]; pausado: boolean; agente: number; etapa: string }
+type Contato = { user_ns: string; phone: string; name: string; tags: string[]; pausado: boolean; agente: number; etapa: string; saindo: boolean }
 async function contatoPorNs(user_ns: string): Promise<Contato | null> {
   const d = await nico(`subscriber/get-info?user_ns=${encodeURIComponent(user_ns)}`).catch(() => null)
   const x = d?.data
   if (!x?.user_ns) return null
   return { user_ns: x.user_ns, phone: x.phone ?? '', name: x.name ?? '', tags: (x.tags ?? []).map((t: any) => t.name),
     pausado: Number(x.paused_diff_seconds ?? 0) > 0, agente: Number(x.agent_id ?? 0),
-    etapa: String(((x.user_fields ?? []) as any[]).find((f) => f?.name === 'etapa_funil')?.value ?? '') }
+    etapa: String(((x.user_fields ?? []) as any[]).find((f) => f?.name === 'etapa_funil')?.value ?? ''),
+    // o fluxo liga o campo etapa_saindo enquanto manda os áudios e vídeos de uma etapa e desliga no fim
+    saindo: String(((x.user_fields ?? []) as any[]).find((f) => f?.name === 'etapa_saindo')?.value ?? '').trim() === '1' }
 }
 async function contatoPorTelefone(tel: unknown): Promise<Contato | null> {
   for (const v of variantes(tel)) {
@@ -1195,15 +1197,26 @@ async function aoPrimeira(b: any) {
 async function aoConversa(b: any): Promise<Record<string, any>> {
   const inicio = Date.now()
   const simular = b.simular === true, forcar = b.forcar === true
-  const c0 = b.user_ns ? await contatoPorNs(String(b.user_ns)) : await contatoPorTelefone(b.telefone)
+  let c0 = b.user_ns ? await contatoPorNs(String(b.user_ns)) : await contatoPorTelefone(b.telefone)
   const tel = digitos(c0?.phone || b.telefone)
   if (!c0 || !tel || !doFunil(c0)) return { fim: 'fora do funil' }
   if (c0.pausado && !simular) return { fim: 'bot pausado (alguém da equipe assumiu)' }
+  // Uma etapa está saindo agora (áudio, vídeo, link, áudio): a resposta espera ela terminar. Sem isso a I.A. respondia no
+  // meio dos áudios, ou antes do áudio de boas-vindas falando de "o link que te mandei" (17/12/2026: 14 conversas em 259).
+  if (c0.saindo && !simular) {
+    const esperou = await esperarAEtapa(c0.user_ns)
+    c0 = (await contatoPorNs(c0.user_ns)) ?? c0
+    if (c0.pausado) return { fim: 'bot pausado (alguém da equipe assumiu)' }
+    console.log('conversa esperou a etapa', c0.user_ns, esperou)
+  }
   if (!simular && !b.semEspera) await dormir(7000)                 // junta mensagens seguidas
 
   const reg = (await conversa(tel)) ?? {}
   // da mais antiga para a mais nova; depois de um #excluir (número de teste) a conversa anterior não conta
+  // (a Z-API às vezes entrega a mesma mensagem do lead duas vezes: a repetida, com o mesmo id, não é mensagem nova)
+  const vistas = new Set<string>()
   const todas = (await mensagens(c0.user_ns, 30)).filter((m) => ['in', 'out', 'agent'].includes(m.type) && Number(m.ts) > Number(reg.reinicio_ts ?? 0)).reverse()
+    .filter((m) => { const k = m.type === 'in' ? String(m.mid ?? '').trim() : ''; if (!k) return true; if (vistas.has(k)) return false; vistas.add(k); return true })
   const tr: Record<string, string> = { ...(reg.transcricoes ?? {}) }
   const agora = Date.now() / 1000
   const deFora = [...todas].reverse().find((m) => m.type !== 'in')
@@ -1350,6 +1363,30 @@ async function aoConversa(b: any): Promise<Record<string, any>> {
 }
 
 /** Frases de "vou confirmar e te dou retorno" (para não mandar duas seguidas). */
+/**
+ * 17/12/2026 (Tiago: "às vezes pausa do nada, para de mandar ou manda coisa errada"). Os fluxos da Etapa 1 e da Etapa 2
+ * ligam o campo etapa_saindo no começo e desligam no fim. Enquanto está ligado, a conversa espera (até 90 s) para a
+ * resposta da I.A. não cair no meio dos áudios. Se o fluxo morreu no meio e o campo ficou ligado, não espera: só vale se um
+ * áudio ou vídeo nosso saiu nos últimos 150 s (ou, antes do 1º áudio, se a mensagem do lead é desse tempo).
+ * (Quem confere se cada mídia saiu e manda reenviar é a função nicochat-envios, chamada pelos fluxos.)
+ */
+async function esperarAEtapa(user_ns: string): Promise<string> {
+  for (let i = 0; i < 11; i++) {
+    const l = await mensagens(user_ns, 8).catch(() => [] as any[])
+    // (conta a última MÍDIA nossa: as respostas escritas da I.A. não provam que uma etapa está saindo)
+    const nossa = l.find((m) => m.type === 'out' && m.payload?.url), qualquer = l[0]
+    const idade = Date.now() / 1000 - Number((nossa ?? qualquer)?.ts ?? 0)
+    if (idade > 150) {
+      await campo(user_ns, 'etapa_saindo', '0').catch(() => null)          // ficou ligado de uma etapa que morreu no meio
+      return `campo ligado sem envio recente (${Math.round(idade)} s): não esperei e desliguei`
+    }
+    await dormir(8000)
+    const c = await contatoPorNs(user_ns)
+    if (!c || !c.saindo) return `terminou (${(i + 1) * 8} s)`
+  }
+  return 'esperei 90 s e a etapa ainda saía'
+}
+
 const DESVIO = /(confirmar|conferir|verificar|checar|ver isso).{0,40}(retorno|respondo|te falo|te aviso)|em confer[eê]ncia|deixa eu (ver|confirmar|conferir|verificar)/i
 
 /**
