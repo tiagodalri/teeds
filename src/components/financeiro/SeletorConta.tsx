@@ -30,6 +30,8 @@ export function SeletorConta({ dados, valor, aoMudar, rotulo, efeito = 0, efeito
   const linhas = useMemo(() => saldosDasContas(dados).filter((x) => x.conta.ativo || x.conta.id === valor || x.conta.id === incluir)
     .sort((a, b) => a.conta.ordem - b.conta.ordem || a.conta.nome.localeCompare(b.conta.nome)), [dados, valor, incluir])
   const atual = linhas.find((x) => x.conta.id === valor) ?? null
+  // lançamento só em reais numa conta em dólar: o dólar que sai é o valor pela cotação da conta
+  const usdDoEfeito = efeitoUsd !== 0 ? efeitoUsd : atual?.cotacao ? efeito / atual.cotacao : 0
 
   useEffect(() => {
     if (!aberto) return
@@ -55,8 +57,8 @@ export function SeletorConta({ dados, valor, aoMudar, rotulo, efeito = 0, efeito
       <svg className="fin-sc-seta" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
     </button>
     {atual && (efeito !== 0 || efeitoUsd !== 0) && !aberto && <small className="fin-sc-depois">
-      Depois deste lançamento: <b className={(atual.temUsd ? atual.saldoUsd + efeitoUsd : atual.saldo + efeito) < 0 ? 'neg' : ''}>
-        {atual.temUsd && efeitoUsd !== 0 ? dolares(Math.round((atual.saldoUsd + efeitoUsd) * 100) / 100) : reais(Math.round((atual.saldo + efeito) * 100) / 100)}</b>
+      Depois deste lançamento: <b className={(atual.temUsd ? atual.saldoUsd + usdDoEfeito : atual.saldo + efeito) < 0 ? 'neg' : ''}>
+        {atual.temUsd ? `${dolares(Math.round((atual.saldoUsd + usdDoEfeito) * 100) / 100)} ≈ ${reais(Math.round((atual.saldo + efeito) * 100) / 100)}` : reais(Math.round((atual.saldo + efeito) * 100) / 100)}</b>
     </small>}
     {aberto && <ul className="fin-sc-lista" role="listbox" aria-labelledby={`${id}-rot`}>
       {nenhuma && <li><button type="button" role="option" aria-selected={!valor} className={!valor ? 'on' : ''} onClick={() => { aoMudar(''); setAberto(false) }}>

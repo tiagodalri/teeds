@@ -397,16 +397,25 @@ export function resumir(d: DadosFin, p: Periodo, hojeDia = hoje()): Resumo {
 
 /** O saldo de cada conta: o inicial mais tudo o que já foi pago por ela (pendente não mexe). */
 /** Saldo de cada conta. `saldoUsd` soma o que entrou e saiu em dólar (só os lançamentos com valor_usd); `temUsd`: a conta mexe com dólar. */
-export function saldosDasContas(d: DadosFin): Array<{ conta: Conta; saldo: number; entradas: number; saidas: number; saldoUsd: number; temUsd: boolean }> {
-  const m = new Map(d.contas.map((c) => [c.id, { conta: c, saldo: c.saldo_inicial, entradas: 0, saidas: 0, saldoUsd: 0, temUsd: false }]))
+export function saldosDasContas(d: DadosFin): Array<{ conta: Conta; saldo: number; entradas: number; saidas: number; saldoUsd: number; temUsd: boolean; cotacao: number | null }> {
+  const m = new Map(d.contas.map((c) => [c.id, { conta: c, saldo: c.saldo_inicial, entradas: 0, saidas: 0, saldoUsd: 0, temUsd: false, cotacao: null as number | null, brlComUsd: 0, usdTotal: 0, soReais: 0 }]))
   for (const l of d.lancamentos) {
     if (l.pago_fora || !l.pago_em || !l.conta_id || (ehOperacional(l.tipo) && l.socio_id)) continue
     const x = m.get(l.conta_id); if (!x) continue
-    if (ehEntrada(l.tipo)) { x.saldo += l.valor; x.entradas += l.valor } else { x.saldo -= l.valor; x.saidas += l.valor }
+    const sinal = ehEntrada(l.tipo) ? 1 : -1
+    if (sinal > 0) { x.saldo += l.valor; x.entradas += l.valor } else { x.saldo -= l.valor; x.saidas += l.valor }
     const u = l.valor_usd != null && l.valor_usd > 0 ? l.valor_usd : null
-    if (u != null) { x.temUsd = true; x.saldoUsd += ehEntrada(l.tipo) ? u : -u }
+    if (u != null) { x.temUsd = true; x.saldoUsd += sinal * u; x.usdTotal += u; x.brlComUsd += l.valor }
+    else x.soReais += sinal * l.valor
   }
-  return [...m.values()].map((x) => ({ ...x, saldo: r2(x.saldo), saldoUsd: r2(x.saldoUsd) }))
+  // 18/12/2026 (Tiago: "saquei os 490 dólares inteiros... ta mostrando que ainda fica uns 100 reais"): numa conta em dólar,
+  // o que entra ou sai só em reais (o reembolso pago com o dólar sacado) também mexe no saldo em US$, pela cotação da conta
+  // (os reais que o dólar dela valeu)
+  return [...m.values()].map(({ brlComUsd, usdTotal, soReais, ...x }) => {
+    const cotacao = x.temUsd && usdTotal > 0 && brlComUsd > 0 ? brlComUsd / usdTotal : null
+    const saldoUsd = cotacao ? x.saldoUsd + soReais / cotacao : x.saldoUsd
+    return { ...x, cotacao, saldo: r2(x.saldo), saldoUsd: r2(saldoUsd) }
+  })
 }
 
 export interface Mes { mes: string; entradas: number; saidas: number; resultado: number }
