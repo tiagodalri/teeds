@@ -1,7 +1,7 @@
 /* Lançamentos: a lista inteira com busca, filtros, totais do que está filtrado e exportação para planilha. */
 import { useMemo, useState } from 'react'
 import {
-  ROTULO_TIPO, dataCurta, diaDe, fonteDe, fontesPagadoras, parceiroDoProjeto, diasEntre, ehEntrada, hoje, nomeDoMes, paraCsv, reais, situacaoDe,
+  ROTULO_TIPO, dataCurta, diaDe, diaNaLista, fonteDe, fontesPagadoras, parceiroDoProjeto, diasEntre, ehEntrada, hoje, nomeDoMes, paraCsv, reais, situacaoDe,
   type DadosFin, type Lancamento, type Periodo, despesaDoReembolso, reembolsosDasDespesas, parteEmDolar,
 } from '../../core/teeds/financeiro'
 import { Icone } from '../Icone'
@@ -57,7 +57,7 @@ export function Lancamentos({ restrito = false, meuId, dados, periodo, rotuloPer
   const semPagador = useMemo(() => {
     const q = semAcento(busca.trim())
     return dados.lancamentos.filter((l) => {
-      const dia = diaDe(l)
+      const dia = diaNaLista(l)
       const s = situacaoDe(l, hojeDia)
       if (!(todoPeriodo && situacao !== 'pago' && situacao !== 'todas') && (dia < periodo.de || dia > periodo.ate)) return false
       if (tipo === 'socios' ? l.tipo !== 'aporte' && l.tipo !== 'retirada' && !l.socio_id : tipo !== 'todos' && l.tipo !== tipo) return false
@@ -68,7 +68,7 @@ export function Lancamentos({ restrito = false, meuId, dados, periodo, rotuloPer
       if (conta && l.conta_id !== conta) return false
       if (q && !semAcento(`${l.descricao} ${l.contraparte ?? ''} ${l.observacoes ?? ''} ${l.forma ?? ''} ${cat.get(l.categoria_id ?? '')?.nome ?? ''} ${soc.get(l.socio_id ?? '')?.nome ?? ''} ${pro.get(l.projeto_id ?? '')?.nome ?? ''} ${l.valor.toFixed(2).replace('.', ',')}`).includes(q)) return false
       return true
-    }).sort((a, b) => diaDe(b).localeCompare(diaDe(a)) || b.criado_em.localeCompare(a.criado_em))
+    }).sort((a, b) => diaNaLista(b).slice(0, 7).localeCompare(diaNaLista(a).slice(0, 7)) || diaDe(b).localeCompare(diaDe(a)) || b.criado_em.localeCompare(a.criado_em))
   }, [dados.lancamentos, busca, tipo, situacao, categoria, conta, periodo, todoPeriodo, hojeDia, cat, soc, pro])
   const lista = useMemo(() => pagador ? semPagador.filter((l) => l.tipo === 'despesa' && fonteDe(l) === pagador) : semPagador, [semPagador, pagador])
 
@@ -98,7 +98,7 @@ export function Lancamentos({ restrito = false, meuId, dados, periodo, rotuloPer
   // a lista vem em blocos por mês, com o total de cada um
   const porMes = useMemo(() => {
     const m = new Map<string, Lancamento[]>()
-    for (const l of lista) { const k = diaDe(l).slice(0, 7); m.set(k, [...(m.get(k) ?? []), l]) }
+    for (const l of lista) { const k = diaNaLista(l).slice(0, 7); m.set(k, [...(m.get(k) ?? []), l]) }
     return [...m.entries()]
   }, [lista])
 
@@ -192,7 +192,7 @@ export function Lancamentos({ restrito = false, meuId, dados, periodo, rotuloPer
               onKeyDown={(ev) => { if (ev.key === 'Enter' && ev.target === ev.currentTarget) aoAbrir(l) }} tabIndex={0}>
               <span role="cell" className="fin-linha-dia"><b>{diaDe(l).slice(8)}</b><small>{nomeDoMes(diaDe(l).slice(0, 7), true).split(' ')[0]}</small></span>
               <span role="cell" className="fin-linha-desc"><b>{l.descricao}{AUTOMATICO[l.origem ?? ''] && <em className="fin-auto" title={AUTOMATICO[l.origem!]}>Automático</em>}{l.anexos.length > 0 && <em className="fin-clipe" title={`${l.anexos.length} ${l.anexos.length === 1 ? 'comprovante' : 'comprovantes'}`} aria-label="Com comprovante"><svg viewBox="0 0 24 24"><path d="M20 11.5l-8.2 8.2a5 5 0 01-7.1-7.1l8.5-8.5a3.3 3.3 0 014.7 4.7l-8.5 8.5a1.7 1.7 0 01-2.4-2.4l7.8-7.8" /></svg></em>}</b>
-                <small>{despesaDoReembolso(l) ? 'Reembolso ao sócio' : l.tipo === 'aporte' || l.tipo === 'retirada' ? ROTULO_TIPO[l.tipo] : l.contraparte || (l.forma ?? '')}{l.parcelas ? ` · ${l.parcela}/${l.parcelas}` : l.grupo ? ' · mensal' : ''}{l.projeto_id && pro.get(l.projeto_id) ? <em className="fin-de-projeto" style={{ ['--fin-cor' as string]: pro.get(l.projeto_id)!.cor }}>{pro.get(l.projeto_id)!.nome}</em> : null}</small></span>
+                <small>{l.competencia && l.competencia.slice(0, 7) !== diaDe(l).slice(0, 7) && <em className="fin-ref-mes">Referente a {nomeDoMes(l.competencia.slice(0, 7)).toLowerCase()}</em>}{despesaDoReembolso(l) ? 'Reembolso ao sócio' : l.tipo === 'aporte' || l.tipo === 'retirada' ? ROTULO_TIPO[l.tipo] : l.contraparte || (l.forma ?? '')}{l.parcelas ? ` · ${l.parcela}/${l.parcelas}` : l.grupo ? ' · mensal' : ''}{l.projeto_id && pro.get(l.projeto_id) ? <em className="fin-de-projeto" style={{ ['--fin-cor' as string]: pro.get(l.projeto_id)!.cor }}>{pro.get(l.projeto_id)!.nome}</em> : null}</small></span>
               <span role="cell">{c ? <em className="fin-chip" style={{ ['--fin-cor' as string]: c.cor }}><i className="fin-ponto" />{c.nome}</em> : l.tipo === 'aporte' || l.tipo === 'retirada' ? <em className="fin-chip socio">Sócio</em> : <em className="fin-sem">Sem categoria</em>}</span>
               <span role="cell" className="fin-linha-conta">{l.tipo === 'devolucao' ? <><b>{parceiroNome(l.pago_por)}</b><small>Devolveu a {so?.nome.split(' ')[0] ?? 'um sócio'}</small></>
                 : l.pago_por ? <><b>{parceiroNome(l.pago_por)}</b><small>Do bolso dele · ninguém devolve</small></>

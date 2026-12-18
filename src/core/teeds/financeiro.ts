@@ -315,6 +315,9 @@ export const ehEntrada = (t: TipoLancamento) => t === 'receita' || t === 'aporte
 export const ehOperacional = (t: TipoLancamento) => t === 'receita' || t === 'despesa'
 /** O dia que vale para o período: o do pagamento quando pago; o do vencimento quando pendente. */
 export const diaDe = (l: Lancamento) => l.pago_em ?? l.vencimento
+/** De que mês o lançamento é na lista (18/12/2026, Tiago: "entrou em dezembro, por mais que sacou agora é referente a novembro"):
+ *  o mês de referência, quando houver; senão o dia em que caiu (ou vence). */
+export const diaNaLista = (l: Lancamento) => l.competencia ?? diaDe(l)
 /**
  * O dia que decide de que mês é uma receita ou despesa nas contas do resultado e da divisão (17/12/2026, Tiago: "foram
  * receitas inerentes a novembro, então tem que entrar no fechamento de novembro"): o mês de referência, quando houver
@@ -366,7 +369,9 @@ export function resumir(d: DadosFin, p: Periodo, hojeDia = hoje()): Resumo {
       continue
     }
     if (l.pago_em) {
-      if (l.pago_em < p.de || l.pago_em > p.ate) continue
+      // aporte/retirada com mês de referência (a retirada de dezembro do lucro de novembro) entra nesse mês
+      const dia = l.competencia ?? l.pago_em
+      if (dia < p.de || dia > p.ate) continue
       if (l.tipo === 'receita') entradas += l.valor
       else if (l.tipo === 'despesa') saidas += l.valor
       else if (l.tipo === 'aporte') aportes += l.valor

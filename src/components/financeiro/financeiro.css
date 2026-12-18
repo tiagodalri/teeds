@@ -1029,3 +1029,4 @@ button.fin-kpi:hover { border-color: color-mix(in srgb, var(--primary) 55%, var(
 .fin-sc-lista button.on { border-color: color-mix(in srgb, var(--primary) 45%, var(--border)); background: color-mix(in srgb, var(--primary) 7%, var(--fin-cartao)); }
 .fin-sc-ok { flex-shrink: 0; width: 18px; height: 18px; fill: none; stroke: var(--primary); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
 .fin-sc-lista button.on .fin-sc-ok { opacity: 1; }
+.fin-ref-mes { display: inline-flex; margin-right: 8px; padding: 1px 7px; border-radius: 999px; color: var(--primary); background: color-mix(in srgb, var(--primary) 10%, transparent); font-style: normal; font-weight: 700; }

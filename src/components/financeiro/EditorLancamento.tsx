@@ -135,7 +135,7 @@ export function EditorLancamento({ api, dados, lancamento, rascunho, podeEditar,
         pago_por: tipo === 'despesa' ? regra.pago_por : tipo === 'devolucao' ? devolveu || null : null,
         contraparte: contraparte.trim() || null, forma: forma || null, observacoes: obs.trim() || null,
         valor_usd: usdTxt.trim() ? lerValor(usdTxt) : null,
-        competencia: operacional && competencia ? `${competencia}-01` : null,
+        competencia: tipo !== 'devolucao' && competencia ? `${competencia}-01` : null,
       }
       if (l) {
         const campos: Partial<NovoLancamento> = { ...comum, valor: valor!, vencimento: base, pago_em: pago ? pagoEm : null, anexos: todosAnexos }
@@ -352,7 +352,7 @@ export function EditorLancamento({ api, dados, lancamento, rascunho, podeEditar,
             <span className="fin-input-valor"><em>US$</em><input inputMode="decimal" placeholder="0,00" value={usdTxt} onChange={(e) => setUsdTxt(e.target.value)}
               onBlur={() => { const v = lerValor(usdTxt); setUsdTxt(v != null ? escreverValor(v) : '') }} aria-label="Valor em dólar" /></span>
           </Campo>
-          {operacional && <Campo rotulo="Mês de referência (opcional)" dica="De que mês é: o markup de novembro que cai em dezembro entra no fechamento de novembro.">
+          {tipo !== 'devolucao' && <Campo rotulo="Mês de referência (opcional)" dica={operacional ? 'De que mês é: o markup de novembro que cai em dezembro entra no fechamento de novembro.' : 'De que mês é: a retirada feita em dezembro do lucro de novembro entra no acerto de novembro.'}>
             <input type="month" value={competencia} onChange={(e) => setCompetencia(e.target.value)} aria-label="Mês de referência" />
           </Campo>}
           <Campo rotulo="Observações" largo>
