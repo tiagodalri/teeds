@@ -13,6 +13,12 @@
 //   { acao:'etapa', user_ns, etapa }       no fim da etapa. Anota uma linha "envio" em wpp_atendimento_log (mídias,
 //       reenvios, o que mesmo assim não saiu) e, se algo não saiu, põe a etiqueta midia-nao-saiu no contato.
 //
+// Dois jeitos de falhar, um por tipo de conexão:
+//   - Z-API (Victor): a mensagem fica gravada SEM id do WhatsApp (mid vazio).
+//   - API oficial do WhatsApp (Naor): a mensagem ganha id na hora e o erro chega uns segundos depois, numa linha de
+//     sistema ("WhatsApp Error ... Media upload error", "(#131000) Something went wrong"). Vale como falha da mídia que
+//     vem logo antes dele (até 25 s, sem outra mídia no meio). Por isso, nesse canal, o fluxo confere depois de uma pausa.
+//
 // Sem segredo de propósito (como a nicochat-marcos): não manda mensagem a ninguém, só lê as mensagens de um contato que
 // existe no NicoChat e anota. É separada da nicochat-atendimento para o fluxo não precisar carregar o segredo dela e
 // para poder mudar sem publicar a ponte.
@@ -61,12 +67,27 @@ async function nico(canal: string, caminho: string, metodo = 'GET', corpo?: unkn
   return d
 }
 
-/** as mensagens que o fluxo mandou ao contato, da mais nova para a mais antiga */
-async function nossas(canal: string, user_ns: string, limite: number): Promise<any[]> {
-  const d = await nico(canal, `subscriber/chat-messages?user_ns=${encodeURIComponent(user_ns)}&limit=${limite}&page=1&include_bot=1`)
-  return ((d?.data ?? []) as any[]).filter((m) => m?.type === 'out' && m?.payload?.url).sort((a, b) => Number(b.ts) - Number(a.ts) || Number(b.id) - Number(a.id))
+const OFICIAL = new Set(['f319203'])          // canais na API oficial do WhatsApp (o erro chega depois, numa linha de sistema)
+const ERRO_DE_ENVIO = /WhatsApp Error|\(#13\d{4}\)|Media upload|Something went wrong/i
+const eMidia = (m: any) => m?.type === 'out' && !!m?.payload?.url
+const eErro = (m: any) => m?.type === 'system' && m?.msg_type === 'error' && ERRO_DE_ENVIO.test(String(m?.content ?? m?.payload?.text ?? ''))
+
+/** a conversa do contato (mensagens nossas e linhas de sistema), da mais nova para a mais antiga */
+async function conversa(canal: string, user_ns: string, limite: number): Promise<any[]> {
+  const d = await nico(canal, `subscriber/chat-messages?user_ns=${encodeURIComponent(user_ns)}&limit=${limite}&page=1&include_bot=1&include_system=1`)
+  return ((d?.data ?? []) as any[]).filter((m) => eMidia(m) || eErro(m)).sort((a, b) => Number(b.ts) - Number(a.ts) || Number(b.id) - Number(a.id))
 }
-const saiu = (m: any) => !!String(m?.mid ?? '').trim()
+/** a mídia saiu? Tem id do WhatsApp e, na API oficial, nenhum erro de envio chegou logo depois dela. */
+function saiu(m: any, todas: any[], canal: string): boolean {
+  if (!String(m?.mid ?? '').trim()) return false
+  if (!OFICIAL.has(canal)) return true
+  const depois = todas.filter((x) => Number(x.id) > Number(m.id)).sort((a, b) => Number(a.id) - Number(b.id))
+  for (const x of depois) {
+    if (eMidia(x)) return true                                   // veio outra mídia antes de qualquer erro: o erro não é desta
+    if (eErro(x)) return Number(x.ts) - Number(m.ts) > 25         // erro logo depois dela (até 25 s): não saiu
+  }
+  return true
+}
 
 async function registrar(user_ns: string, ok: boolean, detalhe: Record<string, unknown>) {
   try {
@@ -79,9 +100,10 @@ async function conferir(canal: string, user_ns: string, arquivo: string, janela:
   for (let i = 0; i < 2; i++) {
     if (i) await dormir(2500)                    // a linha pode levar um instante para aparecer na API
     const agora = Date.now() / 1000
-    const l = (await nossas(canal, user_ns, janela > JANELA ? 100 : 15)).filter((m) => String(m.payload.url).includes(arquivo) && agora - Number(m.ts) < janela)
+    const todas = await conversa(canal, user_ns, janela > JANELA ? 100 : 20)
+    const l = todas.filter((m) => eMidia(m) && String(m.payload.url).includes(arquivo) && agora - Number(m.ts) < janela)
     if (!l.length) continue
-    if (saiu(l[0])) return { ok: '1', motivo: 'saiu', tentativas: l.length }
+    if (saiu(l[0], todas, canal)) return { ok: '1', motivo: 'saiu', tentativas: l.length }
     if (l.length >= TENTATIVAS) {
       if (!simular) await registrar(user_ns, false, { arquivo, tentativas: l.length, r: 'não saiu nem com os reenvios: o fluxo segue sem ela' })
       return { ok: '1', motivo: `não saiu em ${l.length} tentativas: sigo sem ela`, tentativas: l.length }
@@ -96,10 +118,11 @@ async function fimDaEtapa(canal: string, user_ns: string, etapa: string) {
   await dormir(5000)
   const agora = Date.now() / 1000
   // 5 min cobrem a etapa inteira, mesmo com reenvios, sem pegar as mídias da etapa anterior de quem respondeu rápido
-  const l = (await nossas(canal, user_ns, 30)).filter((m) => agora - Number(m.ts) < 300)
+  const todas = await conversa(canal, user_ns, 40)
+  const l = todas.filter((m) => eMidia(m) && agora - Number(m.ts) < 300)
   const ultima = new Map<string, any>()            // por arquivo vale a tentativa mais nova
   for (const m of l) { const a = String(m.payload.url).split('/').pop() ?? ''; if (!ultima.has(a)) ultima.set(a, m) }
-  const naoSaiu = [...ultima].filter(([, m]) => !saiu(m)).map(([a]) => a)
+  const naoSaiu = [...ultima].filter(([, m]) => !saiu(m, todas, canal)).map(([a]) => a)
   if (naoSaiu.length) await nico(canal, 'subscriber/add-tag-by-name', 'POST', { user_ns, tag_name: 'midia-nao-saiu' }).catch((e) => console.error('etiqueta', e))
   await registrar(user_ns, !naoSaiu.length, { etapa, midias: ultima.size, reenvios: l.length - ultima.size, nao_saiu: naoSaiu })
 }

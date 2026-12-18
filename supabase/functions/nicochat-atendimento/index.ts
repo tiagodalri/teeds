@@ -1343,6 +1343,12 @@ async function aoConversa(b: any): Promise<Record<string, any>> {
     if (!tem && (reg1.print_aprovado_em || c1.tags.includes('print-aprovado') || c1.tags.includes('print-conferir') || conferindo || naoPega)) {
       return { ...saida, fim: 'não mandei o passo do depósito: o lead já mandou comprovante' }
     }
+    // o print dele acabou de mostrar a conta aberta, sem depósito: a conferência do print já respondeu ("Boa! Vi aqui que
+    // a sua conta na corretora já está aberta") e está mandando o passo do depósito. Sem isto saíam as duas respostas
+    // seguidas (17/12/2026: "Boa! Vi aqui..." e, 1 s depois, "Show, vou te mandar o próximo passo").
+    if (reg1.print_veredito?.conta_aberta && printEm && Date.now() / 1000 - printEm < 90) {
+      return { ...saida, fim: 'não respondi: a conferência do print já avisou da conta aberta e mandou o passo do depósito' }
+    }
     if (!tem) { if (resposta) await mandarTexto(c0.user_ns, resposta); await dormir(2500); await mandarFluxo(c0.user_ns, SUBFLUXO.etapa2) }
     else if (tinha) await mandarTexto(c0.user_ns, 'O passo do depósito está aqui em cima 👆 Se travar em alguma parte, me fala que eu te ajudo.')
     // (se a etiqueta entrou agora, a palavra-chave já disparou a Etapa 2: não mando nada por cima)
