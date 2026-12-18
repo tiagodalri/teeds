@@ -31,6 +31,11 @@ export interface Lancamento {
   /** o parceiro (não sócio) que pagou do bolso, ou que fez a devolução: código n, d… */
   pago_por: string | null
   anexos: Anexo[]; origem: string | null; origem_id: string | null
+  /** o valor em dólar, quando o dinheiro é em US$ (markup e afiliado da Deriv): na tela ele é o destaque e o R$ fica de referência (17/12/2026) */
+  valor_usd?: number | null
+  /** o mês a que pertence ('AAAA-MM-01'), quando é diferente do dia em que o dinheiro caiu: o markup de novembro cai em
+   *  15/12, mas é receita de novembro e entra no fechamento de novembro (17/12/2026). null = o dia do pagamento */
+  competencia?: string | null
   criado_por: string | null; criado_em: string; atualizado_por: string | null; atualizado_em: string
 }
 export type NovoLancamento = Omit<Lancamento, 'id' | 'criado_por' | 'criado_em' | 'atualizado_por' | 'atualizado_em'> & { id?: string }
@@ -174,6 +179,7 @@ export function finDoBanco(sessao: SessaoTeeds, marca: string): FinApi {
   const num = <T extends { valor?: unknown; saldo_inicial?: unknown; percentual?: unknown }>(x: T): T => ({
     ...x,
     ...(x.valor !== undefined ? { valor: Number(x.valor) } : {}),
+    ...((x as { valor_usd?: unknown }).valor_usd != null ? { valor_usd: Number((x as { valor_usd?: unknown }).valor_usd) } : {}),
     ...(x.saldo_inicial !== undefined ? { saldo_inicial: Number(x.saldo_inicial) } : {}),
     ...(x.percentual !== undefined ? { percentual: Number(x.percentual) } : {}),
   })
@@ -309,6 +315,13 @@ export const ehEntrada = (t: TipoLancamento) => t === 'receita' || t === 'aporte
 export const ehOperacional = (t: TipoLancamento) => t === 'receita' || t === 'despesa'
 /** O dia que vale para o período: o do pagamento quando pago; o do vencimento quando pendente. */
 export const diaDe = (l: Lancamento) => l.pago_em ?? l.vencimento
+/**
+ * O dia que decide de que mês é uma receita ou despesa nas contas do resultado e da divisão (17/12/2026, Tiago: "foram
+ * receitas inerentes a novembro, então tem que entrar no fechamento de novembro"): o mês de referência, quando houver
+ * (entra no mês mesmo antes de cair), senão o dia em que foi paga. null = em aberto, sem mês de referência.
+ */
+export const diaDoResultado = (l: Pick<Lancamento, 'competencia' | 'pago_em'>): string | null => l.competencia ?? l.pago_em
+const noPeriodo = (dia: string | null, p: { de: string; ate: string }) => !!dia && dia >= p.de && dia <= p.ate
 export type Situacao = 'pago' | 'pendente' | 'vencido'
 export const situacaoDe = (l: Lancamento, hojeDia = hoje()): Situacao => l.pago_em ? 'pago' : l.vencimento < hojeDia ? 'vencido' : 'pendente'
 
@@ -325,6 +338,8 @@ export interface Resumo {
   saldoContas: number
   /** a parte de `saidas` que o parceiro pagou do bolso (pago por fora): conta no resultado, não no caixa */
   porFora: number
+  /** a parte de `entradas` que é do mês (mês de referência) mas ainda não caiu */
+  entradasAReceber: number
 }
 /**
  * O resumo do período: o que foi recebido e pago nele e o que está em aberto agora.
@@ -333,11 +348,21 @@ export interface Resumo {
  * continua fora do saldo das contas, do a pagar e da divisão entre os sócios.
  */
 export function resumir(d: DadosFin, p: Periodo, hojeDia = hoje()): Resumo {
-  let entradas = 0, saidas = 0, aportes = 0, retiradas = 0, porFora = 0
+  let entradas = 0, saidas = 0, aportes = 0, retiradas = 0, porFora = 0, entradasAReceber = 0
   let aReceber = 0, aReceberVencido = 0, nReceberVencido = 0, aPagar = 0, aPagarVencido = 0, nPagarVencido = 0
   for (const l of d.lancamentos) {
     if (l.pago_fora) {
-      if (l.tipo === 'despesa' && l.pago_em && l.pago_em >= p.de && l.pago_em <= p.ate) { saidas += l.valor; porFora += l.valor }
+      if (l.tipo === 'despesa' && noPeriodo(diaDoResultado(l), p)) { saidas += l.valor; porFora += l.valor }
+      continue
+    }
+    // receita/despesa com mês de referência: entra no resultado desse mês, caída ou não; o que não caiu segue no a receber
+    if (l.competencia && ehOperacional(l.tipo)) {
+      if (noPeriodo(l.competencia, p)) {
+        if (l.tipo === 'receita') { entradas += l.valor; if (!l.pago_em) entradasAReceber += l.valor } else saidas += l.valor
+      }
+      if (l.pago_em) continue
+      if (ehEntrada(l.tipo)) { aReceber += l.valor; if (l.vencimento < hojeDia) { aReceberVencido += l.valor; nReceberVencido++ } }
+      else { aPagar += l.valor; if (l.vencimento < hojeDia) { aPagarVencido += l.valor; nPagarVencido++ } }
       continue
     }
     if (l.pago_em) {
@@ -361,7 +386,7 @@ export function resumir(d: DadosFin, p: Periodo, hojeDia = hoje()): Resumo {
     entradas, saidas, resultado, margem: entradas > 0 ? resultado / entradas : null, aportes, retiradas,
     aReceber, aReceberVencido, nReceberVencido, aPagar, aPagarVencido, nPagarVencido,
     saldoContas: saldosDasContas(d).reduce((s, c) => s + (c.conta.ativo ? c.saldo : 0), 0),
-    porFora,
+    porFora, entradasAReceber,
   }
 }
 
@@ -382,8 +407,9 @@ export function mesAMes(d: DadosFin, ate: string, n = 12): Mes[] {
   const meses: Mes[] = Array.from({ length: n }, (_, i) => ({ mes: mesDe(somarMeses(inicioDoMes(ate), i - n + 1)), entradas: 0, saidas: 0, resultado: 0 }))
   const por = new Map(meses.map((x) => [x.mes, x]))
   for (const l of d.lancamentos) {
-    if (!l.pago_em || !ehOperacional(l.tipo)) continue // pago por fora entra, como no resumo
-    const x = por.get(mesDe(l.pago_em)); if (!x) continue
+    const dia = diaDoResultado(l)
+    if (!dia || !ehOperacional(l.tipo)) continue // pago por fora entra, como no resumo
+    const x = por.get(mesDe(dia)); if (!x) continue
     if (l.tipo === 'receita') x.entradas += l.valor; else x.saidas += l.valor
   }
   for (const x of meses) x.resultado = x.entradas - x.saidas
@@ -397,7 +423,7 @@ export function porCategoria(d: DadosFin, p: Periodo, tipo: 'receita' | 'despesa
   const m = new Map<string, FatiaCategoria>()
   let total = 0
   for (const l of d.lancamentos) {
-    if (l.tipo !== tipo || !l.pago_em || l.pago_em < p.de || l.pago_em > p.ate) continue
+    if (l.tipo !== tipo || !noPeriodo(diaDoResultado(l), p)) continue
     const c = l.categoria_id ? cat.get(l.categoria_id) : undefined
     const chave = c?.id ?? '-'
     const x = m.get(chave) ?? { id: c?.id ?? null, nome: c?.nome ?? 'Sem categoria', cor: c?.cor ?? '#94A3B8', valor: 0, n: 0, parte: 0 }
@@ -519,14 +545,15 @@ export function partilhar(d: DadosFin, p: Periodo, hojeDia = hoje()): Partilha {
   for (const l of d.lancamentos) {
     if (!ehOperacional(l.tipo)) continue
     const chave = l.projeto_id && proj.has(l.projeto_id) ? l.projeto_id : '-'
-    if (l.pago_em) {
-      if (l.pago_em < p.de || l.pago_em > p.ate) continue
+    const dia = diaDoResultado(l)
+    if (dia) {
+      if (dia < p.de || dia > p.ate) continue
       const a = de(chave)
-      if (!a.primeiro || l.pago_em < a.primeiro) a.primeiro = l.pago_em
+      if (!a.primeiro || dia < a.primeiro) a.primeiro = dia
       if (l.tipo === 'receita') a.r += l.valor
       else {
         a.dsp += l.valor
-        const q = quemPagou(d, l)
+        const q = l.pago_em ? quemPagou(d, l) : null
         if (q) a.reemb.set(q, (a.reemb.get(q) ?? 0) + l.valor)
       }
     } else if (l.vencimento <= p.ate && l.vencimento >= p.de) {
@@ -709,7 +736,7 @@ export function porProjeto(d: DadosFin, p: Periodo): LinhaProjeto[] {
   for (const x of d.projetos.filter((y) => y.ativo)) m.set(x.id, { projeto: x, receitas: 0, despesas: 0, resultado: 0, n: 0, parte: 0, porFora: 0 })
   let totalDespesas = 0
   for (const l of d.lancamentos) {
-    if (!l.pago_em || !ehOperacional(l.tipo) || l.pago_em < p.de || l.pago_em > p.ate) continue
+    if (!ehOperacional(l.tipo) || !noPeriodo(diaDoResultado(l), p)) continue
     const chave = l.projeto_id && proj.has(l.projeto_id) ? l.projeto_id : '-'
     const x = m.get(chave) ?? { projeto: chave === '-' ? null : proj.get(chave)!, receitas: 0, despesas: 0, resultado: 0, n: 0, parte: 0, porFora: 0 }
     if (l.tipo === 'receita') x.receitas += l.valor; else { x.despesas += l.valor; totalDespesas += l.valor; if (l.pago_fora) x.porFora += l.valor }
@@ -772,4 +799,20 @@ export function reembolsosDasDespesas(d: DadosFin): ReembolsoDaDespesa[] {
     const reembolsado = r2(reembolsos.reduce((s, x) => s + x.valor, 0))
     return { despesa, reembolsado, falta: r2(Math.max(0, despesa.valor - reembolsado)), reembolsos }
   }).sort((a, b) => (a.despesa.pago_em ?? '').localeCompare(b.despesa.pago_em ?? '') || a.despesa.descricao.localeCompare(b.despesa.descricao))
+}
+
+// ── Valores em dólar (17/12/2026) ───────────────────────────────────────────────────────────────
+/*
+  Tiago: "em relação aos valores que a gente recebe em dólar da corretora... o valor em evidência ali seja o valor em
+  dólar e você coloque a conversão em reais numa fonte um pouco menor... quando for considerar a somatória em reais,
+  considera a cotação certinho, mas coloca uma observação do lado que uma parte daquele valor é em dólar".
+  O lançamento guarda os dois: valor (R$, entra em todas as contas) e valor_usd (o que veio em dólar).
+*/
+export const dolares = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'USD' })
+export const emDolar = (l: Pick<Lancamento, 'valor_usd'>): number | null => l.valor_usd != null && l.valor_usd > 0 ? l.valor_usd : null
+/** quanto de uma lista em R$ veio de dólar: o total em US$ e a parte em R$ correspondente */
+export function parteEmDolar(lista: Lancamento[]): { usd: number; reais: number; n: number } {
+  let usd = 0, rs = 0, n = 0
+  for (const l of lista) { const u = emDolar(l); if (u != null) { usd += u; rs += l.valor; n++ } }
+  return { usd: r2(usd), reais: r2(rs), n }
 }

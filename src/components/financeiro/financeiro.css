@@ -990,3 +990,16 @@ button.fin-kpi:hover { border-color: color-mix(in srgb, var(--primary) 55%, var(
 .fin-rb-varias > b { font-size: 14px; }
 .fin-rb-varias > span { color: var(--fin-socio); font-size: 14px; font-weight: 800; }
 .fin-rb-varias > small { flex-basis: 100%; color: var(--muted); font-size: 12px; }
+
+/* ── Valores em dólar (17/12/2026): US$ em destaque, R$ pequeno de referência; nota nos totais ─────────── */
+.fin-vm { display: inline-grid; justify-items: end; gap: 1px; line-height: 1.15; white-space: nowrap; }
+.fin-vm > b { font-weight: 800; }
+.fin-vm > small { color: var(--muted); font-size: 11px; font-weight: 600; }
+.fin-nota-dolar { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; font-weight: 600; white-space: normal; }
+.fin-abertos-valor { font-size: 14px; font-weight: 800; white-space: nowrap; }
+.fin-ar-valor { font-size: 14px; font-weight: 800; white-space: nowrap; }
+.fin-ar-previsto > b small { color: var(--muted); font-size: 12px; font-weight: 600; }
+@media (max-width: 760px) {
+  .fin-abertos li > .fin-abertos-valor { margin-left: auto; }
+  .fin-ar-grupo li > .fin-ar-valor { margin-right: auto; justify-items: start; }
+}

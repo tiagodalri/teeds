@@ -50,6 +50,9 @@ export function EditorLancamento({ api, dados, lancamento, rascunho, podeEditar,
   const [contraparte, setContraparte] = useState(l?.contraparte ?? '')
   const [forma, setForma] = useState(l?.forma ?? '')
   const [obs, setObs] = useState(l?.observacoes ?? '')
+  // quanto foi em dólar (markup e afiliado da Deriv): vira o destaque na tela, o R$ fica de referência (17/12/2026)
+  const [usdTxt, setUsdTxt] = useState(l?.valor_usd != null ? escreverValor(l.valor_usd) : '')
+  const [competencia, setCompetencia] = useState(l?.competencia ? l.competencia.slice(0, 7) : '')
   const [repeticao, setRepeticao] = useState<Repeticao>('nao')
   const [vezes, setVezes] = useState(12)
   const [anexos, setAnexos] = useState<Anexo[]>(l?.anexos ?? [])
@@ -130,6 +133,8 @@ export function EditorLancamento({ api, dados, lancamento, rascunho, podeEditar,
         pago_fora: fora,
         pago_por: tipo === 'despesa' ? regra.pago_por : tipo === 'devolucao' ? devolveu || null : null,
         contraparte: contraparte.trim() || null, forma: forma || null, observacoes: obs.trim() || null,
+        valor_usd: usdTxt.trim() ? lerValor(usdTxt) : null,
+        competencia: operacional && competencia ? `${competencia}-01` : null,
       }
       if (l) {
         const campos: Partial<NovoLancamento> = { ...comum, valor: valor!, vencimento: base, pago_em: pago ? pagoEm : null, anexos: todosAnexos }
@@ -344,6 +349,13 @@ export function EditorLancamento({ api, dados, lancamento, rascunho, podeEditar,
             </div>}
           </div>}
 
+          <Campo rotulo="Em dólar (opcional)" dica="Quando foi em US$ (Deriv, wallet): o dólar aparece em destaque e o R$ acima fica de referência.">
+            <span className="fin-input-valor"><em>US$</em><input inputMode="decimal" placeholder="0,00" value={usdTxt} onChange={(e) => setUsdTxt(e.target.value)}
+              onBlur={() => { const v = lerValor(usdTxt); setUsdTxt(v != null ? escreverValor(v) : '') }} aria-label="Valor em dólar" /></span>
+          </Campo>
+          {operacional && <Campo rotulo="Mês de referência (opcional)" dica="De que mês é: o markup de novembro que cai em dezembro entra no fechamento de novembro.">
+            <input type="month" value={competencia} onChange={(e) => setCompetencia(e.target.value)} aria-label="Mês de referência" />
+          </Campo>}
           <Campo rotulo="Observações" largo>
             <textarea rows={3} value={obs} onChange={(e) => setObs(e.target.value)} maxLength={2000} placeholder="Opcional" />
           </Campo>

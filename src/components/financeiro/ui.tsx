@@ -1,5 +1,6 @@
 /* Peças pequenas do Financeiro (prefixo fin-): janela, campo, seletor, interruptor, avatar, vazio. */
 import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { dolares, emDolar, reais, type Lancamento } from '../../core/teeds/financeiro'
 import { IconeFechar } from '../IconeFechar'
 
 /** Janela por cima da tela: no computador uma gaveta à direita, no celular a tela inteira. */
@@ -98,4 +99,20 @@ export function EscolherCor({ valor, aoMudar }: { valor: string; aoMudar: (c: st
         style={{ ['--fin-cor' as string]: c }} onClick={() => aoMudar(c)} />)}
     </div>
   )
+}
+
+/**
+ * O valor de um lançamento: em dólar quando veio em dólar (US$ em destaque, R$ pequeno embaixo, de referência),
+ * senão em reais. `sinal` põe + ou − na frente (lista de lançamentos).
+ */
+export function ValorDoLancamento({ l, sinal = '', className = '' }: { l: Pick<Lancamento, 'valor' | 'valor_usd'>; sinal?: string; className?: string }) {
+  const usd = emDolar(l)
+  if (usd == null) return <span className={className}>{sinal}{reais(l.valor)}</span>
+  return <span className={`fin-vm ${className}`.trim()} title={`${dolares(usd)} ≈ ${reais(l.valor)}`}><b>{sinal}{dolares(usd)}</b><small>≈ {reais(l.valor)}</small></span>
+}
+
+/** "inclui US$ X (R$ Y)" para pôr do lado de um total em reais que tem parte em dólar */
+export function NotaDolar({ parte, className = '' }: { parte: { usd: number; reais: number }; className?: string }) {
+  if (!parte.usd) return null
+  return <small className={`fin-nota-dolar ${className}`.trim()}>Inclui {dolares(parte.usd)} ({reais(parte.reais)}) em dólar</small>
 }

@@ -2,11 +2,11 @@
 import { useMemo, useState } from 'react'
 import {
   dataCurta, diasEntre, ehEntrada, fimDoMes, hoje, inicioDoMes, mesAMes, nomeDoMes, porCategoria, porProjeto, reais, reaisCurto, resumir, saldosDasContas, situacaoDe,
-  type DadosFin, type FinApi, type Lancamento, type Periodo,
+  type DadosFin, type FinApi, type Lancamento, type Periodo, parteEmDolar, diaDoResultado,
 } from '../../core/teeds/financeiro'
 import { PrevisaoRevShare } from './PrevisaoRevShare'
 import { Icone } from '../Icone'
-import { Vazio } from './ui'
+import { Vazio, NotaDolar, ValorDoLancamento } from './ui'
 import type { FiltroInicial } from './Lancamentos'
 
 /** O resultado do mês embaixo da barra, curto para caber: "1,1 mil", "−820", "12 mil". */
@@ -65,6 +65,9 @@ export function Resumo({ api, restrito = false, dados, todos, projeto, aoProjeto
     </section>
   }
 
+  // a parte em dólar das receitas do período e do que falta receber (17/12/2026)
+  const dolarRecebido = parteEmDolar(dados.lancamentos.filter((l) => { const dia = diaDoResultado(l); return l.tipo === 'receita' && !!dia && dia >= periodo.de && dia <= periodo.ate }))
+  const dolarAReceber = parteEmDolar(dados.lancamentos.filter((l) => l.tipo === 'receita' && !l.pago_em))
   const situacaoTxt = (l: Lancamento) => {
     const d = diasEntre(hojeDia, l.vencimento)
     return d < 0 ? `Venceu há ${-d} ${d === -1 ? 'dia' : 'dias'}` : d === 0 ? 'Vence hoje' : d === 1 ? 'Vence amanhã' : `Vence em ${dataCurta(l.vencimento)}`
@@ -72,12 +75,12 @@ export function Resumo({ api, restrito = false, dados, todos, projeto, aoProjeto
 
   return <div className="fin-resumo">
     <div className="fin-kpis">
-      <article className="fin-kpi fin-entra"><span>Receitas</span><strong>{reais(r.entradas)}</strong><small>Recebido · {rotuloPeriodo}</small></article>
+      <article className="fin-kpi fin-entra"><span>Receitas</span><strong>{reais(r.entradas)}</strong><small>{r.entradasAReceber > 0 ? `Do período · ${reais(r.entradasAReceber)} ainda a receber` : `Recebido · ${rotuloPeriodo}`}</small><NotaDolar parte={dolarRecebido} /></article>
       <article className="fin-kpi fin-sai"><span>Despesas</span><strong>{reais(r.saidas)}</strong><small>{r.porFora > 0 ? `Inclui ${reais(r.porFora)} pagos por fora` : `Pago · ${rotuloPeriodo}`}</small></article>
       <article className={`fin-kpi destaque ${r.resultado < 0 ? 'negativo' : 'positivo'}`}><span>Resultado</span><strong>{reais(r.resultado)}</strong>
         <small>{r.margem != null ? `Margem de ${pct(r.margem)}` : r.resultado < 0 ? 'Sem receita no período' : 'Receitas menos despesas'}</small></article>
       <button type="button" className={`fin-kpi ${r.nReceberVencido ? 'alerta' : ''}`} onClick={() => aoIr('lancamentos', 'receber')}><span>A receber</span><strong>{reais(r.aReceber)}</strong>
-        <small>{r.nReceberVencido ? `${reais(r.aReceberVencido)} atrasado` : 'Tudo em dia'}</small></button>
+        <small>{r.nReceberVencido ? `${reais(r.aReceberVencido)} atrasado` : 'Tudo em dia'}</small><NotaDolar parte={dolarAReceber} /></button>
       <button type="button" className={`fin-kpi ${r.nPagarVencido ? 'perigo' : ''}`} onClick={() => aoIr('lancamentos', 'pagar')}><span>A pagar</span><strong>{reais(r.aPagar)}</strong>
         <small>{r.nPagarVencido ? `${r.nPagarVencido} ${r.nPagarVencido === 1 ? 'conta vencida' : 'contas vencidas'} · ${reais(r.aPagarVencido)}` : 'Nada vencido'}</small></button>
       {!restrito && <article className="fin-kpi"><span>Saldo nas contas</span><strong>{reais(r.saldoContas)}</strong><small>Hoje · {contas.length} {contas.length === 1 ? 'conta' : 'contas'}</small></article>}
@@ -173,7 +176,7 @@ export function Resumo({ api, restrito = false, dados, todos, projeto, aoProjeto
               <span className="fin-abertos-dia"><b>{l.vencimento.slice(8)}</b><small>{nomeDoMes(l.vencimento.slice(0, 7), true).split(' ')[0]}</small></span>
               <span><b>{l.descricao}</b><small className={s === 'vencido' ? 'vencido' : ''}>{situacaoTxt(l)}{l.contraparte ? ` · ${l.contraparte}` : ''}</small></span>
             </button>
-            <strong className={ehEntrada(l.tipo) ? 'fin-entra' : 'fin-sai'}>{reais(l.valor)}</strong>
+            <ValorDoLancamento l={l} className={`fin-abertos-valor ${ehEntrada(l.tipo) ? 'fin-entra' : 'fin-sai'}`} />
             {podeMexer(l) && <button type="button" className="fin-btn pequeno" onClick={() => aoPagar(l)}><Icone nome="certo" />{ehEntrada(l.tipo) ? 'Recebido' : 'Pago'}</button>}
           </li>
         })}

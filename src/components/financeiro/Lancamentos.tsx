@@ -2,10 +2,10 @@
 import { useMemo, useState } from 'react'
 import {
   ROTULO_TIPO, dataCurta, diaDe, fonteDe, fontesPagadoras, parceiroDoProjeto, diasEntre, ehEntrada, hoje, nomeDoMes, paraCsv, reais, situacaoDe,
-  type DadosFin, type Lancamento, type Periodo, despesaDoReembolso, reembolsosDasDespesas,
+  type DadosFin, type Lancamento, type Periodo, despesaDoReembolso, reembolsosDasDespesas, parteEmDolar,
 } from '../../core/teeds/financeiro'
 import { Icone } from '../Icone'
-import { Vazio } from './ui'
+import { Vazio, NotaDolar, ValorDoLancamento } from './ui'
 
 /** Lançamentos que a sincronia traz sozinha (fin_sincronizar_receitas): o selo e o que ele quer dizer. */
 const AUTOMATICO: Record<string, string> = {
@@ -84,6 +84,8 @@ export function Lancamentos({ restrito = false, meuId, dados, periodo, rotuloPer
   }, [semPagador, fontes, pagador])
   const totalDespesas = porPagador.reduce((s, f) => s + f.total, 0)
   const fontePagadora = pagador ? fontes.find((f) => f.id === pagador) : null
+  // parte das entradas que veio em dólar (17/12/2026): os totais ficam em R$, com a nota do lado
+  const dolarDasEntradas = useMemo(() => parteEmDolar(lista.filter((l) => ehEntrada(l.tipo))), [lista])
   const somaLista = useMemo(() => lista.reduce((s, l) => { if (ehEntrada(l.tipo)) s.entra += l.valor; else s.sai += l.valor; return s }, { entra: 0, sai: 0 }), [lista])
 
   const totais = useMemo(() => {
@@ -150,7 +152,7 @@ export function Lancamentos({ restrito = false, meuId, dados, periodo, rotuloPer
 
     <div className="fin-totais">
       {fontePagadora ? <span className="fin-totais-pagou"><small>Pago por {fontePagadora.nome}</small><b className="fin-sai">{reais(somaLista.sai)}</b></span> : <>
-      <span><small>Entradas</small><b className="fin-entra">{reais(totais.entra)}</b></span>
+      <span><small>Entradas</small><b className="fin-entra">{reais(totais.entra)}</b><NotaDolar parte={dolarDasEntradas} /></span>
       <span><small>Saídas</small><b className="fin-sai">{reais(totais.sai)}</b></span>
       <span><small>Saldo</small><b className={totais.entra - totais.sai < 0 ? 'fin-sai' : ''}>{reais(totais.entra - totais.sai)}</b></span></>}
       <span className="fin-totais-n"><small>{todoPeriodo && situacao !== 'todas' && situacao !== 'pago' ? 'Todos os pendentes' : rotuloPeriodo}</small><b>{lista.length.toLocaleString('pt-BR')} {lista.length === 1 ? 'lançamento' : 'lançamentos'}</b></span>
@@ -201,7 +203,7 @@ export function Lancamentos({ restrito = false, meuId, dados, periodo, rotuloPer
                 ? <><b>{so.nome}</b><small>{l.tipo === 'despesa' ? 'Do próprio bolso' : l.tipo === 'receita' ? 'Na conta pessoal' : l.conta_id ? con.get(l.conta_id)?.nome : ''}</small></>
                 : l.conta_id ? <b>{con.get(l.conta_id)?.nome ?? '—'}</b> : <em className="fin-sem">—</em>}</span>
               <span role="cell"><em className={`fin-situacao ${s}`}>{situacaoTxt(l)}</em></span>
-              <span role="cell" className={`fin-linha-valor ${l.pago_fora ? 'fora' : entrada ? 'fin-entra' : 'fin-sai'}`} title={l.pago_fora ? 'Não passou pelo caixa' : undefined}>{l.pago_fora ? '' : entrada ? '+' : '−'}{reais(l.valor)}</span>
+              <span role="cell" className={`fin-linha-valor ${l.pago_fora ? 'fora' : entrada ? 'fin-entra' : 'fin-sai'}`} title={l.pago_fora ? 'Não passou pelo caixa' : undefined}><ValorDoLancamento l={l} sinal={l.pago_fora ? '' : entrada ? '+' : '−'} /></span>
               <span role="cell" className="fin-linha-acoes" onClick={(ev) => ev.stopPropagation()}>
                 {podeEditar && s !== 'pago' && (!restrito || l.criado_por === meuId) && <button type="button" className="fin-btn pequeno" onClick={() => aoPagar(l)} title={entrada ? 'Marcar como recebido hoje' : 'Marcar como pago hoje'}><Icone nome="certo" />{entrada ? 'Recebido' : 'Pago'}</button>}
               </span>
@@ -211,7 +213,7 @@ export function Lancamentos({ restrito = false, meuId, dados, periodo, rotuloPer
       })}
       <div className="fin-tabela-rodape" role="row">
         <span><b>{fontePagadora ? `Total pago por ${fontePagadora.nome}` : 'Total da lista'}</b><small>{lista.length.toLocaleString('pt-BR')} {lista.length === 1 ? 'lançamento' : 'lançamentos'}</small></span>
-        <span className="fin-tabela-rodape-valores">{somaLista.entra ? <b className="fin-entra">+{reais(somaLista.entra)}</b> : null}{somaLista.sai ? <b className="fin-sai">−{reais(somaLista.sai)}</b> : null}</span>
+        <span className="fin-tabela-rodape-valores">{somaLista.entra ? <b className="fin-entra">+{reais(somaLista.entra)}<NotaDolar parte={dolarDasEntradas} /></b> : null}{somaLista.sai ? <b className="fin-sai">−{reais(somaLista.sai)}</b> : null}</span>
       </div>
     </div> : <Vazio titulo={filtrando ? 'Nada com esses filtros' : 'Nenhum lançamento no período'}
       texto={filtrando ? 'Mude os filtros ou o período no topo.' : 'Mude o período no topo ou lance algo novo.'}

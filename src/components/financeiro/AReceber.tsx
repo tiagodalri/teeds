@@ -8,13 +8,13 @@
   "Dar baixa": data em que caiu, valor que caiu de verdade, conta e comprovante. Valor diferente do previsto fica
   anotado nas observações (e volta se desfizer). Embaixo, os recebidos dos últimos 30 dias, com Desfazer.
 */
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   FinTrancado, dataCurta, diasEntre, hoje, reais, somarDias,
-  type DadosFin, type FinApi, type Lancamento,
+  type DadosFin, type FinApi, type Lancamento, dolares, emDolar, parteEmDolar,
 } from '../../core/teeds/financeiro'
 import { Icone } from '../Icone'
-import { Campo, Janela, Vazio, escreverValor, lerValor } from './ui'
+import { Campo, Janela, NotaDolar, ValorDoLancamento, Vazio, escreverValor, lerValor } from './ui'
 
 // vendas da Cakto entram sozinhas já recebidas: ninguém deu baixa, então não aparecem em "recebidos"
 // (o markup da Deriv entra a receber, com o dia 15 do mês seguinte, e a baixa é aqui: 08/12/2026)
@@ -75,9 +75,11 @@ export function AReceber({ api, dados, podeEditar, aoMudar, aoTrancar, aoAbrir, 
     try {
       const m = l.observacoes?.match(MARCA)
       const previsto = m ? lerValor(m[1]) : null
+      const usdPrevisto = m ? m[0].match(/previsto US\$ ([\d.,]+)/)?.[1] : undefined
       await api.atualizarLancamento(l.id, {
         pago_em: null,
         ...(previsto != null ? { valor: previsto, observacoes: l.observacoes!.replace(MARCA, '').trim() || null } : {}),
+        ...(usdPrevisto ? { valor_usd: lerValor(usdPrevisto) } : {}),
       })
       aoMudar('Baixa desfeita: voltou para a receber.')
     } catch (x) { if (x instanceof FinTrancado) aoTrancar(); else setErro((x as Error).message) }
@@ -86,7 +88,7 @@ export function AReceber({ api, dados, podeEditar, aoMudar, aoTrancar, aoAbrir, 
 
   return <div className="fin-ar">
     <div className="fin-ar-kpis">
-      <article className="fin-kpi fin-entra"><span>A receber</span><strong>{reais(total)}</strong>
+      <article className="fin-kpi fin-entra"><span>A receber</span><strong>{reais(total)}</strong><NotaDolar parte={parteEmDolar(abertos)} />
         <small>{abertos.length ? `${abertos.length} ${abertos.length === 1 ? 'valor em aberto' : 'valores em aberto'}` : 'Nada em aberto'}</small></article>
       <article className={`fin-kpi${atrasados.length ? ' alerta' : ''}`}><span>Atrasado</span><strong className={atrasados.length ? 'fin-sai' : ''}>{reais(atrasados.reduce((s, l) => s + l.valor, 0))}</strong>
         <small>{atrasados.length ? `${atrasados.length} ${atrasados.length === 1 ? 'passou' : 'passaram'} da data prevista` : 'Nada atrasado'}</small></article>
@@ -115,7 +117,7 @@ export function AReceber({ api, dados, podeEditar, aoMudar, aoTrancar, aoAbrir, 
                     {p && <em className="fin-de-projeto" style={{ ['--fin-cor' as string]: p.cor }}>{p.nome}</em>}
                   </small>
                 </button>
-                <strong className="fin-entra">{reais(l.valor)}</strong>
+                <ValorDoLancamento l={l} className="fin-ar-valor fin-entra" />
                 {podeEditar && <button type="button" className="fin-btn pequeno primario" onClick={() => setBaixa(l)}><Icone nome="certo" />Dar baixa</button>}
               </li>
             })}
@@ -137,7 +139,7 @@ export function AReceber({ api, dados, podeEditar, aoMudar, aoTrancar, aoAbrir, 
               <b>{l.descricao}</b>
               <small><span>Caiu em {dataCurta(l.pago_em!)}</span>{m && <span>Previsto {`R$ ${m[1]}`}</span>}</small>
             </button>
-            <strong className="fin-entra">{reais(l.valor)}</strong>
+            <ValorDoLancamento l={l} className="fin-ar-valor fin-entra" />
             {podeEditar && <button type="button" className="fin-btn pequeno texto" disabled={desfazendo === l.id} onClick={() => void desfazer(l)}>{desfazendo === l.id ? 'Desfazendo…' : 'Desfazer'}</button>}
           </li>
         })}
@@ -159,17 +161,31 @@ function DarBaixa({ api, dados, l, aoFechar, aoFeito, aoTrancar }: {
   const socio = l.socio_id ? dados.socios.find((s) => s.id === l.socio_id) ?? null : null
   const [dia, setDia] = useState(hojeDia)
   const [valorTxt, setValorTxt] = useState(escreverValor(l.valor))
+  // em dólar (markup e afiliado da Deriv): digita os US$ que caíram e a cotação; os R$ saem da conta (17/12/2026)
+  const usdPrev = emDolar(l)
+  const [usdTxt, setUsdTxt] = useState(usdPrev != null ? escreverValor(usdPrev) : '')
+  const [cotTxt, setCotTxt] = useState(usdPrev != null ? (l.valor / usdPrev).toLocaleString('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 4 }) : '')
+  useEffect(() => {
+    if (usdPrev == null) return
+    let vivo = true
+    void api.cotacao().then((c) => { if (vivo && c) setCotTxt(c.toLocaleString('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 4 })) }).catch(() => undefined)
+    return () => { vivo = false }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const [conta, setConta] = useState(l.conta_id ?? contas[0]?.id ?? '')
   const [arquivos, setArquivos] = useState<File[]>([])
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const seletor = useRef<HTMLInputElement | null>(null)
 
-  const valor = lerValor(valorTxt)
-  const diferenca = valor != null ? Math.round((valor - l.valor) * 100) / 100 : 0
+  const usd = usdPrev != null ? lerValor(usdTxt) : null
+  const cot = usdPrev != null ? Number(cotTxt.replace(/\./g, '').replace(',', '.')) : null
+  const valor = usdPrev != null ? (usd != null && cot && cot > 1 ? Math.round(usd * cot * 100) / 100 : null) : lerValor(valorTxt)
+  const diferenca = usdPrev != null ? (usd != null ? Math.round((usd - usdPrev) * 100) / 100 : 0) : valor != null ? Math.round((valor - l.valor) * 100) / 100 : 0
   const projeto = l.projeto_id ? dados.projetos.find((p) => p.id === l.projeto_id) ?? null : null
 
   const confirmar = async () => {
+    if (usdPrev != null && (usd == null || usd <= 0)) { setErro('Informe quantos dólares caíram.'); return }
+    if (usdPrev != null && (!cot || cot <= 1 || cot >= 50)) { setErro('Informe a cotação do dólar.'); return }
     if (valor == null || valor <= 0) { setErro('Informe o valor que caiu.'); return }
     if (!dia) { setErro('Informe a data em que caiu.'); return }
     if (dia > hojeDia) { setErro('A data em que caiu não pode ser depois de hoje.'); return }
@@ -177,10 +193,13 @@ function DarBaixa({ api, dados, l, aoFechar, aoFeito, aoTrancar }: {
     try {
       const novos = []
       for (const f of arquivos) novos.push(await api.enviarAnexo(l.id, f))
-      const anotacao = diferenca !== 0 ? `Valor previsto: R$ ${escreverValor(l.valor)} (caiu ${escreverValor(valor)} em ${dataCurta(dia)}).` : null
+      const anotacao = usdPrev != null
+        ? (diferenca !== 0 || Math.abs(valor - l.valor) >= 0.01 ? `Valor previsto: R$ ${escreverValor(l.valor)} (caiu US$ ${escreverValor(usd)} × R$ ${cotTxt} = R$ ${escreverValor(valor)} em ${dataCurta(dia)}, previsto US$ ${escreverValor(usdPrev)}).` : null)
+        : diferenca !== 0 ? `Valor previsto: R$ ${escreverValor(l.valor)} (caiu ${escreverValor(valor)} em ${dataCurta(dia)}).` : null
       const obs = anotacao ? [l.observacoes?.replace(MARCA, '').trim(), anotacao].filter(Boolean).join('\n') : l.observacoes
       await api.atualizarLancamento(l.id, {
         pago_em: dia, valor,
+        ...(usdPrev != null ? { valor_usd: usd } : {}),
         ...(socio ? {} : { conta_id: conta || null }),
         observacoes: obs,
         ...(novos.length ? { anexos: [...l.anexos, ...novos] } : {}),
@@ -197,14 +216,21 @@ function DarBaixa({ api, dados, l, aoFechar, aoFeito, aoTrancar }: {
       <button type="button" className="fin-btn" onClick={aoFechar} disabled={salvando}>Cancelar</button>
       <button type="button" className="fin-btn primario" onClick={() => void confirmar()} disabled={salvando}><Icone nome="certo" />{salvando ? 'Salvando…' : 'OK, recebido'}</button></>}>
     <form className="fin-form" onSubmit={(e) => { e.preventDefault(); void confirmar() }}>
-      <div className="fin-ar-previsto"><span>Previsto</span><b>{reais(l.valor)}</b><small>{dataCurta(l.vencimento)}{l.contraparte ? ` · ${l.contraparte}` : ''}</small></div>
+      <div className="fin-ar-previsto"><span>Previsto</span><b>{usdPrev != null ? <>{dolares(usdPrev)} <small>≈ {reais(l.valor)}</small></> : reais(l.valor)}</b><small>{dataCurta(l.vencimento)}{l.contraparte ? ` · ${l.contraparte}` : ''}</small></div>
       <div className="fin-form-grade">
         <Campo rotulo="Data em que caiu">
           <input type="date" value={dia} max={hojeDia} onChange={(e) => setDia(e.target.value)} />
         </Campo>
-        <Campo rotulo="Valor que caiu" dica={diferenca !== 0 && valor != null ? <>{diferenca > 0 ? 'Caiu' : 'Faltou'} {reais(Math.abs(diferenca))} {diferenca > 0 ? 'a mais' : ''} do que o previsto. Fica anotado no lançamento.</> : 'Corrija se caiu diferente do previsto.'}>
+        {usdPrev != null ? <>
+          <Campo rotulo="Dólares que caíram" dica={diferenca !== 0 ? <>{diferenca > 0 ? 'Caiu' : 'Faltou'} {dolares(Math.abs(diferenca))} {diferenca > 0 ? 'a mais' : ''} do que o previsto. Fica anotado no lançamento.</> : 'Corrija se caiu diferente do previsto.'}>
+            <span className="fin-input-valor fin-entra"><em>US$</em><input data-foco inputMode="decimal" value={usdTxt} onChange={(e) => setUsdTxt(e.target.value)} onBlur={() => { if (usd != null) setUsdTxt(escreverValor(usd)) }} aria-label="Dólares que caíram" /></span>
+          </Campo>
+          <Campo rotulo="Cotação do dólar" dica={valor != null ? <>Em reais: <b>{reais(valor)}</b> (só de referência)</> : 'R$ por US$ 1'}>
+            <span className="fin-input-valor"><em>R$</em><input inputMode="decimal" value={cotTxt} onChange={(e) => setCotTxt(e.target.value)} aria-label="Cotação do dólar" /></span>
+          </Campo>
+        </> : <Campo rotulo="Valor que caiu" dica={diferenca !== 0 && valor != null ? <>{diferenca > 0 ? 'Caiu' : 'Faltou'} {reais(Math.abs(diferenca))} {diferenca > 0 ? 'a mais' : ''} do que o previsto. Fica anotado no lançamento.</> : 'Corrija se caiu diferente do previsto.'}>
           <span className="fin-input-valor fin-entra"><em>R$</em><input data-foco inputMode="decimal" value={valorTxt} onChange={(e) => setValorTxt(e.target.value)} onBlur={() => { if (valor != null) setValorTxt(escreverValor(valor)) }} aria-label="Valor que caiu" /></span>
-        </Campo>
+        </Campo>}
         {socio ? <p className="fin-aviso-mini">Caiu na conta pessoal de {socio.nome}.</p>
           : contas.length > 0 && <Campo rotulo="Conta onde caiu" largo>
             <select value={conta} onChange={(e) => setConta(e.target.value)}>
