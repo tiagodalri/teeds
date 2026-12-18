@@ -19,6 +19,8 @@ import { Avatar, Campo, Janela, Segmentado, Vazio, escreverValor, lerValor } fro
 const idCurto = () => Math.random().toString(36).slice(2, 10)
 const novoId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12}).*$/, '$1-$2-$3-$4-$5'))
 
+const mesDaDespesa = (d: { competencia?: string | null; pago_em: string | null; vencimento: string }) => (d.competencia ?? d.pago_em ?? d.vencimento).slice(0, 7)
+
 export function Reembolso({ api, dados, despesaInicial, aoFechar, aoSalvar, aoTrancar }: {
   api: FinApi
   dados: DadosFin
@@ -91,6 +93,9 @@ export function Reembolso({ api, dados, despesaInicial, aoFechar, aoSalvar, aoTr
           observacoes: [`Reembolso da despesa de ${dataCurta(x.despesa.pago_em!)} (${reais(x.despesa.valor)}) paga por ${dono.nome}.`, varias ? `Junto com mais ${itens.length - 1} (${reais(totalEscolhido)} no total).` : '', obs.trim()].filter(Boolean).join('\n'),
           grupo: null, parcela: null, parcelas: null, pago_fora: false, pago_por: null, anexos: i === 0 ? anexos : [],
           origem: ORIGEM_REEMBOLSO, origem_id: `${x.despesa.id}:${idCurto()}`,
+          // 18/12/2026: o reembolso conta no acerto do mês da despesa que ele devolve (pagou em novembro, devolvido em
+          // dezembro: os dois ficam no fechamento de novembro e se anulam)
+          competencia: mesDaDespesa(x.despesa) < dia.slice(0, 7) ? `${mesDaDespesa(x.despesa)}-01` : null,
         }
       }))
       if (varias) { aoSalvar(`${itens.length} despesas reembolsadas: ${reais(totalEscolhido)}.`); return }
