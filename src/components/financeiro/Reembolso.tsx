@@ -9,7 +9,7 @@
 */
 import { useMemo, useRef, useState } from 'react'
 import {
-  FinTrancado, ORIGEM_REEMBOLSO, dataCurta, hoje, reais, reembolsosDasDespesas,
+  FinTrancado, ORIGEM_REEMBOLSO, dataCurta, donoDaDespesa, hoje, pessoasDaPartilha, reais, reembolsosDasDespesas,
   type Anexo, type DadosFin, type FinApi,
 } from '../../core/teeds/financeiro'
 import { Icone } from '../Icone'
@@ -32,11 +32,14 @@ export function Reembolso({ api, dados, despesaInicial, aoFechar, aoSalvar, aoTr
 }) {
   const hojeDia = hoje()
   const todas = useMemo(() => reembolsosDasDespesas(dados), [dados])
-  const socios = useMemo(() => dados.socios.filter((s) => todas.some((x) => x.despesa.socio_id === s.id)), [dados.socios, todas])
+  // sócios e parceiros (18/12/2026: o Naor também) que têm despesa paga do bolso
+  const gente = useMemo(() => pessoasDaPartilha(dados), [dados])
+  const socios = useMemo(() => [...gente.values()].filter((g) => todas.some((x) => donoDaDespesa(x.despesa) === g.quem)).map((g) => ({ id: g.quem, nome: g.nome, cor: g.cor, socio: g.socio })), [gente, todas])
+  const nomeDe = (k: string) => gente.get(k)?.nome ?? ''
   const pro = useMemo(() => new Map(dados.projetos.map((p) => [p.id, p])), [dados.projetos])
   const contas = dados.contas.filter((c) => c.ativo)
 
-  const [quem, setQuem] = useState<string>(() => todas.find((x) => x.despesa.id === despesaInicial)?.despesa.socio_id ?? '')
+  const [quem, setQuem] = useState<string>(() => { const x = todas.find((y) => y.despesa.id === despesaInicial); return x ? donoDaDespesa(x.despesa) : '' })
   const [verPagas, setVerPagas] = useState(false)
   // uma ou várias despesas (várias: só integral; 31 anúncios pequenos se reembolsam num clique)
   const [escolhidas, setEscolhidas] = useState<string[]>(despesaInicial ? [despesaInicial] : [])
@@ -50,7 +53,7 @@ export function Reembolso({ api, dados, despesaInicial, aoFechar, aoSalvar, aoTr
   const [salvando, setSalvando] = useState(false)
   const seletor = useRef<HTMLInputElement | null>(null)
 
-  const doFiltro = todas.filter((x) => !quem || x.despesa.socio_id === quem)
+  const doFiltro = todas.filter((x) => !quem || donoDaDespesa(x.despesa) === quem)
   const pendentes = doFiltro.filter((x) => x.falta > 0)
   const pagas = doFiltro.filter((x) => x.falta <= 0)
   const totalFalta = pendentes.reduce((s, x) => s + x.falta, 0)
@@ -58,8 +61,8 @@ export function Reembolso({ api, dados, despesaInicial, aoFechar, aoSalvar, aoTr
   const item = itens.length === 1 ? itens[0] : null
   const varias = itens.length > 1
   const totalEscolhido = Math.round(itens.reduce((t, x) => t + x.falta, 0) * 100) / 100
-  const sociosDosItens = [...new Set(itens.map((x) => x.despesa.socio_id))]
-  const socio = sociosDosItens.length === 1 ? dados.socios.find((s) => s.id === sociosDosItens[0]) ?? null : null
+  const sociosDosItens = [...new Set(itens.map((x) => donoDaDespesa(x.despesa)))]
+  const socio = sociosDosItens.length === 1 ? socios.find((s) => s.id === sociosDosItens[0]) ?? null : null
   const valor = varias || modo === 'integral' ? (itens.length ? totalEscolhido : null) : lerValor(valorTxt)
 
   const escolher = (id: string) => {
@@ -81,17 +84,18 @@ export function Reembolso({ api, dados, despesaInicial, aoFechar, aoSalvar, aoTr
       const anexos: Anexo[] = []
       for (const f of arquivos) anexos.push(await api.enviarAnexo(ids[0], f))
       await api.salvarLancamentos(itens.map((x, i) => {
-        const dono = dados.socios.find((y) => y.id === x.despesa.socio_id)!
+        const chave = donoDaDespesa(x.despesa), dono = { nome: nomeDe(chave) }
         const quanto = item ? valor : x.falta
         const parcial = quanto < x.falta - 0.001 || x.reembolsado > 0
         return {
           id: ids[i], marca: api.marca, tipo: 'retirada' as const,
           descricao: `Reembolso${parcial ? ' parcial' : ''}: ${x.despesa.descricao}`.slice(0, 150),
           valor: quanto, vencimento: dia, pago_em: dia,
-          categoria_id: null, conta_id: conta || null, socio_id: dono.id, projeto_id: x.despesa.projeto_id,
+          // reembolso de parceiro: socio_id vazio e pago_por = código dele (entra no "Já tirou" do cartão dele)
+          categoria_id: null, conta_id: conta || null, socio_id: x.despesa.socio_id ?? null, projeto_id: x.despesa.projeto_id,
           contraparte: dono.nome, forma: null,
           observacoes: [`Reembolso da despesa de ${dataCurta(x.despesa.pago_em!)} (${reais(x.despesa.valor)}) paga por ${dono.nome}.`, varias ? `Junto com mais ${itens.length - 1} (${reais(totalEscolhido)} no total).` : '', obs.trim()].filter(Boolean).join('\n'),
-          grupo: null, parcela: null, parcelas: null, pago_fora: false, pago_por: null, anexos: i === 0 ? anexos : [],
+          grupo: null, parcela: null, parcelas: null, pago_fora: false, pago_por: x.despesa.socio_id ? null : x.despesa.pago_por, anexos: i === 0 ? anexos : [],
           origem: ORIGEM_REEMBOLSO, origem_id: `${x.despesa.id}:${idCurto()}`,
           // 18/12/2026: o reembolso conta no acerto do mês da despesa que ele devolve (pagou em novembro, devolvido em
           // dezembro: os dois ficam no fechamento de novembro e se anulam)
@@ -109,7 +113,7 @@ export function Reembolso({ api, dados, despesaInicial, aoFechar, aoSalvar, aoTr
 
   const linha = (x: (typeof todas)[number], escolhivel: boolean) => {
     const p = x.despesa.projeto_id ? pro.get(x.despesa.projeto_id) : null
-    const s = dados.socios.find((y) => y.id === x.despesa.socio_id)
+    const s = { nome: nomeDe(donoDaDespesa(x.despesa)) }
     const on = escolhidas.includes(x.despesa.id)
     return <li key={x.despesa.id}>
       <button type="button" className={`fin-rb-item${on ? ' on' : ''}`} disabled={!escolhivel} aria-pressed={on} onClick={() => escolher(x.despesa.id)}>
@@ -118,7 +122,7 @@ export function Reembolso({ api, dados, despesaInicial, aoFechar, aoSalvar, aoTr
           <b>{x.despesa.descricao}</b>
           <small>
             <span>{dataCurta(x.despesa.pago_em!)}</span>
-            {s && <span>Pago por {s.nome.split(' ')[0]}</span>}
+            {s.nome && <span>Pago por {s.nome.split(' ')[0]}</span>}
             {p ? <em className="fin-de-projeto" style={{ ['--fin-cor' as string]: p.cor }}>{p.nome}</em> : <span>Custo geral</span>}
           </small>
         </span>
@@ -130,7 +134,7 @@ export function Reembolso({ api, dados, despesaInicial, aoFechar, aoSalvar, aoTr
     </li>
   }
 
-  return <Janela largura={640} tom="socio" titulo="Reembolso" sub="Devolver a um sócio o que ele pagou do próprio bolso." aoFechar={aoFechar}
+  return <Janela largura={640} tom="socio" titulo="Reembolso" sub="Devolver a um sócio ou parceiro o que ele pagou do próprio bolso." aoFechar={aoFechar}
     rodape={<><span className="fin-rodape-espaco" />
       <button type="button" className="fin-btn" onClick={aoFechar} disabled={salvando}>Cancelar</button>
       <button type="button" className="fin-btn primario" onClick={() => void salvar()} disabled={salvando || !itens.length}>{salvando ? 'Salvando…' : valor ? `Reembolsar ${reais(valor)}` : 'Reembolsar'}</button></>}>
@@ -138,18 +142,18 @@ export function Reembolso({ api, dados, despesaInicial, aoFechar, aoSalvar, aoTr
       {socios.length > 1 && <div className="fin-rb-pessoas" role="radiogroup" aria-label="De quem">
         <button type="button" role="radio" aria-checked={!quem} className={!quem ? 'on' : ''} onClick={() => setQuem('')}>Todos</button>
         {socios.map((s) => {
-          const f = todas.filter((x) => x.despesa.socio_id === s.id).reduce((t, x) => t + x.falta, 0)
+          const f = todas.filter((x) => donoDaDespesa(x.despesa) === s.id).reduce((t, x) => t + x.falta, 0)
           return <button key={s.id} type="button" role="radio" aria-checked={quem === s.id} className={quem === s.id ? 'on' : ''} onClick={() => setQuem(s.id)}>
             <Avatar nome={s.nome} cor={s.cor} tamanho={22} /><span>{s.nome.split(' ')[0]}</span><small>{reais(f)}</small></button>
         })}
       </div>}
 
-      <div className="fin-rb-total"><span>Falta reembolsar{quem ? ` a ${dados.socios.find((s) => s.id === quem)?.nome.split(' ')[0] ?? ''}` : ''}</span><b>{reais(totalFalta)}</b>
+      <div className="fin-rb-total"><span>Falta reembolsar{quem ? ` a ${nomeDe(quem).split(' ')[0]}` : ''}</span><b>{reais(totalFalta)}</b>
         <small>{pendentes.length} {pendentes.length === 1 ? 'despesa' : 'despesas'}</small>
         {pendentes.length > 1 && <button type="button" className="fin-link" onClick={marcarTodas}>{todasMarcadas ? 'Desmarcar todas' : 'Marcar todas'}</button>}</div>
 
       {pendentes.length ? <ul className="fin-rb-lista" aria-label="Despesas a reembolsar">{pendentes.map((x) => linha(x, true))}</ul>
-        : <Vazio icone={<Icone nome="certo" />} titulo="Nada a reembolsar" texto={todas.length ? 'Tudo o que os sócios pagaram do próprio bolso já foi reembolsado.' : 'Quando um sócio pagar uma despesa do próprio bolso (Fonte pagadora = o sócio), ela aparece aqui para reembolsar.'} />}
+        : <Vazio icone={<Icone nome="certo" />} titulo="Nada a reembolsar" texto={todas.length ? 'Tudo o que sócios e parceiros pagaram do próprio bolso já foi reembolsado.' : 'Quando um sócio ou parceiro pagar uma despesa do próprio bolso (Fonte pagadora = ele), ela aparece aqui para reembolsar.'} />}
 
       {pagas.length > 0 && <>
         <button type="button" className="fin-link fin-rb-ver" onClick={() => setVerPagas((v) => !v)}>{verPagas ? 'Esconder' : 'Ver'} as já reembolsadas ({pagas.length})</button>
@@ -180,7 +184,7 @@ export function Reembolso({ api, dados, despesaInicial, aoFechar, aoSalvar, aoTr
               onChange={(e) => { const lista = [...(e.target.files ?? [])].filter((f) => f.size <= 10e6); setArquivos((a) => [...a, ...lista]); e.target.value = '' }} />
           </div>
         </div>
-        <p className="fin-aviso-mini">No acerto entre os sócios, entra como dinheiro que {socio?.nome.split(' ')[0] ?? 'cada sócio'} já recebeu de volta. Não é despesa nem muda o lucro.</p>
+        <p className="fin-aviso-mini">No acerto, entra como dinheiro que {socio?.nome.split(' ')[0] ?? 'cada um'} já recebeu de volta. Não é despesa nem muda o lucro.</p>
       </div>}
       {erro && <p className="fin-erro" role="alert">{erro}</p>}
       <button type="submit" hidden />

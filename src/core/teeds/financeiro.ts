@@ -837,6 +837,10 @@ export const ORIGEM_REEMBOLSO = 'reembolso'
 export const despesaDoReembolso = (l: Pick<Lancamento, 'origem' | 'origem_id'>): string | null =>
   l.origem === ORIGEM_REEMBOLSO && l.origem_id ? l.origem_id.split(':')[0] : null
 export const ehDoBolsoDoSocio = (l: Lancamento) => l.tipo === 'despesa' && !!l.socio_id && !l.pago_fora && !!l.pago_em
+/** 18/12/2026 (Tiago: "lançar reembolsos de coisas que o Naor pagou"): despesa paga do bolso de um parceiro que não é sócio. */
+export const ehDoBolsoDoParceiro = (l: Lancamento) => l.tipo === 'despesa' && !l.socio_id && !!l.pago_por && !!l.pago_em
+/** De quem é a despesa do bolso (e a quem vai o reembolso): 's:<sócio>' ou 'p:<código do parceiro>'. */
+export const donoDaDespesa = (l: Pick<Lancamento, 'socio_id' | 'pago_por'>) => l.socio_id ? `s:${l.socio_id}` : l.pago_por ? `p:${l.pago_por}` : ''
 
 export interface ReembolsoDaDespesa { despesa: Lancamento; reembolsado: number; falta: number; reembolsos: Lancamento[] }
 
@@ -847,7 +851,7 @@ export function reembolsosDasDespesas(d: DadosFin): ReembolsoDaDespesa[] {
     const alvo = despesaDoReembolso(l)
     if (alvo && l.pago_em) por.set(alvo, [...(por.get(alvo) ?? []), l])
   }
-  return d.lancamentos.filter(ehDoBolsoDoSocio).map((despesa) => {
+  return d.lancamentos.filter((l) => ehDoBolsoDoSocio(l) || ehDoBolsoDoParceiro(l)).map((despesa) => {
     const reembolsos = (por.get(despesa.id) ?? []).sort((a, b) => (a.pago_em ?? '').localeCompare(b.pago_em ?? ''))
     const reembolsado = r2(reembolsos.reduce((s, x) => s + x.valor, 0))
     return { despesa, reembolsado, falta: r2(Math.max(0, despesa.valor - reembolsado)), reembolsos }
