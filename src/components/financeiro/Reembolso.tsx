@@ -13,6 +13,7 @@ import {
   type Anexo, type DadosFin, type FinApi,
 } from '../../core/teeds/financeiro'
 import { Icone } from '../Icone'
+import { SeletorConta } from './SeletorConta'
 import { Avatar, Campo, Janela, Segmentado, Vazio, escreverValor, lerValor } from './ui'
 
 const idCurto = () => Math.random().toString(36).slice(2, 10)
@@ -161,9 +162,7 @@ export function Reembolso({ api, dados, despesaInicial, aoFechar, aoSalvar, aoTr
               onChange={(e) => setValorTxt(e.target.value)} onBlur={() => { const v = lerValor(valorTxt); setValorTxt(escreverValor(v)) }} aria-label="Valor do reembolso" /></span>
           </Campo>}
           <Campo rotulo="Data do reembolso"><input type="date" value={dia} onChange={(e) => setDia(e.target.value)} /></Campo>
-          {contas.length > 0 && <Campo rotulo="Saiu da conta"><select value={conta} onChange={(e) => setConta(e.target.value)}>
-            {contas.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
-          </select></Campo>}
+          {contas.length > 0 && <SeletorConta dados={dados} valor={conta} aoMudar={setConta} rotulo="Saiu da conta" efeito={valor ? -valor : 0} />}
           <Campo rotulo="Observações" largo><input value={obs} onChange={(e) => setObs(e.target.value)} maxLength={300} placeholder="Opcional. Ex.: Pix para o Tiago" /></Campo>
           <div className="fin-campo largo">
             <span className="fin-campo-rot">Comprovante <small>(opcional)</small></span>

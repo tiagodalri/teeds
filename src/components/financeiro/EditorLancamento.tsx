@@ -9,6 +9,7 @@ import {
 } from '../../core/teeds/financeiro'
 import { Campo, Interruptor, Janela, Segmentado, escreverValor, lerValor } from './ui'
 import { Comprovantes, type ItemComprovante } from './Comprovantes'
+import { SeletorConta } from './SeletorConta'
 
 export interface Rascunho { tipo?: TipoLancamento; /** abre como ainda não pago/recebido ("Lançar valor a receber") */ emAberto?: boolean; socio_id?: string | null; valor?: number; descricao?: string; projeto_id?: string | null; pago_por?: string | null }
 type Repeticao = 'nao' | 'mensal' | 'parcelado'
@@ -325,12 +326,10 @@ export function EditorLancamento({ api, dados, lancamento, rascunho, podeEditar,
             {tipo === 'devolucao' && <small className="fin-campo-dica">Abate o que o parceiro deve ao sócio. Fica fora do caixa e do resultado da plataforma.</small>}
           </div>}
 
-          {!noBolso && !fora && !limitado && <Campo rotulo={entrada ? 'Conta que recebeu' : 'Conta que pagou'} largo={!operacional}>
-            <select value={conta} onChange={(e) => setConta(e.target.value)}>
-              <option value="">Nenhuma conta</option>
-              {contasAtivas.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
-            </select>
-          </Campo>}
+          {!noBolso && !fora && !limitado && <SeletorConta dados={dados} valor={conta} aoMudar={setConta} nenhuma incluir={l?.conta_id}
+            rotulo={entrada ? 'Conta que recebeu' : 'Conta que pagou'}
+            efeito={pago && valor && (!l || !l.pago_em || l.conta_id !== conta) ? (entrada ? valor : -valor) : 0}
+            efeitoUsd={pago && lerValor(usdTxt) && (!l || !l.pago_em || l.conta_id !== conta) ? (entrada ? lerValor(usdTxt)! : -lerValor(usdTxt)!) : 0} />}
           {operacional && <Campo rotulo={entrada ? 'Cliente ou origem' : 'Fornecedor'} largo={noBolso || fora}>
             <input value={contraparte} onChange={(e) => setContraparte(e.target.value)} list="fin-contrapartes" maxLength={120} placeholder={entrada ? 'Ex.: Deriv' : 'Ex.: Meta Platforms'} />
             <datalist id="fin-contrapartes">{contrapartes.map((c) => <option key={c} value={c} />)}</datalist>

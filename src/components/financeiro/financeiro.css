@@ -1003,3 +1003,29 @@ button.fin-kpi:hover { border-color: color-mix(in srgb, var(--primary) 55%, var(
   .fin-abertos li > .fin-abertos-valor { margin-left: auto; }
   .fin-ar-grupo li > .fin-ar-valor { margin-right: auto; justify-items: start; }
 }
+
+/* ── Seletor de conta com saldo (17/12/2026) ─────────────────────────────────────────────────────── */
+.fin-sc { position: relative; }
+.fin-sc-atual { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 14px; border: 1px solid var(--border); border-radius: var(--fin-raio-ctl); color: var(--text); background: var(--fin-campo); text-align: left; cursor: pointer; }
+.fin-sc-atual:hover, .fin-sc.aberto .fin-sc-atual { border-color: color-mix(in srgb, var(--primary) 55%, var(--border)); }
+.fin-sc-atual:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.fin-sc-cor { flex-shrink: 0; width: 10px; height: 34px; border-radius: 4px; background: var(--fin-cor, var(--muted)); }
+.fin-sc-cor.vazio { background: none; border: 1.5px dashed var(--border); }
+.fin-sc-nome { flex: 1; display: grid; gap: 2px; min-width: 0; }
+.fin-sc-nome b { overflow: hidden; font-size: 14px; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; }
+.fin-sc-nome small { color: var(--muted); font-size: 11.5px; }
+.fin-sc-saldo { display: grid; justify-items: end; gap: 1px; text-align: right; white-space: nowrap; }
+.fin-sc-saldo b { font-size: 14.5px; font-weight: 800; color: var(--fin-entrada); }
+.fin-sc-saldo b.neg { color: var(--fin-saida); }
+.fin-sc-saldo small { color: var(--muted); font-size: 11px; }
+.fin-sc-seta { flex-shrink: 0; width: 18px; height: 18px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s; }
+.fin-sc.aberto .fin-sc-seta { transform: rotate(180deg); }
+.fin-sc-depois { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; }
+.fin-sc-depois b { color: var(--text); font-weight: 800; }
+.fin-sc-depois b.neg { color: var(--fin-saida); }
+.fin-sc-lista { display: grid; gap: 6px; margin: 8px 0 0; padding: 6px; border: 1px solid var(--border); border-radius: var(--fin-raio-ctl); background: var(--fin-cartao); box-shadow: var(--fin-sombra); list-style: none; }
+.fin-sc-lista button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; padding: 8px 10px; border: 1px solid transparent; border-radius: 10px; color: var(--text); background: none; text-align: left; cursor: pointer; }
+.fin-sc-lista button:hover { background: var(--fin-campo); }
+.fin-sc-lista button.on { border-color: color-mix(in srgb, var(--primary) 45%, var(--border)); background: color-mix(in srgb, var(--primary) 7%, var(--fin-cartao)); }
+.fin-sc-ok { flex-shrink: 0; width: 18px; height: 18px; fill: none; stroke: var(--primary); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+.fin-sc-lista button.on .fin-sc-ok { opacity: 1; }

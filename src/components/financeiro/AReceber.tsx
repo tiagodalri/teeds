@@ -14,6 +14,7 @@ import {
   type DadosFin, type FinApi, type Lancamento, dolares, emDolar, parteEmDolar,
 } from '../../core/teeds/financeiro'
 import { Icone } from '../Icone'
+import { SeletorConta } from './SeletorConta'
 import { Campo, Janela, NotaDolar, ValorDoLancamento, Vazio, escreverValor, lerValor } from './ui'
 
 // vendas da Cakto entram sozinhas já recebidas: ninguém deu baixa, então não aparecem em "recebidos"
@@ -232,11 +233,8 @@ function DarBaixa({ api, dados, l, aoFechar, aoFeito, aoTrancar }: {
           <span className="fin-input-valor fin-entra"><em>R$</em><input data-foco inputMode="decimal" value={valorTxt} onChange={(e) => setValorTxt(e.target.value)} onBlur={() => { if (valor != null) setValorTxt(escreverValor(valor)) }} aria-label="Valor que caiu" /></span>
         </Campo>}
         {socio ? <p className="fin-aviso-mini">Caiu na conta pessoal de {socio.nome}.</p>
-          : contas.length > 0 && <Campo rotulo="Conta onde caiu" largo>
-            <select value={conta} onChange={(e) => setConta(e.target.value)}>
-              {contas.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
-            </select>
-          </Campo>}
+          : contas.length > 0 && <SeletorConta dados={dados} valor={conta} aoMudar={setConta} rotulo="Conta onde caiu" incluir={l.conta_id}
+            efeito={valor ?? 0} efeitoUsd={usdPrev != null ? usd ?? 0 : 0} />}
         <div className="fin-campo largo">
           <span className="fin-campo-rot">Comprovante <small>(opcional)</small></span>
           {arquivos.length > 0 && <ul className="fin-ar-arquivos">

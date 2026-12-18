@@ -391,14 +391,17 @@ export function resumir(d: DadosFin, p: Periodo, hojeDia = hoje()): Resumo {
 }
 
 /** O saldo de cada conta: o inicial mais tudo o que já foi pago por ela (pendente não mexe). */
-export function saldosDasContas(d: DadosFin): Array<{ conta: Conta; saldo: number; entradas: number; saidas: number }> {
-  const m = new Map(d.contas.map((c) => [c.id, { conta: c, saldo: c.saldo_inicial, entradas: 0, saidas: 0 }]))
+/** Saldo de cada conta. `saldoUsd` soma o que entrou e saiu em dólar (só os lançamentos com valor_usd); `temUsd`: a conta mexe com dólar. */
+export function saldosDasContas(d: DadosFin): Array<{ conta: Conta; saldo: number; entradas: number; saidas: number; saldoUsd: number; temUsd: boolean }> {
+  const m = new Map(d.contas.map((c) => [c.id, { conta: c, saldo: c.saldo_inicial, entradas: 0, saidas: 0, saldoUsd: 0, temUsd: false }]))
   for (const l of d.lancamentos) {
     if (l.pago_fora || !l.pago_em || !l.conta_id || (ehOperacional(l.tipo) && l.socio_id)) continue
     const x = m.get(l.conta_id); if (!x) continue
     if (ehEntrada(l.tipo)) { x.saldo += l.valor; x.entradas += l.valor } else { x.saldo -= l.valor; x.saidas += l.valor }
+    const u = l.valor_usd != null && l.valor_usd > 0 ? l.valor_usd : null
+    if (u != null) { x.temUsd = true; x.saldoUsd += ehEntrada(l.tipo) ? u : -u }
   }
-  return [...m.values()]
+  return [...m.values()].map((x) => ({ ...x, saldo: r2(x.saldo), saldoUsd: r2(x.saldoUsd) }))
 }
 
 export interface Mes { mes: string; entradas: number; saidas: number; resultado: number }
