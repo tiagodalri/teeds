@@ -326,7 +326,7 @@ export type Situacao = 'pago' | 'pendente' | 'vencido'
 export const situacaoDe = (l: Lancamento, hojeDia = hoje()): Situacao => l.pago_em ? 'pago' : l.vencimento < hojeDia ? 'vencido' : 'pendente'
 
 export const ROTULO_TIPO: Record<TipoLancamento, string> = { receita: 'Receita', despesa: 'Despesa', aporte: 'Aporte de sócio', retirada: 'Retirada de sócio', devolucao: 'Devolução de parceiro' }
-export const FORMAS = ['Pix', 'Cartão de crédito', 'Boleto', 'Transferência', 'Débito automático', 'Dinheiro', 'Plataforma'] as const
+export const FORMAS = ['Pix', 'Cripto', 'Cartão de crédito', 'Boleto', 'Transferência', 'Débito automático', 'Dinheiro', 'Plataforma'] as const
 
 export interface Periodo { de: string; ate: string }
 
