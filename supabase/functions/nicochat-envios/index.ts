@@ -95,7 +95,8 @@ async function conferir(canal: string, user_ns: string, arquivo: string, janela:
 async function fimDaEtapa(canal: string, user_ns: string, etapa: string) {
   await dormir(5000)
   const agora = Date.now() / 1000
-  const l = (await nossas(canal, user_ns, 30)).filter((m) => agora - Number(m.ts) < JANELA + 120)
+  // 5 min cobrem a etapa inteira, mesmo com reenvios, sem pegar as mídias da etapa anterior de quem respondeu rápido
+  const l = (await nossas(canal, user_ns, 30)).filter((m) => agora - Number(m.ts) < 300)
   const ultima = new Map<string, any>()            // por arquivo vale a tentativa mais nova
   for (const m of l) { const a = String(m.payload.url).split('/').pop() ?? ''; if (!ultima.has(a)) ultima.set(a, m) }
   const naoSaiu = [...ultima].filter(([, m]) => !saiu(m)).map(([a]) => a)
