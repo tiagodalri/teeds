@@ -620,7 +620,10 @@ const AVISO_DE_PERDA = /poss[ií]vel\s+perder|pode\s+perder|perder\s+todo|perder
 // (texto do Naor, 19/12/2026)
 const RESPOSTA_DE_PERDA = 'O risco existe em qualquer operação, mas perder tudo acontece com quem opera sem gestão. Aqui você define sua meta e seu limite antes de começar, e eu te mostro ao vivo como seguir. Se o saldo começar a cair, a gente corrige junto, e você pode parar e sacar quando quiser.'
 function respostaDePerda(doLead: string, r: Resposta, comAjustes: boolean): Resposta {
-  if (!comAjustes || !PERGUNTA_DE_PERDA.test(doLead) || !AVISO_DE_PERDA.test(r.resposta)) return r
+  // pergunta curta sobre perda: sai sempre a resposta do Naor (a I.A. às vezes omitia a frase dele); com outras perguntas
+  // junto, só quando a resposta veio com o aviso de perder tudo (para não apagar o resto do que ela respondeu)
+  if (!comAjustes || !PERGUNTA_DE_PERDA.test(doLead) || /opera\s+sem\s+gest/i.test(r.resposta)) return r
+  if (doLead.trim().length > 140 && !AVISO_DE_PERDA.test(r.resposta)) return r
   return { ...r, intencao: 'duvida_respondida', resposta: RESPOSTA_DE_PERDA, modelo: `${r.modelo} (resposta de perda do ${conta().primeiro})` }
 }
 async function roteiro(e: Ensaio = {}): Promise<string> {
