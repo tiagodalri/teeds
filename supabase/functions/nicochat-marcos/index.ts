@@ -145,6 +145,7 @@ async function aoContar() {
   // na semana e 2 Compras nunca foram), depois as conversas mais recentes
   // 17/12/2026: o 1º depósito pela plataforma (só quem veio de anúncio) vai primeiro: é leve e não pode ficar para trás
   await ftdsDaPlataforma('n').catch((e) => console.error('ftds', e))
+  await depositosConfirmados('n').catch((e) => console.error('dep', e))
   const ftds = ((await banco(`wpp_atendimento?print_aprovado_em=gte.${semana}&select=telefone&limit=300`).catch(() => [])) as any[]).map((x) => x.telefone).filter((t) => /^\d{8,15}$/.test(String(t)))
   const dosFtds = ftds.length ? (await banco(`wpp_funil?telefone=in.(${ftds.join(',')})&select=*`).catch(() => [])) as any[] : []
   const recentes = (await banco(`wpp_funil?criado_em=gte.${semana}&select=*&order=atualizado_em.desc&limit=300`).catch(() => [])) as any[]
@@ -188,6 +189,27 @@ async function chaveDaMeta(parceiro: string) {
   let pixel = ''
   try { pixel = String(JSON.parse(l.find((x) => x.chave === c.conta)?.valor ?? 'null')?.pixel ?? '') } catch { /* sem pixel */ }
   return (metas[parceiro] = { chave: (l.find((x) => x.chave === c.capi)?.valor ?? '').trim(), pixel, em: Date.now() })
+}
+/**
+ * 19/12/2026 (pedido do Naor): manda um evento à Meta com até 3 tentativas (falha de rede, 5xx, limite de chamadas ou erro
+ * temporário da Meta) e devolve a confirmação dela (eventos recebidos e fbtrace_id) para anotar em meta_conversoes.
+ */
+async function enviarMeta(pixel: string, chave: string, evt: Record<string, unknown>): Promise<{ ok: boolean; detalhe: string }> {
+  let ultimo = ''
+  for (let tentativa = 1; tentativa <= 3; tentativa++) {
+    try {
+      const r = await fetch(`${GRAPH}/${pixel}/events?access_token=${encodeURIComponent(chave)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: [evt] }),
+      })
+      const d = await r.json().catch(() => ({})) as any
+      if (r.ok) return { ok: true, detalhe: `recebidos ${d?.events_received ?? '?'} · fbtrace ${d?.fbtrace_id ?? '-'}${tentativa > 1 ? ` · tentativa ${tentativa}` : ''}` }
+      ultimo = `${d?.error?.message ?? `HTTP ${r.status}`}${d?.error?.fbtrace_id ? ` · fbtrace ${d.error.fbtrace_id}` : ''}`
+      const temporario = r.status >= 500 || r.status === 429 || d?.error?.is_transient === true || [1, 2, 4, 17, 341, 613].includes(Number(d?.error?.code))
+      if (!temporario) break
+    } catch (e) { ultimo = (e as Error).message }
+    if (tentativa < 3) await new Promise((ok) => setTimeout(ok, tentativa * 2000))
+  }
+  return { ok: false, detalhe: ultimo }
 }
 /**
  * Manda um passo do WhatsApp à Meta, uma vez só por lead (event_id = evento + telefone).
@@ -240,17 +262,17 @@ async function paraMeta(evento: 'Lead' | 'SubmitApplication' | 'Purchase', f: Re
     if (nav?.ua) user_data.client_user_agent = nav.ua
     const m = ((await banco(`wpp_marcacoes?telefone=eq.${f.telefone}&select=deposito_usd,deposito_conta`).catch(() => [])) as any[])[0]
     const usd = m && m.deposito_conta !== false && Number(m.deposito_usd) > 0 ? Math.round(Number(m.deposito_usd) * 100) / 100 : 20
-    Object.assign(custom_data, { value: usd, currency: 'USD', content_name: 'ftd' })
+    Object.assign(custom_data, { value: usd, currency: 'USD', content_name: 'FTD GlobalFly', ...(await utmsDoVisitante(parceiro, f.visitante)) })
     Object.assign(evt, { action_source: 'website', event_source_url: nav?.pagina || `https://globalflytrade.com/${parceiro}/trafego` })
   }
-  try {
-    const r = await fetch(`${GRAPH}/${pixel}/events?access_token=${encodeURIComponent(chave)}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ data: [evt] }),
-    })
-    const d = await r.json().catch(() => ({}))
-    await anotar(r.ok ? 'enviado' : 'erro', r.ok ? null : (d?.error?.message ?? `HTTP ${r.status}`))
-  } catch (e) { await anotar('erro', (e as Error).message) }
+  const r = await enviarMeta(pixel, chave, evt)
+  await anotar(r.ok ? 'enviado' : 'erro', `${f.anuncio ? `anuncio ${f.anuncio}` : 'whatsapp'} · ${r.detalhe}`)
+}
+/** A campanha e o anúncio da 1ª visita (utm_campaign e utm_content), para irem junto da Compra. */
+async function utmsDoVisitante(parceiro: string, visitante: unknown): Promise<Record<string, string>> {
+  if (!visitante) return {}
+  const v = ((await banco(`rastreio_visitantes?marca=eq.globalfly&parceiro=eq.${parceiro}&visitante=eq.${encodeURIComponent(String(visitante))}&select=p_campanha,p_conteudo&limit=1`).catch(() => [])) as any[])[0]
+  return { ...(v?.p_campanha ? { utm_campaign: String(v.p_campanha).slice(0, 200) } : {}), ...(v?.p_conteudo ? { utm_content: String(v.p_conteudo).slice(0, 100) } : {}) }
 }
 /**
  * 17/12/2026, etapa 2 (Naor): o 1º depósito real feito direto na plataforma também vira Compra do site, MAS só de quem chegou por
@@ -293,14 +315,74 @@ async function ftdsDaPlataforma(parceiro: 'n') {
     const evt = {
       event_name: 'Purchase', event_time: Math.floor(new Date(x.deposito_em).getTime() / 1000), event_id: eventId, action_source: 'website',
       event_source_url: nav?.pagina || `https://globalflytrade.com/${parceiro}/`, user_data,
-      custom_data: { value: valor > 0 ? valor : 20, currency: /^[A-Z]{3}$/.test(String(x.moeda)) ? x.moeda : 'USD', content_name: 'ftd', canal: 'plataforma', ...(x.anuncio ? { anuncio: String(x.anuncio) } : {}) },
+      custom_data: { value: valor > 0 ? valor : 20, currency: /^[A-Z]{3}$/.test(String(x.moeda)) ? x.moeda : 'USD', content_name: 'FTD GlobalFly', canal: 'plataforma', ...(x.campanha ? { utm_campaign: String(x.campanha).slice(0, 200) } : {}), ...(x.anuncio ? { anuncio: String(x.anuncio), utm_content: String(x.anuncio) } : {}) },
     }
-    try {
-      const r = await fetch(`${GRAPH}/${pixel}/events?access_token=${encodeURIComponent(chave)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: [evt] }) })
-      const d = await r.json().catch(() => ({}))
-      await anotar(r.ok ? 'enviado' : 'erro', r.ok ? null : (d?.error?.message ?? `HTTP ${r.status}`))
-      if (r.ok) n++
-    } catch (e) { await anotar('erro', (e as Error).message) }
+    const r = await enviarMeta(pixel, chave, evt)
+    await anotar(r.ok ? 'enviado' : 'erro', `plataforma ${x.canal} · ${r.detalhe}`)
+    if (r.ok) n++
+  }
+  return n
+}
+/**
+ * 19/12/2026 (pedido do Naor: "marcar a Compra no momento em que o depósito é confirmado pelo print"): o banco chama
+ * { acao:'ftd', telefone } assim que o depósito do print é anotado (gatilho em wpp_marcacoes). Manda os passos que faltam
+ * desse lead, a Compra inclusive, sem esperar a verificação de 15 min. Se o atendimento ainda não gravou a aprovação,
+ * tenta de novo em 20 s e 40 s; se nem assim, a verificação de 15 min pega. Sem segredo: só manda o que o banco já tem
+ * como aprovado, uma vez por pessoa.
+ */
+async function aoFtd(telefone: string) {
+  for (let i = 0; i < 3; i++) {
+    if (i) await new Promise((ok) => setTimeout(ok, 20_000))
+    const f = ((await banco(`wpp_funil?telefone=eq.${telefone}&select=*`).catch(() => [])) as any[])[0]
+    if (!f) return { fim: 'sem conversa no funil' }
+    await eventosDoLead(f)
+    const foi = ((await banco(`meta_conversoes?marca=eq.globalfly&event_id=in.(Purchase-ftd-${telefone},Purchase-wpp-${telefone})&select=situacao`).catch(() => [])) as any[])[0]
+    if (foi) return { fim: `compra ${foi.situacao}`, tentativa: i + 1 }
+  }
+  return { fim: 'compra não saiu agora (fica para a verificação de 15 min)' }
+}
+
+/**
+ * 19/12/2026 (pedido do Naor, tarefa 4): quando quem já teve a Compra do WhatsApp conecta a Deriv na GlobalFly e a plataforma
+ * lê o 1º depósito real, vai um evento personalizado "DepositoConfirmado" com o valor real em US$. NÃO é outra Compra (a
+ * campanha não conta duas vezes). Uma vez por pessoa (DepositoConfirmado-u-<user_id>). A lista vem do banco
+ * (meta_depositos_confirmados): só quem tem a Compra do WhatsApp enviada.
+ */
+async function depositosConfirmados(parceiro: 'n') {
+  const lista = (await rpc('meta_depositos_confirmados', { p_parceiro: parceiro }).catch((e) => { console.error('dep', e); return [] })) as any[]
+  if (!lista?.length) return 0
+  const { chave, pixel } = await chaveDaMeta(parceiro)
+  let n = 0
+  for (const x of lista) {
+    const eventId = `DepositoConfirmado-u-${x.user_id}`
+    const ins = await banco('meta_conversoes?select=id&on_conflict=marca,parceiro,event_id', 'POST',
+      { marca: 'globalfly', parceiro, evento: 'DepositoConfirmado', event_id: eventId, lead_id: null, detalhe: 'deriv' },
+      { Prefer: 'return=representation,resolution=ignore-duplicates' }).catch(() => null) as any[] | null
+    const linha = ins?.[0]
+    if (!linha) continue                                               // já foi
+    const anotar = (situacao: string, detalhe: string) => banco(`meta_conversoes?id=eq.${linha.id}`, 'PATCH', { situacao, detalhe: detalhe.slice(0, 300) }, { Prefer: 'return=minimal' }).catch(() => null)
+    if (!chave || !pixel) { await anotar('sem-chave', 'deriv'); continue }
+    const tel = digitos(x.telefone)
+    const user_data: Record<string, unknown> = { country: [await sha256('br')], external_id: [await sha256(String(x.visitante || x.user_id))] }
+    if (tel) user_data.ph = [await sha256(tel)]
+    if (x.email) user_data.em = [await sha256(String(x.email).trim().toLowerCase())]
+    const partes = String(x.nome ?? '').trim().split(/\s+/).map((p) => p.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, ''))
+    if (partes[0]) user_data.fn = [await sha256(partes[0])]
+    if (partes.length > 1 && partes.at(-1)) user_data.ln = [await sha256(partes.at(-1)!)]
+    const nav = x.visitante ? ((await banco(`meta_visitantes?marca=eq.globalfly&parceiro=eq.${parceiro}&visitante=eq.${encodeURIComponent(String(x.visitante))}&select=fbp,fbc,ip,ua,pagina`).catch(() => [])) as any[])[0] : null
+    if (nav?.fbp) user_data.fbp = nav.fbp
+    if (nav?.fbc) user_data.fbc = nav.fbc
+    if (nav?.ip) user_data.client_ip_address = nav.ip
+    if (nav?.ua) user_data.client_user_agent = nav.ua
+    const valor = Math.round(Number(x.valor) * 100) / 100
+    if (!(valor > 0)) { await anotar('sem-valor', 'deriv'); continue }
+    const r = await enviarMeta(pixel, chave, {
+      event_name: 'DepositoConfirmado', event_time: Math.floor(new Date(x.deposito_em).getTime() / 1000), event_id: eventId, action_source: 'website',
+      event_source_url: nav?.pagina || `https://globalflytrade.com/${parceiro}/trafego`, user_data,
+      custom_data: { value: valor, currency: /^[A-Z]{3}$/.test(String(x.moeda)) ? x.moeda : 'USD', content_name: 'Deposito confirmado na Deriv', ...(await utmsDoVisitante(parceiro, x.visitante)) },
+    })
+    await anotar(r.ok ? 'enviado' : 'erro', `deriv US$ ${valor} · ${r.detalhe}`)
+    if (r.ok) n++
   }
   return n
 }
@@ -325,6 +407,14 @@ Deno.serve(async (req) => {
     // 17/12/2026: responde na hora e trabalha em segundo plano (o pg_net desiste em 5 s e a chamada era cortada em 150 s)
     const t0 = Date.now()
     const trabalho = aoContar().then((r) => console.log('contar', JSON.stringify(r), `${Date.now() - t0} ms`)).catch((e) => console.error('contar', e))
+    // @ts-ignore EdgeRuntime existe no Supabase
+    if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(trabalho); else await trabalho
+    return json({ ok: true })
+  }
+  if (b.acao === 'ftd') {
+    const tel = String(b.telefone ?? '')
+    if (!/^\d{10,15}$/.test(tel)) return json({ erro: 'telefone inválido' }, 400)
+    const trabalho = aoFtd(tel).then((r) => console.log('ftd', tel.slice(-4), JSON.stringify(r))).catch((e) => console.error('ftd', e))
     // @ts-ignore EdgeRuntime existe no Supabase
     if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(trabalho); else await trabalho
     return json({ ok: true })
