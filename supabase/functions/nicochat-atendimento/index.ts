@@ -48,7 +48,7 @@ const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const SERVICO = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 const NICO = 'https://app.nicochat.com/api'
 const MODELO = 'claude-opus-5-5'
-type Subfluxos = { etapa2: string; etapa3: string; credenciais: string; resposta: string; etapa1?: string }
+type Subfluxos = { etapa2: string; etapa3: string; credenciais: string; resposta: string; etapa1?: string; verificacao?: string }
 type Conta = { canal: string; parceiro: string; pessoa: string; primeiro: string; chave: string; base: string; comunidade: string; subfluxo: Subfluxos }
 const VICTOR: Conta = {
   canal: 'f320695', parceiro: 'v', pessoa: 'Victor Cordeiro', primeiro: 'Victor', chave: 'NICOCHAT_API_KEY', base: 'NICOCHAT_BASE_VICTOR',
@@ -60,6 +60,9 @@ const VICTOR: Conta = {
     etapa3: 'f320695s5221749',
     credenciais: 'f320695s5221827',
     resposta: 'f320695s5222263',     // "Resposta do atendimento": manda o texto do campo resposta_ia
+    // 19/12/2026 (Victor): "Verificação de conta · áudio e vídeo". Sai só para quem diz, ou mostra em print, que a Deriv
+    // está pedindo documento (nem toda conta passa por isso). Conta sem este fluxo responde por texto, como antes.
+    verificacao: 'f320695s5273479',
   },
 }
 const NAOR_SEM_FLUXOS = {
@@ -223,6 +226,20 @@ async function mandarTexto(user_ns: string, content: string) {
   await mandarFluxo(user_ns, SUBFLUXO.resposta)
   await dormir(1200)               // o fluxo lê o campo: dá tempo antes de um próximo texto regravar
 }
+/**
+ * 19/12/2026 (Victor: "deixar o vídeo de documentação somente quando mandarem o print e a I.A. identificar que precisa
+ * enviar os documentos, ou falarem que abriram e está pedindo documentação"). Manda o fluxo "Verificação de conta" (áudio
+ * do Victor + vídeo de 48 s). Uma vez por lead: o fluxo põe a etiqueta verificacao-enviada logo no começo e não sai para
+ * quem já tem. Devolve false quando não mandou (a conta não tem o fluxo, ou o lead já recebeu): quem chama responde por texto.
+ */
+async function mandarVerificacao(user_ns: string): Promise<boolean> {
+  const sf = SUBFLUXO.verificacao
+  if (!sf) return false
+  const c = await contatoPorNs(user_ns)
+  if (!c || c.tags.includes('verificacao-enviada')) return false
+  await mandarFluxo(user_ns, sf)
+  return true
+}
 const etiquetar = (user_ns: string, tag_name: string) => nico('subscriber/add-tag-by-name', 'POST', { user_ns, tag_name }).catch(() => null)
 const tirarEtiqueta = (user_ns: string, tag_name: string) => nico('subscriber/remove-tag-by-name', 'POST', { user_ns, tag_name }).catch(() => null)
 
@@ -365,10 +382,11 @@ const ESQUEMA_PRINT = {
     moeda: { type: ['string', 'null'] },
     conta_demo: { type: 'boolean' },
     conta_aberta: { type: 'boolean' },
+    pede_documento: { type: 'boolean' },
     motivo: { type: 'string' },
     descricao: { type: 'string' },
   },
-  required: ['veredito', 'tipo', 'valor', 'moeda', 'conta_demo', 'conta_aberta', 'motivo', 'descricao'],
+  required: ['veredito', 'tipo', 'valor', 'moeda', 'conta_demo', 'conta_aberta', 'pede_documento', 'motivo', 'descricao'],
 }
 const SISTEMA_PRINT_BASE = `Você confere prints enviados por leads no WhatsApp do atendimento da GlobalFly (plataforma de I.A. que opera na corretora Deriv).
 O lead precisa provar que DEPOSITOU dinheiro na conta REAL da Deriv. Valem:
@@ -384,6 +402,7 @@ Regras:
 - NÃO prova depósito, e portanto é "duvida" (a equipe confere): tela da Binary.com (plataforma antiga, desativada); extrato ou lista de transações que só mostra retiradas/saques; tela com data visível antiga (mais de 3 dias antes de hoje, já lendo a data como explicado abaixo); print que parece ser de outra pessoa ou reaproveitado. Diga no motivo o que você viu.
 - Em "valor" e "moeda": no comprovante, o valor depositado e a moeda dele (BRL para reais); no print de saldo, o saldo total da conta real e a moeda dele. Nunca some valores nem use saldo de conta demo.
 - Em "conta_aberta": true quando a imagem mostra a área logada da conta do lead na Deriv (tela inicial, carteira, painel, lista de contas), mas SEM depósito: só contas Demo com saldo virtual, saldo real zerado, ou avisos como "Faça seu primeiro depósito", "Configure e verifique seu perfil", "Experimente negociação real". Isso prova que ele ABRIU a conta na corretora, e ainda não que depositou: o veredito continua "recusado". Em qualquer outro caso (depósito aprovado, dúvida, formulário de cadastro ainda não concluído, tela de fora da Deriv, erro), false.
+- Em "pede_documento": true só quando a tela é da Deriv EXIGINDO que o lead verifique a conta ou envie documentos para continuar (documento de identidade, selfie, comprovante de endereço; textos como "Verifique sua identidade", "Envie seus documentos", "Prova de identidade necessária", "Prova de endereço necessária", ou a verificação pedida antes de depositar). Nesse caso o veredito é "duvida" e o tipo "erro_ou_verificacao". False em todos os outros casos: erro de pagamento, depósito recusado ou pendente, verificação já enviada e em análise, documento recusado, e também o aviso genérico da tela inicial ("Configure e verifique seu perfil") que aparece junto de "Faça seu primeiro depósito" (esse continua sendo "conta_aberta").
 Datas: a Deriv e muitos apps mostram a data no formato americano, mês/dia/ano (ex.: "12/10/2026" na Deriv é 10 de dezembro de 2026). Quando uma data puder ser lida dos dois jeitos (dia/mês ou mês/dia), use a leitura mais próxima de hoje; a data só é "antiga" se nas DUAS leituras passar de 3 dias. Data no futuro em uma leitura e de hoje ou de ontem na outra vale como recente.
 O valor mínimo da corretora é 10 dólares, mas NÃO recuse por valor baixo: só registre o valor.
 O comprovante pode chegar como imagem ou como arquivo PDF (o que o banco ou a corretora geram): vale igual. Onde este texto diz "imagem", leia "imagem ou PDF".
@@ -412,7 +431,7 @@ async function conferirPrint(imagem: { base64: string; tipo: string }) {
       // opinião (o Gemini): se ele aprova, segue aprovado; se também duvida (ou falha), fica a dúvida da OpenAI.
       if (v.veredito === 'duvida' && ['saldo_deriv', 'comprovante_deposito'].includes(v.tipo) && !pdf) {
         try {
-          const g = await geminiJson(SISTEMA_PRINT + `\nFormato: {"veredito":"aprovado|duvida|recusado","tipo":"saldo_deriv|comprovante_deposito|erro_ou_verificacao|outro","valor":number|null,"moeda":string|null,"conta_demo":boolean,"conta_aberta":boolean,"motivo":string,"descricao":string}`,
+          const g = await geminiJson(SISTEMA_PRINT + `\nFormato: {"veredito":"aprovado|duvida|recusado","tipo":"saldo_deriv|comprovante_deposito|erro_ou_verificacao|outro","valor":number|null,"moeda":string|null,"conta_demo":boolean,"conta_aberta":boolean,"pede_documento":boolean,"motivo":string,"descricao":string}`,
             [{ inlineData: { mimeType: imagem.tipo, data: imagem.base64 } }, { text: pedido }], await modelosDe('NICOCHAT_MODELOS_VISAO'))
           if (g?.veredito === 'aprovado' && !g.conta_demo) return { ...g, ia: 'gemini (2ª opinião)', duvida_openai: String(v.motivo ?? '').slice(0, 200) }
         } catch (e) { console.error('2ª opinião print', e) }
@@ -422,7 +441,7 @@ async function conferirPrint(imagem: { base64: string; tipo: string }) {
   }
   // o Gemini primeiro (a conta da Anthropic pede verificação de identidade desde 24/11/2026); o Claude de reserva
   try {
-    const v = await geminiJson(SISTEMA_PRINT + `\nFormato: {"veredito":"aprovado|duvida|recusado","tipo":"saldo_deriv|comprovante_deposito|erro_ou_verificacao|outro","valor":number|null,"moeda":string|null,"conta_demo":boolean,"conta_aberta":boolean,"motivo":string,"descricao":string}`,
+    const v = await geminiJson(SISTEMA_PRINT + `\nFormato: {"veredito":"aprovado|duvida|recusado","tipo":"saldo_deriv|comprovante_deposito|erro_ou_verificacao|outro","valor":number|null,"moeda":string|null,"conta_demo":boolean,"conta_aberta":boolean,"pede_documento":boolean,"motivo":string,"descricao":string}`,
       [{ inlineData: { mimeType: imagem.tipo, data: imagem.base64 } }, { text: pedido }], await modelosDe('NICOCHAT_MODELOS_VISAO'))
     if (!['aprovado', 'duvida', 'recusado'].includes(v?.veredito)) throw new Error('gemini: veredito inválido')
     return { ...v, ia: 'gemini', ...(erroOpenai ? { erro_openai: erroOpenai } : {}) }
@@ -500,7 +519,7 @@ async function arquivarComprovante(p: {
 const ESQUEMA_CONVERSA = {
   type: 'object', additionalProperties: false,
   properties: {
-    intencao: { type: 'string', enum: ['abriu_conta', 'duvida_respondida', 'precisa_humano', 'sem_resposta'] },
+    intencao: { type: 'string', enum: ['abriu_conta', 'pede_documento', 'duvida_respondida', 'precisa_humano', 'sem_resposta'] },
     resposta: { type: 'string' },
     nome: { type: 'string' },
   },
@@ -563,7 +582,8 @@ LIMITES
 
 O QUE DEVOLVER
 Um objeto JSON {"intencao": ..., "resposta": ..., "nome": ...}. Em "resposta" vai só o texto que o lead vai ler. Em "nome" vai o nome completo do lead, só se ele escreveu o próprio nome nas mensagens ▶ (senão, vazio). "intencao" é uma destas:
-- "abriu_conta": o lead está avisando que já abriu a conta na Deriv (ou que já tinha) E a situação diz que ele ainda não recebeu o passo do depósito. A resposta é só uma frase curta, com as suas palavras (por exemplo "Show, vou te mandar o próximo passo"): o sistema envia o passo em seguida.
+- "abriu_conta": o lead está avisando que já abriu a conta na Deriv (ou que já tinha) E a situação diz que ele ainda não recebeu o passo do depósito. A resposta é só uma frase curta, com as suas palavras (por exemplo "Show, vou te mandar o próximo passo"): o sistema envia o passo em seguida. Vale também quando ele avisa que terminou a verificação da conta ou que a Deriv aprovou os documentos e a situação diz que ele ainda não recebeu o passo do depósito.
+- "pede_documento": o lead diz (ou um print descrito na conversa mostra) que a Deriv está PEDINDO a verificação da conta ou o envio de documentos para ele continuar (por exemplo para liberar o primeiro depósito), E a SITUAÇÃO DO LEAD diz que ele ainda não recebeu o áudio e o vídeo da verificação. A resposta vai vazia: o sistema manda um áudio do Victor e um vídeo curto com o passo a passo. Se na mesma mensagem ele avisa que abriu a conta e que a Deriv pediu documento, vale "pede_documento" (o passo do depósito vem depois, quando ele avisar que a verificação passou). NÃO use quando a situação não fala desse áudio e vídeo ou diz que ele já recebeu; nem para pergunta geral sobre documentos sem a Deriv ter pedido (responda pela base, sem prometer vídeo: a Deriv só pede a verificação em algumas contas); nem para verificação já enviada que travou ou foi recusada (aí vale a base ou "precisa_humano").
 - "precisa_humano": a dúvida não dá para responder nem com a base nem com o roteiro (pergunta simples sobre o projeto NÃO é caso de precisa_humano); há divergência de valor, método ou horário; o problema continua depois da sua orientação; o lead pede para falar com o Victor ou com uma pessoa; saque que não caiu, conta bloqueada, verificação travada, reclamação, reembolso, assunto jurídico ou de imposto; pergunta sobre outra forma de remuneração do projeto. A resposta é curta, com as suas palavras (por exemplo "Deixa eu ver isso aqui e já te respondo"), sem tentar resolver. Se a sua última mensagem na conversa já foi um "vou confirmar/verificar/conferir" e ninguém da equipe respondeu depois, NÃO repita isso: responda o que dá para responder ou use "sem_resposta".
 - "sem_resposta": a mensagem não pede resposta (ok, obrigado, figurinha). Resposta vazia, ou uma frase curtíssima se fizer sentido.
 - "duvida_respondida": todos os outros casos, com a resposta.`
@@ -590,7 +610,7 @@ async function proibidosEm(texto: string): Promise<string[]> {
 async function responderConversa(pedidoBruto: string): Promise<{ intencao: string; resposta: string; modelo: string; nome?: string }> {
   const sistema = await roteiro()
   const pedido = personalizar(pedidoBruto)
-  const validas = ['abriu_conta', 'duvida_respondida', 'precisa_humano', 'sem_resposta']
+  const validas = ['abriu_conta', 'pede_documento', 'duvida_respondida', 'precisa_humano', 'sem_resposta']
   // a OpenAI primeiro, quando ligada; se falhar, o lead não fica sem resposta: segue a fila de sempre
   if (await usaOpenAI()) {
     try {
@@ -749,7 +769,7 @@ async function aoPrint(b: any) {
   if ((ja?.etapa3_em || naoEPrint) && imgId) {
     try {
       const tr = { ...((await conversa(tel))?.transcricoes ?? {}) }
-      tr[imgId] = String(veredito.descricao || veredito.motivo || 'imagem').slice(0, 400)
+      tr[imgId] = `${veredito.pede_documento === true ? '[print da Deriv pedindo verificação da conta ou documentos] ' : ''}${String(veredito.descricao || veredito.motivo || 'imagem')}`.slice(0, 400)
       await guardar(tel, { transcricoes: tr })
       const r = await aoConversa({ user_ns: contato.user_ns, telefone: tel, semEspera: true })
       await registrar('print', tel, user_id, true, { veredito, r: 'imagem entrou na conversa', conversa: r.fim ?? r.intencao })
@@ -766,6 +786,12 @@ async function aoPrint(b: any) {
     // print de erro ou de verificação. 11/12/2026 (Tiago: "precisa funcionar tudo de forma fluida"): em vez de só "vou ver
     // o que está acontecendo", a I.A. orienta na hora (pergunta 06 da base: mandar os documentos e esperar a aprovação) e a
     // equipe fica avisada pela etiqueta. Se a conversa falhar, sai a frase de antes.
+    // 19/12/2026 (Victor): se a tela é a Deriv pedindo documento, sai o áudio dele e o vídeo do passo a passo (uma vez por
+    // lead). Não é caso da equipe: o vídeo resolve. Quem já recebeu, ou conta sem esse fluxo, segue como antes.
+    if (veredito.pede_documento === true && await mandarVerificacao(contato.user_ns)) {
+      await registrar('print', tel, user_id, true, { veredito, r: 'pedido de documento: mandei o áudio e o vídeo da verificação' })
+      return
+    }
     await etiquetar(contato.user_ns, 'precisa-humano')
     let orientou = ''
     if (imgId) {
@@ -916,6 +942,8 @@ const MIDIAS: Array<[string, string]> = [
   ['wa-04-audio', 'áudio do Victor: é preciso ter saldo na conta da Deriv para participar'],
   ['wa-05-video', 'vídeo: como depositar por Pix na Deriv'],
   ['wa-06-audio', 'áudio do Victor: o compartilhamento do lucro depois de 30 dias e o pedido do print do depósito'],
+  ['wa-07-video', 'vídeo: como fazer a verificação da conta na Deriv com documento (passo a passo)'],
+  ['wa-09-audio', 'áudio do Victor: a verificação da conta na Deriv é simples e costuma aprovar em 2 ou 3 minutos; se não aprovar chega um e-mail com o motivo; o vídeo do passo a passo vem em seguida'],
   ['08-arte-bem-vindo', 'arte "Bem-vindo a bordo"'],
   // as do Naor (09/12/2026, as que ele já usava no NicoChat dele)
   ['CR2_-_INTRO', 'áudio do Victor: boas-vindas, o projeto e o pedido do nome e do e-mail'],
@@ -1094,6 +1122,10 @@ async function situacaoDoLead(c: Contato, tel: string): Promise<{ texto: string;
     : etapa2 && reg.print_veredito?.sem_tutorial ? '- Atendimento: mandou o comprovante do depósito antes de receber o passo do depósito. Esse passo foi dispensado: ele já depositou, não ensine a depositar nem diga que vai mandar o próximo passo.'
     : etapa2 ? '- Atendimento: já avisou que tem conta na Deriv e já recebeu o passo do depósito (áudios, vídeo do Pix) com o pedido do print do saldo, do nome completo e do e-mail.'
     : '- Atendimento: recebeu só o primeiro passo (boas-vindas e o link da corretora). Ainda não recebeu o passo do depósito.')
+  // 19/12/2026: o áudio e o vídeo da verificação de conta só saem para quem a Deriv pediu documento, e uma vez só
+  if (SUBFLUXO.verificacao) l.push(t.has('verificacao-enviada')
+    ? '- Verificação de conta na Deriv: já recebeu o áudio e o vídeo com o passo a passo (não saem de novo; se ainda tiver dúvida, responda pela base).'
+    : '- Verificação de conta na Deriv: ainda não recebeu o áudio e o vídeo com o passo a passo (eles só saem se ele disser ou mostrar que a Deriv está pedindo documento ou verificação).')
   if (!temAcesso) {
     l.push(print ? '- Print do saldo: já mandou e foi aprovado.'
       : t.has('print-conferir') ? '- Print do saldo: mandou um print que ainda não deu para confirmar sozinho, e já foi pedido o print que resolve (a tela inicial da Deriv com o saldo da conta real, ou o comprovante do Pix). Se ele perguntar, diga que é só mandar esse print aqui, que a liberação é na hora; não diga que está "em conferência".'
@@ -1222,7 +1254,7 @@ async function aoConversa(b: any): Promise<Record<string, any>> {
   const deFora = [...todas].reverse().find((m) => m.type !== 'in')
   const daEquipe = [...todas].reverse().find((m) => m.type === 'agent')
   // novas = o que chegou depois da última vez que o assistente respondeu (ou, na 1ª vez, depois da última mensagem nossa)
-  const corte = (simular || b.semEquipe === true) && b.desde_ts ? Number(b.desde_ts)
+  const corte = (simular || b.semEquipe === true || b.aposEtapa === true) && b.desde_ts ? Number(b.desde_ts)
     : Math.max(Number(reg.respondido_ts ?? 0) || Number(deFora?.ts ?? 0), Number(daEquipe?.ts ?? 0))
   const novas = todas.filter((m) => m.type === 'in' && Number(m.ts) > corte && (forcar || agora - Number(m.ts) < 15 * 60))
   if (!novas.length) return { fim: 'nada novo para responder' }
@@ -1294,6 +1326,9 @@ async function aoConversa(b: any): Promise<Record<string, any>> {
   const linhas = todas.slice(-24).map((m) => linhaDaConversa(m, tr, idsNovas.has(String(m.id)))).join('\n')
   let pedido = `SITUAÇÃO DO LEAD (dados do sistema)\n${sit.texto}\n\nCONVERSA (da mais antiga para a mais nova). As linhas com ▶ são as mensagens novas do lead:\n${linhas}\n\nResponda às mensagens ▶ (e a alguma pergunta do lead logo antes delas que tenha ficado sem resposta), na voz do Victor, sem se apresentar.`
   if (b.semEquipe === true) pedido += `\n\nATENÇÃO: você tinha dito que ia confirmar uma informação e a equipe não respondeu a tempo. Responda AGORA à pergunta do lead com o que a base e o roteiro permitem, sem pedir desculpas longas, sem dizer de novo que vai confirmar ou verificar, e leve ele ao próximo passo dele. Se o assunto for saque que não caiu, conta bloqueada, reclamação, reembolso, jurídico ou imposto, ou se não houver nada na base que responda, use "sem_resposta" (a equipe continua com o caso).`
+  // 19/12/2026: chamada do fim da Etapa 2 (ver aoVerificacaoAposEtapa). O passo do depósito já saiu; só falta saber se a
+  // mensagem que abriu a etapa também dizia que a Deriv pediu documento.
+  if (b.aposEtapa === true) pedido += `\n\nATENÇÃO: o passo do depósito ACABOU de ser enviado a este lead (áudios e vídeo do Pix), em resposta às mensagens ▶. Não responda a elas de novo. Só interessa uma coisa: nas mensagens ▶ ele disse que a Deriv está PEDINDO documento ou verificação da conta? Se disse, use "pede_documento" (resposta vazia). Se não disse (por exemplo, só avisou que abriu a conta, ou contou que JÁ enviou ou JÁ verificou os documentos), use "sem_resposta" com a resposta vazia.`
   if (b.so_pedido === true) return { pedido }
 
   let r: { intencao: string; resposta: string; modelo: string; nome?: string }
@@ -1320,6 +1355,7 @@ async function aoConversa(b: any): Promise<Record<string, any>> {
   const saida = { intencao: r.intencao, modelo: r.modelo, novas: novas.length, audios: ouviu, ms: Date.now() - inicio,
     ouvido: novas.map((m) => tr[String(m.id)]).filter(Boolean).map((x) => x.slice(0, 200)), resposta: resposta.slice(0, 900) }
   if (simular) return { ...saida, situacao: sit.texto, conversa: linhas }
+  if (b.aposEtapa === true && r.intencao !== 'pede_documento') return { ...saida, fim: 'depois da Etapa 2: a mensagem não era pedido de documento (nada enviado)' }
   // a I.A. achou o nome completo numa mensagem sem rótulo: guarda (se ainda não tinha e se tem cara de nome)
   const nomeDaIa = aberto && !nomeNovo && !reg.nome_informado ? nomeNaLinha(String(r.nome ?? '')) : ''
   if (nomeDaIa) await guardar(tel, { nome_informado: nomeDaIa })
@@ -1352,6 +1388,18 @@ async function aoConversa(b: any): Promise<Record<string, any>> {
     if (!tem) { if (resposta) await mandarTexto(c0.user_ns, resposta); await dormir(2500); await mandarFluxo(c0.user_ns, SUBFLUXO.etapa2) }
     else if (tinha) await mandarTexto(c0.user_ns, 'O passo do depósito está aqui em cima 👆 Se travar em alguma parte, me fala que eu te ajudo.')
     // (se a etiqueta entrou agora, a palavra-chave já disparou a Etapa 2: não mando nada por cima)
+  } else if (r.intencao === 'pede_documento') {
+    // 19/12/2026 (Victor): a Deriv pediu documento a este lead. Sai o áudio dele e o vídeo do passo a passo, sem texto por cima.
+    if (await mandarVerificacao(c0.user_ns)) return { ...saida, fim: 'mandei o áudio e o vídeo da verificação de conta' }
+    if (b.aposEtapa === true) return { ...saida, fim: 'depois da Etapa 2: o lead já tinha recebido a verificação (nada enviado)' }
+    // já recebeu, ou a conta não tem esse fluxo: a resposta sai por texto, com o que a base diz
+    let texto = ''
+    try {
+      const r2 = await responderConversa(`${pedido}\n\nATENÇÃO: o áudio e o vídeo da verificação NÃO vão sair agora (o lead já recebeu, ou não estão disponíveis). Responda por texto com o que a base diz sobre a verificação da conta na Deriv, sem prometer vídeo, e use "duvida_respondida".`)
+      if (r2.intencao !== 'pede_documento' && !(await proibidosEm(r2.resposta)).length) texto = dosarEmojis(r2.resposta.trim(), nossas)
+    } catch (e) { console.error('pede_documento por texto', e) }
+    await mandarTexto(c0.user_ns, texto || 'A verificação é feita dentro da própria Deriv e costuma ser rápida: é só seguir o que a tela pede (documento, selfie e comprovante de endereço). Se algum documento for recusado, a Deriv avisa por e-mail o motivo.\n\nSe travar em alguma parte, me fala que eu te ajudo.')
+    return { ...saida, fim: 'respondido (verificação por texto: o lead já tinha recebido o vídeo, ou a conta não tem o fluxo)' }
   } else if (resposta) {
     // 10/12/2026: nunca dois "vou confirmar" seguidos. Se a nossa última mensagem já prometeu um retorno e ninguém da
     // equipe falou depois, outro desvio não sai (a etiqueta e o aviso à equipe continuam); o lead não fica ouvindo a mesma frase.
@@ -1405,6 +1453,30 @@ const DESVIO = /(confirmar|conferir|verificar|checar|ver isso).{0,40}(retorno|re
  */
 const ESPERA_DA_EQUIPE = 120
 const nomesGravados: Record<string, string> = {}          // a última lista de nomes do WhatsApp que foi para o banco (só regrava quando muda)
+/**
+ * 19/12/2026. A palavra-chave "abri a conta" do NicoChat dispara a Etapa 2 direto, sem passar pela conversa. Se a mesma
+ * mensagem dizia que a Deriv pediu documento ("abri a conta, mas tá pedindo documento"), ninguém lia essa parte. Quando a
+ * Etapa 2 termina de sair (a linha "envio" entra no registro e o banco chama aqui, gatilho wpp_verificacao_apos_etapa2), a
+ * ponte olha o que o lead ESCREVEU nos últimos 20 minutos: só se alguma mensagem fala de documento ou verificação a I.A.
+ * lê e decide. Pedido de documento: saem o áudio e o vídeo da verificação. Qualquer outra coisa: não sai nada.
+ */
+const FALA_DE_DOCUMENTO = /document|verifica[cç]|verificar|selfie|comprovante de (endere|resid)/i
+async function aoVerificacaoAposEtapa(b: any): Promise<Record<string, any>> {
+  const contato = await contatoPorNs(String(b.user_ns ?? ''))
+  const tel = digitos(contato?.phone)
+  if (!contato || !tel || !doFunil(contato)) return { fim: 'fora do funil' }
+  if (!SUBFLUXO.verificacao) return { fim: 'conta sem o fluxo da verificação' }
+  if (contato.tags.includes('verificacao-enviada')) return { fim: 'já recebeu a verificação' }
+  const reg = (await conversa(tel)) ?? {}
+  const agora = Date.now() / 1000
+  const falas = (await mensagens(contato.user_ns, 30)).filter((m) => m.type === 'in' && tipoDe(m) === 'text'
+    && Number(m.ts) > Number(reg.reinicio_ts ?? 0) && agora - Number(m.ts) < 20 * 60 && FALA_DE_DOCUMENTO.test(textoDe(m)))
+  if (!falas.length) return { fim: 'nenhuma mensagem recente fala de documento' }
+  const desde = Math.min(...falas.map((m) => Number(m.ts))) - 1
+  const r = await aoConversa({ user_ns: contato.user_ns, telefone: tel, forcar: true, semEspera: true, aposEtapa: true, desde_ts: desde, simular: b.simular === true })
+  return { ...r, leu: true }
+}
+
 async function aoRonda(): Promise<Record<string, unknown>> {
   // 09/12/2026: cada conta do NicoChat tem a sua lista e o seu teto de chamadas
   const saida: Record<string, unknown> = {}
@@ -1605,6 +1677,16 @@ async function tratar(b: Record<string, any>): Promise<Response> {
       try { await geminiJsonUm(m); saida[m] = `ok ${Date.now() - t0} ms` } catch (e) { saida[m] = `${String((e as Error).message).slice(0, 160)} (${Date.now() - t0} ms)` }
     }
     return json(saida)
+  }
+  if (b.acao === 'verificacao-apos-etapa') {
+    if (b.simular === true) return json(await aoVerificacaoAposEtapa(b).catch((e) => ({ erro: String((e as Error)?.message ?? e).slice(0, 400) })))
+    // só anota quando a I.A. chegou a ler (mensagem que fala de documento); o caso comum, que não é nada, não enche o registro
+    const trabalho = aoVerificacaoAposEtapa(b)
+      .then((r) => r.leu ? registrar('verificacao-apos-etapa', null, null, true, { user_ns: String(b.user_ns ?? ''), intencao: r.intencao, fim: r.fim }) : undefined)
+      .catch((e) => registrar('verificacao-apos-etapa', null, null, false, { user_ns: String(b.user_ns ?? ''), erro: String((e as Error)?.message ?? e).slice(0, 400) }))
+    // @ts-ignore EdgeRuntime existe no Supabase
+    if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(trabalho); else await trabalho
+    return json({ ok: true })
   }
   if (['conversa', 'mensagem', 'audio-responder'].includes(String(b.acao))) {
     // simular: responde na hora com o que faria; de verdade: responde ao NicoChat e trabalha em segundo plano
