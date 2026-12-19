@@ -49,7 +49,7 @@ const SERVICO = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 const NICO = 'https://app.nicochat.com/api'
 const MODELO = 'claude-opus-5-5'
 type Subfluxos = { etapa2: string; etapa3: string; credenciais: string; resposta: string; etapa1?: string; verificacao?: string }
-type Conta = { canal: string; parceiro: string; pessoa: string; primeiro: string; chave: string; base: string; comunidade: string; subfluxo: Subfluxos }
+type Conta = { canal: string; parceiro: string; pessoa: string; primeiro: string; chave: string; base: string; comunidade: string; subfluxo: Subfluxos; ajustes?: string }
 const VICTOR: Conta = {
   canal: 'f320695', parceiro: 'v', pessoa: 'Victor Cordeiro', primeiro: 'Victor', chave: 'NICOCHAT_API_KEY', base: 'NICOCHAT_BASE_VICTOR',
   // o convite do grupo vai direto (08/12/2026): pelo link curto o lead sairia do WhatsApp e tocaria mais duas vezes para entrar
@@ -67,6 +67,9 @@ const VICTOR: Conta = {
 }
 const NAOR_SEM_FLUXOS = {
   canal: 'f319203', parceiro: 'n', pessoa: 'Naor Bezerra', primeiro: 'Naor', chave: 'NICOCHAT_API_KEY_NAOR', base: 'NICOCHAT_BASE_NAOR',
+  // 19/12/2026: as regras próprias do Naor (risco, valor do depósito, quem deixa pra depois, data marcada). Sem a chave em
+  // config_servicos, a conversa do Naor segue igual à do Victor.
+  ajustes: 'NICOCHAT_AJUSTES_NAOR',
   comunidade: 'https://chat.whatsapp.com/L3ITpIcORkG57tf1aIYnlp',
 }
 /** As contas ligadas agora. A do Naor entra quando config_servicos tem a chave dele e os 4 fluxos (NICOCHAT_SUBFLUXOS_NAOR). */
@@ -139,7 +142,7 @@ let configEm = 0
 async function config(): Promise<Record<string, string>> {
   // vale 60 s: dá para trocar a base, o roteiro ou a ordem dos modelos em config_servicos sem republicar
   if (configCache && Date.now() - configEm < 60_000) return configCache
-  const linhas = await banco('config_servicos?chave=in.(NICOCHAT_API_KEY,NICOCHAT_API_KEY_NAOR,NICOCHAT_BASE_NAOR,NICOCHAT_SUBFLUXOS_NAOR,NICOCHAT_WEBHOOK_SEGREDO,ANTHROPIC_API_KEY,GEMINI_API_KEY,NICOCHAT_BASE_VICTOR,NICOCHAT_PROMPT,NICOCHAT_MODELOS_CONVERSA,NICOCHAT_MODELOS_VISAO,NICOCHAT_MODELOS_AUDIO,NICOCHAT_MENSAGENS_QUERY,NICOCHAT_PROIBIDAS,OPENAI_API_KEY,NICOCHAT_IA,NICOCHAT_OPENAI_MODELO,NICOCHAT_OPENAI_MODELO_VISAO,NICOCHAT_OPENAI_MODELO_AUDIO,NICOCHAT_OPENAI_ESFORCO)&select=chave,valor') as Array<{ chave: string; valor: string }>
+  const linhas = await banco('config_servicos?chave=in.(NICOCHAT_API_KEY,NICOCHAT_API_KEY_NAOR,NICOCHAT_BASE_NAOR,NICOCHAT_AJUSTES_NAOR,NICOCHAT_SUBFLUXOS_NAOR,NICOCHAT_WEBHOOK_SEGREDO,ANTHROPIC_API_KEY,GEMINI_API_KEY,NICOCHAT_BASE_VICTOR,NICOCHAT_PROMPT,NICOCHAT_MODELOS_CONVERSA,NICOCHAT_MODELOS_VISAO,NICOCHAT_MODELOS_AUDIO,NICOCHAT_MENSAGENS_QUERY,NICOCHAT_PROIBIDAS,OPENAI_API_KEY,NICOCHAT_IA,NICOCHAT_OPENAI_MODELO,NICOCHAT_OPENAI_MODELO_VISAO,NICOCHAT_OPENAI_MODELO_AUDIO,NICOCHAT_OPENAI_ESFORCO)&select=chave,valor') as Array<{ chave: string; valor: string }>
   configCache = Object.fromEntries(linhas.map((l) => [l.chave, (l.valor ?? '').trim()]))
   configEm = Date.now()
   if (!configCache.ANTHROPIC_API_KEY) configCache.ANTHROPIC_API_KEY = Deno.env.get('ANTHROPIC_API_KEY') ?? ''
@@ -588,11 +591,48 @@ Um objeto JSON {"intencao": ..., "resposta": ..., "nome": ...}. Em "resposta" va
 - "sem_resposta": a mensagem não pede resposta (ok, obrigado, figurinha). Resposta vazia, ou uma frase curtíssima se fizer sentido.
 - "duvida_respondida": todos os outros casos, com a resposta.`
 
-async function roteiro(): Promise<string> {
+/**
+ * 19/12/2026 (Naor: "não reescreva o prompt inteiro… ajustar só 4 situações"). Uma conta pode ter regras próprias em
+ * config_servicos (a do Naor: NICOCHAT_AJUSTES_NAOR). Elas entram depois do roteiro, com a data de hoje, e trocam só a
+ * frase do roteiro sobre risco (que dizia para falar de perder todo o capital). O ensaio (acao teste-conversa) manda a base
+ * e os ajustes no corpo, para conferir um texto novo antes de gravar.
+ */
+type Ensaio = { base?: string; ajustes?: string }
+const RISCO_DO_ROTEIRO = 'Não prometa ganhos, segurança absoluta nem recuperação de perdas. Mesmo com gestão há risco de perder todo o capital, e você diz isso quando perguntam de garantia.'
+const ajustesDaConta = (c: Record<string, string>, e: Ensaio = {}) => String(e.ajustes ?? (conta().ajustes ? c[conta().ajustes!] ?? '' : '')).trim()
+const DIA = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })
+const ISO = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' })
+/** a data que a I.A. devolveu em data_deposito, se é uma data de verdade entre hoje e 60 dias (senão, vazio) */
+function dataValida(t: unknown): string {
+  const d = String(t ?? '').trim()
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(`${d}T12:00:00Z`))) return ''
+  const hoje = Date.parse(`${ISO.format(new Date())}T12:00:00Z`), dia = Date.parse(`${d}T12:00:00Z`)
+  return dia >= hoje && dia - hoje <= 60 * 86_400_000 ? d : ''
+}
+/**
+ * 19/12/2026 (Tiago: "só perde tudo quem opera sem gestão, pode afirmar isso. A gestão que ensinamos nunca deixa a pessoa
+ * zerar o capital se ela seguir os limites; orientamos até a sacar antes"). Mesmo com os ajustes e a base dizendo isso, a I.A.
+ * insistia em abrir com "sim, é possível perder tudo". Na conta com ajustes, quando o lead pergunta se pode perder tudo (ou
+ * fechar no negativo) e a resposta vem com esse aviso, sai a resposta do Naor, escrita aqui.
+ */
+const PERGUNTA_DE_PERDA = /perder\s+(tudo|todo|o\s+(meu\s+)?dinheiro|meu\s+dinheiro|o\s+que\s+(eu\s+)?(coloc|invest|deposit))|zerar|m[eê]s\s+(no\s+)?negativo|ficar\s+no\s+negativo|[ée]\s+arriscad|tem\s+risco|corro\s+risco/i
+const AVISO_DE_PERDA = /poss[ií]vel\s+perder|pode\s+perder|perder\s+todo|perder\s+tudo|n[ãa]o\s+elimina|mesmo\s+(com|usando|seguindo)\s+(a\s+|uma\s+)?gest|fechar\s+o\s+m[eê]s\s+(no\s+)?negativo|n[ãa]o\s+garant/i
+const RESPOSTA_DE_PERDA = 'Perder tudo só acontece com quem opera sem gestão. Aqui você define sua meta e seu limite antes de começar, e eu te mostro ao vivo como seguir. Se o saldo começar a cair, a gente corrige junto, e você pode parar e sacar quando quiser.'
+function respostaDePerda(doLead: string, r: Resposta, comAjustes: boolean): Resposta {
+  if (!comAjustes || !PERGUNTA_DE_PERDA.test(doLead) || !AVISO_DE_PERDA.test(r.resposta)) return r
+  return { ...r, intencao: 'duvida_respondida', resposta: RESPOSTA_DE_PERDA, modelo: `${r.modelo} (resposta de perda do ${conta().primeiro})` }
+}
+async function roteiro(e: Ensaio = {}): Promise<string> {
   const c = await config()
   // a base da conta (a do Naor, sem a dele, é a do Victor com o nome trocado: os fatos do projeto são os mesmos)
-  const base = c[conta().base] || (conta().parceiro !== VICTOR.parceiro ? personalizar(c.NICOCHAT_BASE_VICTOR || '') : '')
-  return `${personalizar(c.NICOCHAT_PROMPT || SISTEMA_CONVERSA)}\n\nBASE DO ${conta().primeiro.toUpperCase()}\n${base || '(base não carregada: responda só com o que está no roteiro e passe o resto para a equipe)'}`
+  const base = e.base ?? (c[conta().base] || (conta().parceiro !== VICTOR.parceiro ? personalizar(c.NICOCHAT_BASE_VICTOR || '') : ''))
+  const ajustes = ajustesDaConta(c, e)
+  let r = personalizar(c.NICOCHAT_PROMPT || SISTEMA_CONVERSA)
+  if (ajustes) r = r.split(RISCO_DO_ROTEIRO).join(`Não prometa ganhos nem recuperação de perdas. Sobre risco, perda e garantia, siga os AJUSTES DO ${conta().primeiro.toUpperCase()}, no fim.`)
+  const bloco = ajustes
+    ? `\n\nAJUSTES DO ${conta().primeiro.toUpperCase()} (valem acima de qualquer regra do roteiro ou da base que diga o contrário)\nHoje é ${DIA.format(new Date())} (horário de Brasília).\n${ajustes}`
+    : ''
+  return `${r}${bloco}\n\nBASE DO ${conta().primeiro.toUpperCase()}\n${base || '(base não carregada: responda só com o que está no roteiro e passe o resto para a equipe)'}`
 }
 
 /**
@@ -607,26 +647,30 @@ async function proibidosEm(texto: string): Promise<string[]> {
   return lista.filter((x) => t.includes(x))
 }
 
-async function responderConversa(pedidoBruto: string): Promise<{ intencao: string; resposta: string; modelo: string; nome?: string }> {
-  const sistema = await roteiro()
+type Resposta = { intencao: string; resposta: string; modelo: string; nome?: string; data_deposito?: string }
+// com os ajustes do Naor a I.A. devolve também a data em que o lead disse que vai ter o dinheiro (AAAA-MM-DD, ou vazio)
+const ESQUEMA_COM_DATA = { ...ESQUEMA_CONVERSA, properties: { ...ESQUEMA_CONVERSA.properties, data_deposito: { type: 'string' } } }
+async function responderConversa(pedidoBruto: string, e: Ensaio = {}): Promise<Resposta> {
+  const sistema = await roteiro(e)
+  const esquema = ajustesDaConta(await config(), e) ? ESQUEMA_COM_DATA : ESQUEMA_CONVERSA
   const pedido = personalizar(pedidoBruto)
   const validas = ['abriu_conta', 'pede_documento', 'duvida_respondida', 'precisa_humano', 'sem_resposta']
   // a OpenAI primeiro, quando ligada; se falhar, o lead não fica sem resposta: segue a fila de sempre
   if (await usaOpenAI()) {
     try {
-      const r = await openaiJson(sistema, [{ type: 'input_text', text: pedido }], ESQUEMA_CONVERSA, 'conversa', (await config()).NICOCHAT_OPENAI_MODELO || OPENAI_MODELO)
+      const r = await openaiJson(sistema, [{ type: 'input_text', text: pedido }], esquema, 'conversa', (await config()).NICOCHAT_OPENAI_MODELO || OPENAI_MODELO)
       if (!validas.includes(r?.intencao)) throw new Error('openai: intenção inválida')
-      return { intencao: r.intencao, resposta: String(r.resposta ?? ''), modelo: String(r.modelo ?? 'openai'), nome: String(r.nome ?? '') }
+      return { intencao: r.intencao, resposta: String(r.resposta ?? ''), modelo: String(r.modelo ?? 'openai'), nome: String(r.nome ?? ''), data_deposito: String(r.data_deposito ?? '') }
     } catch (e) { console.error('openai conversa', e) }
   }
   try {
     const r = await geminiJson(sistema, [{ text: pedido }], await modelosDe('NICOCHAT_MODELOS_CONVERSA'))
     if (!validas.includes(r?.intencao)) throw new Error('gemini: intenção inválida')
-    return { intencao: r.intencao, resposta: String(r.resposta ?? ''), modelo: String(r.modelo ?? 'gemini'), nome: String(r.nome ?? '') }
+    return { intencao: r.intencao, resposta: String(r.resposta ?? ''), modelo: String(r.modelo ?? 'gemini'), nome: String(r.nome ?? ''), data_deposito: String(r.data_deposito ?? '') }
   } catch (e) {
     console.error('gemini conversa', e)
-    const r = await claudeJson(sistema, [{ type: 'text', text: pedido }], ESQUEMA_CONVERSA, 'low')
-    return { intencao: r.intencao, resposta: String(r.resposta ?? ''), modelo: MODELO, nome: String(r.nome ?? '') }
+    const r = await claudeJson(sistema, [{ type: 'text', text: pedido }], esquema, 'low')
+    return { intencao: r.intencao, resposta: String(r.resposta ?? ''), modelo: MODELO, nome: String(r.nome ?? ''), data_deposito: String(r.data_deposito ?? '') }
   }
 }
 
@@ -1331,7 +1375,7 @@ async function aoConversa(b: any): Promise<Record<string, any>> {
   if (b.aposEtapa === true) pedido += `\n\nATENÇÃO: o passo do depósito ACABOU de ser enviado a este lead (áudios e vídeo do Pix), em resposta às mensagens ▶. Não responda a elas de novo. Só interessa uma coisa: nas mensagens ▶ ele disse que a Deriv está PEDINDO documento ou verificação da conta? Se disse, use "pede_documento" (resposta vazia). Se não disse (por exemplo, só avisou que abriu a conta, ou contou que JÁ enviou ou JÁ verificou os documentos), use "sem_resposta" com a resposta vazia.`
   if (b.so_pedido === true) return { pedido }
 
-  let r: { intencao: string; resposta: string; modelo: string; nome?: string }
+  let r: Resposta
   try {
     r = await responderConversa(pedido)
     // termo proibido na resposta: pede de novo uma vez; se insistir, não envia e passa para a equipe
@@ -1341,6 +1385,7 @@ async function aoConversa(b: any): Promise<Record<string, any>> {
       achados = await proibidosEm(r.resposta)
       if (achados.length) r = { intencao: 'precisa_humano', resposta: 'Deixa eu ver isso aqui e já te respondo.', modelo: `${r.modelo} (barrado: termo proibido)` }
     }
+    r = respostaDePerda(novas.map((m) => tipoDe(m) === 'text' ? textoDe(m) : tr[String(m.id)] ?? '').join('\n'), r, !!ajustesDaConta(await config()))
   } catch (e) {
     // a I.A. inteira falhou (cota ou Google fora): o lead não fica no vácuo e a equipe é avisada
     if (!simular) {
@@ -1352,8 +1397,10 @@ async function aoConversa(b: any): Promise<Record<string, any>> {
   // as nossas últimas mensagens escritas (as da conversa, não os textos fixos das etapas com links)
   const nossas = todas.filter((m) => m.type !== 'in' && tipoDe(m) === 'text' && !/https?:\/\//.test(textoDe(m))).slice(-4).map(textoDe)
   const resposta = dosarEmojis(r.resposta.trim(), nossas)
+  const dataDeposito = r.intencao === 'duvida_respondida' ? dataValida(r.data_deposito) : ''
   const saida = { intencao: r.intencao, modelo: r.modelo, novas: novas.length, audios: ouviu, ms: Date.now() - inicio,
-    ouvido: novas.map((m) => tr[String(m.id)]).filter(Boolean).map((x) => x.slice(0, 200)), resposta: resposta.slice(0, 900) }
+    ouvido: novas.map((m) => tr[String(m.id)]).filter(Boolean).map((x) => x.slice(0, 200)), resposta: resposta.slice(0, 900),
+    ...(dataDeposito ? { data_deposito: dataDeposito } : {}) }
   if (simular) return { ...saida, situacao: sit.texto, conversa: linhas }
   if (b.aposEtapa === true && r.intencao !== 'pede_documento') return { ...saida, fim: 'depois da Etapa 2: a mensagem não era pedido de documento (nada enviado)' }
   // a I.A. achou o nome completo numa mensagem sem rótulo: guarda (se ainda não tinha e se tem cara de nome)
@@ -1410,6 +1457,12 @@ async function aoConversa(b: any): Promise<Record<string, any>> {
       return { ...saida, fim: 'não enviei: seria o 2º "vou confirmar" seguido (a equipe já foi avisada)' }
     }
     await mandarTexto(c0.user_ns, resposta)
+    // 19/12/2026 (Naor): o lead disse quando vai ter o dinheiro e a vaga ficou segura até lá. O lembrete do NicoChat lê o campo.
+    if (dataDeposito) {
+      await campo(c0.user_ns, 'data_deposito', dataDeposito).catch((e) => console.error('data_deposito', e))
+      await etiquetar(c0.user_ns, 'data-marcada')
+      await registrar('data-marcada', tel, null, true, { data: dataDeposito, parceiro: conta().parceiro })
+    }
   }
   if (r.intencao === 'precisa_humano') await etiquetar(c0.user_ns, 'precisa-humano')
   else if (b.semEquipe === true && resposta) await tirarEtiqueta(c0.user_ns, 'precisa-humano')     // respondido: sai da fila da equipe
@@ -1627,6 +1680,19 @@ async function tratar(b: Record<string, any>): Promise<Response> {
     // @ts-ignore EdgeRuntime existe no Supabase
     if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(trabalho); else await trabalho
     return json({ ok: true })
+  }
+  if (b.acao === 'teste-conversa') {
+    // a resposta da I.A. para mensagens de exemplo (b.mensagens), sem contato e sem mandar nada. b.antes: linhas da conversa
+    // antes delas; b.situacao: a SITUAÇÃO DO LEAD; b.base e b.ajustes: ensaiar um texto novo antes de gravar em config_servicos
+    const sit = String(b.situacao ?? '- Atendimento: já avisou que tem conta na Deriv e já recebeu o passo do depósito (áudios, vídeo do Pix) com o pedido do print do saldo, do nome completo e do e-mail.\n- Print do saldo: ainda não mandou.\n- E-mail da corretora: ainda não informou (precisa escrever aqui na conversa).\n- Nome completo: ainda não informou (peça junto com o que falta, sem travar o atendimento por isso).\n- Acesso à plataforma: ainda não foi criado (só é criado depois do print aprovado e do e-mail informado).\n- Próximo passo dele: depositar na conta real da Deriv e mandar aqui o print do saldo, o nome completo e o e-mail que usou na corretora.')
+    const antes = (Array.isArray(b.antes) ? b.antes : []).map(String)
+    const novas = (Array.isArray(b.mensagens) ? b.mensagens : [b.texto]).map((t: unknown) => `▶ Lead: ${String(t ?? '')}`)
+    const pedido = `SITUAÇÃO DO LEAD (dados do sistema)\n${sit}\n\nCONVERSA (da mais antiga para a mais nova). As linhas com ▶ são as mensagens novas do lead:\n${[...antes, ...novas].join('\n')}\n\nResponda às mensagens ▶ (e a alguma pergunta do lead logo antes delas que tenha ficado sem resposta), na voz do Victor, sem se apresentar.`
+    const e: Ensaio = { ...(typeof b.base === 'string' ? { base: b.base } : {}), ...(typeof b.ajustes === 'string' ? { ajustes: b.ajustes } : {}) }
+    try {
+      const r = respostaDePerda(novas.join('\n'), await responderConversa(pedido, e), !!ajustesDaConta(await config(), e))
+      return json({ ...r, data_valida: dataValida(r.data_deposito), proibidos: await proibidosEm(r.resposta) })
+    } catch (x) { return json({ erro: String((x as Error)?.message ?? x).slice(0, 300) }) }
   }
   if (b.acao === 'teste-primeira') {
     // só a leitura da I.A. sobre um texto (b.texto), sem contato e sem mandar nada: para conferir a regra
