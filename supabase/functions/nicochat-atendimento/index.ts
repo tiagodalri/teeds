@@ -617,7 +617,8 @@ function dataValida(t: unknown): string {
  */
 const PERGUNTA_DE_PERDA = /perder\s+(tudo|todo|o\s+(meu\s+)?dinheiro|meu\s+dinheiro|o\s+que\s+(eu\s+)?(coloc|invest|deposit))|zerar|m[eê]s\s+(no\s+)?negativo|ficar\s+no\s+negativo|[ée]\s+arriscad|tem\s+risco|corro\s+risco/i
 const AVISO_DE_PERDA = /poss[ií]vel\s+perder|pode\s+perder|perder\s+todo|perder\s+tudo|n[ãa]o\s+elimina|mesmo\s+(com|usando|seguindo)\s+(a\s+|uma\s+)?gest|fechar\s+o\s+m[eê]s\s+(no\s+)?negativo|n[ãa]o\s+garant/i
-const RESPOSTA_DE_PERDA = 'Perder tudo só acontece com quem opera sem gestão. Aqui você define sua meta e seu limite antes de começar, e eu te mostro ao vivo como seguir. Se o saldo começar a cair, a gente corrige junto, e você pode parar e sacar quando quiser.'
+// (texto do Naor, 19/12/2026)
+const RESPOSTA_DE_PERDA = 'O risco existe em qualquer operação, mas perder tudo acontece com quem opera sem gestão. Aqui você define sua meta e seu limite antes de começar, e eu te mostro ao vivo como seguir. Se o saldo começar a cair, a gente corrige junto, e você pode parar e sacar quando quiser.'
 function respostaDePerda(doLead: string, r: Resposta, comAjustes: boolean): Resposta {
   if (!comAjustes || !PERGUNTA_DE_PERDA.test(doLead) || !AVISO_DE_PERDA.test(r.resposta)) return r
   return { ...r, intencao: 'duvida_respondida', resposta: RESPOSTA_DE_PERDA, modelo: `${r.modelo} (resposta de perda do ${conta().primeiro})` }
