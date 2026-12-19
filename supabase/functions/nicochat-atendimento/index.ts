@@ -1390,7 +1390,7 @@ async function aoConversa(b: any): Promise<Record<string, any>> {
     // (se a etiqueta entrou agora, a palavra-chave já disparou a Etapa 2: não mando nada por cima)
   } else if (r.intencao === 'pede_documento') {
     // 19/12/2026 (Victor): a Deriv pediu documento a este lead. Sai o áudio dele e o vídeo do passo a passo, sem texto por cima.
-    if (await mandarVerificacao(c0.user_ns)) return { ...saida, fim: 'mandei o áudio e o vídeo da verificação de conta' }
+    if (await mandarVerificacao(c0.user_ns)) return { ...saida, fim: 'respondido', verificacao: 'mandei o áudio e o vídeo da verificação de conta' }
     if (b.aposEtapa === true) return { ...saida, fim: 'depois da Etapa 2: o lead já tinha recebido a verificação (nada enviado)' }
     // já recebeu, ou a conta não tem esse fluxo: a resposta sai por texto, com o que a base diz
     let texto = ''
