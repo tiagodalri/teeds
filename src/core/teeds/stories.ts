@@ -269,9 +269,14 @@ export function enviarArquivo(sessao: SessaoTeeds, caminho: string, arquivo: Blo
     // sem x-upsert (09/11/2026): o "substituir" do Storage vira INSERT ... ON CONFLICT, que exige também a
     // política de leitura do bucket, e o 1º envio do iPhone caiu nisso. Os nomes já são únicos.
     xhr.setRequestHeader('cache-control', 'max-age=31536000')
-    xhr.upload.onprogress = (e) => { if (e.lengthComputable) aoProgredir?.(e.loaded / e.total) }
+    // vigia do envio (22/12/2026): conexão do celular que para sem cair deixava o anel girando para sempre
+    let ultimo = Date.now()
+    let parado = false
+    const vigia = window.setInterval(() => { if (Date.now() - ultimo > 45_000) { window.clearInterval(vigia); parado = true; xhr.abort() } }, 3_000)
+    xhr.onloadend = () => window.clearInterval(vigia)
+    xhr.upload.onprogress = (e) => { ultimo = Date.now(); if (e.lengthComputable) aoProgredir?.(e.loaded / e.total) }
     xhr.onerror = () => rejeitar(new Error('A conexão caiu no meio do envio. Tente de novo.'))
-    xhr.onabort = () => rejeitar(new Error('Envio cancelado.'))
+    xhr.onabort = () => rejeitar(new Error(parado ? 'O envio parou (conexão lenta). Toque para tentar de novo.' : 'Envio cancelado.'))
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) return resolver(urlPublica(caminho))
       let recado = `Erro ${xhr.status} ao enviar`
@@ -301,14 +306,25 @@ export interface MidiaPronta {
 }
 
 /** Lê duração e tamanho de um vídeo pelo próprio navegador. */
+/**
+ * 22/12/2026 (Victor: "gravei uma porrada de coisa… não está subindo"): no Safari do iPhone o <video> de um arquivo
+ * local às vezes nunca avisa que leu (loadedmetadata) nem que posicionou (seeked), e o story ficava "Enviando…"
+ * para sempre sem chegar ao servidor. Toda espera do vídeo agora tem prazo.
+ */
+export function comPrazo<T>(p: Promise<T>, ms: number, recado: string): Promise<T> {
+  let t = 0
+  return Promise.race([p, new Promise<T>((_, rejeitar) => { t = window.setTimeout(() => rejeitar(new Error(recado)), ms) })]).finally(() => window.clearTimeout(t))
+}
+
 function lerVideo(url: string): Promise<{ duracao: number; largura: number; altura: number; video: HTMLVideoElement }> {
-  return new Promise((resolver, rejeitar) => {
+  return comPrazo(new Promise((resolver, rejeitar) => {
     const v = document.createElement('video')
     v.muted = true; v.playsInline = true; v.preload = 'auto'; v.crossOrigin = 'anonymous'
     v.onloadedmetadata = () => resolver({ duracao: v.duration, largura: v.videoWidth, altura: v.videoHeight, video: v })
     v.onerror = () => rejeitar(new Error('Este vídeo não abre neste navegador.'))
     v.src = url
-  })
+    v.load()
+  }), 10_000, 'O vídeo demorou demais para abrir.')
 }
 
 /** O quadro do meio segundo vira a capa (JPEG). */
@@ -316,7 +332,8 @@ async function capaDoVideo(blob: Blob): Promise<Blob | null> {
   const url = URL.createObjectURL(blob)
   try {
     const { video, largura, altura } = await lerVideo(url)
-    await new Promise<void>((ok) => { video.onseeked = () => ok(); video.currentTime = Math.min(0.5, (video.duration || 1) / 2) })
+    // sem o "posicionou" em 5 s (iPhone), o story sobe sem capa em vez de travar
+    await comPrazo(new Promise<void>((ok) => { video.onseeked = () => ok(); video.currentTime = Math.min(0.5, (video.duration || 1) / 2) }), 5_000, 'sem capa')
     const escala = Math.min(1, 1080 / Math.max(1, Math.min(largura, altura)))
     const c = document.createElement('canvas')
     c.width = Math.round(largura * escala); c.height = Math.round(altura * escala)
@@ -377,8 +394,16 @@ export async function prepararMidia(arquivo: File, aoProgredir?: (f: number) => 
       ...(cortado ? { trim: { start: 0, end: LIMITE_SEGUNDOS } } : {}),
     })
     if (!conv.isValid) throw new Error('formato')
-    conv.onProgress = (p) => aoProgredir?.(p)
-    await conv.execute()
+    // vigia (22/12/2026): o codificador do iPhone às vezes para no meio sem erro. Sem avanço em 25 s, ou passando do
+    // tempo máximo, a conversão é cancelada e sobe o original (o iPhone já grava em formato que o Storage aceita)
+    let ultimo = Date.now()
+    const inicio = Date.now()
+    const maximo = Math.max(90_000, Math.min(total, LIMITE_SEGUNDOS) * 8_000)
+    conv.onProgress = (p) => { ultimo = Date.now(); aoProgredir?.(p) }
+    const vigia = window.setInterval(() => {
+      if (Date.now() - ultimo > 25_000 || Date.now() - inicio > maximo) { window.clearInterval(vigia); void conv.cancel() }
+    }, 2_000)
+    try { await conv.execute() } finally { window.clearInterval(vigia) }
     const buf = (output.target as InstanceType<typeof mb.BufferTarget>).buffer
     if (!buf) throw new Error('vazio')
     const mp4 = new Blob([buf], { type: 'video/mp4' })

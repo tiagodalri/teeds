@@ -173,21 +173,32 @@ export function BarraDeStories({ sessao, aoIr, equipe, papel, aoVivo, exemplo }:
             <span className="sto-nome">Ao vivo</span>
           </button>
         )}
-        {enviando.map((t) => (
-          <button key={t.id} type="button" role="listitem" className={`sto-bolha enviando ${t.fase}`}
-            onClick={() => { if (t.fase === 'erro') tentarDeNovo(t.id) }}
-            aria-label={t.fase === 'erro' ? `O envio falhou: ${t.erro ?? ''}. Toque para tentar de novo` : t.fase === 'publicado' ? 'Story publicado' : `Enviando seu story, ${Math.round(t.total * 100)}%`}
-            title={t.fase === 'erro' ? t.erro ?? undefined : undefined}>
-            <span className="sto-anel progresso" style={{ ['--p' as string]: `${Math.round((t.fase === 'erro' ? 1 : t.total) * 360)}deg` }}>
+        {enviando.length > 0 && (() => {
+          // 22/12/2026 (Victor: "abrindo vários blocos por post, tem que ser dentro de um só"): todos os stories
+          // subindo ficam numa bolinha só, com um anel que soma o progresso de todos. Falhou algum: toque reenvia os que falharam.
+          const comErro = enviando.filter((t) => t.fase === 'erro')
+          const emAndamento = enviando.filter((t) => t.fase !== 'erro' && t.fase !== 'publicado')
+          const todosPublicados = enviando.every((t) => t.fase === 'publicado')
+          const total = enviando.reduce((s, t) => s + (t.fase === 'erro' ? 0 : t.total), 0) / enviando.length
+          const ultimo = enviando[enviando.length - 1]
+          const fase = comErro.length && !emAndamento.length ? 'erro' : todosPublicados ? 'publicado' : 'enviando'
+          const n = enviando.length
+          const nome = fase === 'erro' ? 'Tentar de novo' : fase === 'publicado' ? (n > 1 ? `${n} publicados` : 'Publicado') : n > 1 ? `Enviando ${n}…` : 'Enviando…'
+          return <button key="enviando" type="button" role="listitem" className={`sto-bolha enviando ${fase}`}
+            onClick={() => { comErro.forEach((t) => tentarDeNovo(t.id)) }}
+            aria-label={comErro.length ? `${comErro.length} ${comErro.length === 1 ? 'story não subiu' : 'stories não subiram'}: ${comErro[0].erro ?? ''}. Toque para tentar de novo` : fase === 'publicado' ? 'Stories publicados' : `Enviando ${n} ${n === 1 ? 'story' : 'stories'}, ${Math.round(total * 100)}%`}
+            title={comErro[0]?.erro ?? undefined}>
+            <span className="sto-anel progresso" style={{ ['--p' as string]: `${Math.round((fase === 'erro' ? 1 : total) * 360)}deg` }}>
               <span className="sto-av" style={{ width: 58, height: 58 }}>
-                {t.miniatura ? <img src={t.miniatura} alt="" /> : <Avatar foto={t.perfil?.foto ?? null} nome={t.perfil?.nome ?? 'S'} tamanho={58} />}
-                {t.fase === 'publicado' && <i className="sto-ok">✓</i>}
-                {t.fase === 'erro' && <i className="sto-ok erro">↻</i>}
+                {ultimo.miniatura ? <img src={ultimo.miniatura} alt="" /> : <Avatar foto={ultimo.perfil?.foto ?? null} nome={ultimo.perfil?.nome ?? 'S'} tamanho={58} />}
+                {fase === 'publicado' && <i className="sto-ok">✓</i>}
+                {fase === 'erro' && <i className="sto-ok erro">↻</i>}
+                {fase !== 'publicado' && n > 1 && <b className="sto-qtd">{n}</b>}
               </span>
             </span>
-            <span className="sto-nome">{t.fase === 'erro' ? 'Tentar de novo' : t.fase === 'publicado' ? 'Publicado' : 'Enviando…'}</span>
+            <span className="sto-nome">{nome}</span>
           </button>
-        ))}
+        })()}
         {equipe && (
           <button type="button" role="listitem" className="sto-bolha publicar" onClick={() => setEstudio(true)} aria-label="Publicar um story">
             <span className="sto-anel novo"><span className="sto-mais" aria-hidden="true">+</span></span>
