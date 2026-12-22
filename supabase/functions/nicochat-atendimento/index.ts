@@ -181,6 +181,17 @@ function variantes(p: unknown): string[] {
   if (d.startsWith('55') && d.length === 12) return [d, d.slice(0, 4) + '9' + d.slice(4)]
   return [d]
 }
+/**
+ * 21/12/2026: o WhatsApp deixou de mostrar o número de alguns contatos; eles chegam ao NicoChat só com a identidade
+ * "…@lid" e o telefone vazio. Sem telefone a ponte ignorava tudo o que a pessoa mandava ("fora do funil"): um lead do Victor
+ * mandou o print do saldo, o nome e o e-mail e ficou mais de um dia sem resposta. Quem não tem número ganha uma chave
+ * própria, feita da identidade dele (000 + os dígitos do @lid). Não é telefone de ninguém (nenhum número começa com 000),
+ * mas serve de chave em tudo o que a ponte e o banco guardam por telefone.
+ */
+const telSemNumero = (user_id: unknown): string => { const m = /^(\d{10,22})@lid$/.exec(String(user_id ?? '').trim()); return m ? `000${m[1]}` : '' }
+const semNumero = (tel: unknown) => /^000\d{10,22}$/.test(String(tel ?? ''))
+/** o telefone de um contato da lista do NicoChat (ou a chave de quem não tem número) */
+const telDoContato = (x: any): string | null => digitos(x?.phone) ?? (telSemNumero(x?.user_id) || null)
 
 /* ------------------------------------------------------------------ NicoChat */
 async function nico(caminho: string, metodo = 'GET', corpo?: unknown) {
@@ -202,17 +213,26 @@ async function contatoPorNs(user_ns: string): Promise<Contato | null> {
   const d = await nico(`subscriber/get-info?user_ns=${encodeURIComponent(user_ns)}`).catch(() => null)
   const x = d?.data
   if (!x?.user_ns) return null
-  return { user_ns: x.user_ns, phone: x.phone ?? '', name: x.name ?? '', tags: (x.tags ?? []).map((t: any) => t.name),
+  return { user_ns: x.user_ns, phone: x.phone || telSemNumero(x.user_id), name: x.name ?? '', tags: (x.tags ?? []).map((t: any) => t.name),
     pausado: Number(x.paused_diff_seconds ?? 0) > 0, agente: Number(x.agent_id ?? 0),
     etapa: String(((x.user_fields ?? []) as any[]).find((f) => f?.name === 'etapa_funil')?.value ?? ''),
     // o fluxo liga o campo etapa_saindo enquanto manda os áudios e vídeos de uma etapa e desliga no fim
     saindo: String(((x.user_fields ?? []) as any[]).find((f) => f?.name === 'etapa_saindo')?.value ?? '').trim() === '1' }
 }
 async function contatoPorTelefone(tel: unknown): Promise<Contato | null> {
-  for (const v of variantes(tel)) {
-    const d = await nico(`subscribers?phone=${encodeURIComponent('+' + v)}&limit=2`).catch(() => null)
-    const x = d?.data?.[0]
-    if (x?.user_ns) return contatoPorNs(x.user_ns)
+  if (!semNumero(digitos(tel))) {
+    for (const v of variantes(tel)) {
+      const d = await nico(`subscribers?phone=${encodeURIComponent('+' + v)}&limit=2`).catch(() => null)
+      const x = d?.data?.[0]
+      if (x?.user_ns) return contatoPorNs(x.user_ns)
+    }
+  }
+  // contato sem número (chave 000…), ou número que o NicoChat não acha: vale o contato que a ponte já conhece por essa chave
+  const d = digitos(tel)
+  if (d) {
+    const l = await banco(`wpp_atendimento?telefone=eq.${d}&select=user_ns&limit=1`).catch(() => []) as Array<{ user_ns: string | null }>
+    const ns = l?.[0]?.user_ns
+    if (ns && canalDoNs(ns) === conta().canal) return contatoPorNs(ns)
   }
   return null
 }
@@ -1557,7 +1577,7 @@ async function rondaDaConta(): Promise<Record<string, unknown>> {
   // 09/12/2026: aproveita a mesma lista para guardar o nome que cada contato usa no WhatsApp (wpp_nomes): o Admin › Funil
   // mostra a pessoa pelo nome mesmo antes de ela informar o nome completo. Sem chamada a mais ao NicoChat.
   try {
-    const nomes = ((d?.data ?? []) as any[]).map((x) => ({ telefone: digitos(x.phone), user_ns: String(x.user_ns ?? ''), nome: String(x.name ?? '').trim().slice(0, 80) })).filter((n) => n.telefone && n.nome)
+    const nomes = ((d?.data ?? []) as any[]).map((x) => ({ telefone: telDoContato(x), user_ns: String(x.user_ns ?? ''), nome: String(x.name ?? '').trim().slice(0, 80) })).filter((n) => n.telefone && n.nome)
     const assinatura = JSON.stringify(nomes)
     if (nomes.length && assinatura !== nomesGravados[conta().canal]) {
       await banco('wpp_nomes?on_conflict=telefone', 'POST', nomes.map((n) => ({ ...n, atualizado_em: new Date().toISOString() })), { Prefer: 'resolution=merge-duplicates,return=minimal' })
@@ -1568,7 +1588,7 @@ async function rondaDaConta(): Promise<Record<string, unknown>> {
   for (const x of lista) {
     if (retomados.length >= 3) break                                                        // o resto fica para a ronda do minuto seguinte
     const tags = ((x.tags ?? []) as any[]).map((t) => String(t?.name ?? ''))
-    const tel = digitos(x.phone), user_ns = String(x.user_ns ?? '')
+    const tel = telDoContato(x), user_ns = String(x.user_ns ?? '')
     if (!tel || !user_ns || !tags.some((t) => ETIQUETAS_DO_FUNIL.includes(t)) || tags.includes('precisa-humano')) continue
     // filtro grosso pela hora da lista (horário de Brasília), para não gastar chamada com quem acabou de escrever nem com
     // conversa velha; se a hora vier estranha (no futuro), não filtra e deixa a conferência fina decidir
@@ -1624,7 +1644,7 @@ async function rondaDaConta(): Promise<Record<string, unknown>> {
   for (const x of (d?.data ?? []) as any[]) {
     if (voltas >= 2) break
     const tags = ((x.tags ?? []) as any[]).map((t) => String(t?.name ?? ''))
-    const tel = digitos(x.phone), user_ns = String(x.user_ns ?? '')
+    const tel = telDoContato(x), user_ns = String(x.user_ns ?? '')
     if (!tel || !user_ns || !tags.includes('precisa-humano') || !tags.some((t) => ETIQUETAS_DO_FUNIL.includes(t)) || Number(x.paused_diff_seconds ?? 0) > 0) continue
     const idade = Date.now() / 1000 - Date.parse(String(x.last_message_at ?? '').replace(' ', 'T') + '-03:00') / 1000
     if (Number.isFinite(idade) && (idade < minEquipe * 60 - 30 || idade > 6 * 3600)) continue
