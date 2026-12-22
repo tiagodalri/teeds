@@ -11,6 +11,7 @@ import {
   gravarContratosPorOrigem, janelasDeSessao, limparContratosPorOrigem,
   type ComissaoDiariaGravavel, type ContratosPorOrigemGravavel,
 } from './supabase'
+import { lerEmPedacos } from '../../src/core/deriv/emPedacos'
 import { separarPorOrigem, TAXA_MARKUP, type ContratoBruto, type Pistas } from './atribuicao'
 import { contadorDeFalhas, deMolho, faltamSegundos, largarAVez, TENTAR_DE_NOVO_MS, tentarAVez } from './deriv-instavel'
 
@@ -145,29 +146,14 @@ async function appsDoDia(socket: TeedsSocket, dia: string): Promise<{ apps: Map<
     como número (é o que o esquema da Deriv pede) e, se ainda assim ela recusar, a leitura segue
     sem recorte e o dia é separado aqui, como a coleta de depósitos já faz (extrato.ts).
   */
-  let recorte = true
-  let pular = 0
-  for (let pagina = 0; pagina < MAX_PAGINAS; pagina += 1) {
-    let res: any
-    try {
-      res = await pedirComPaciencia(socket, {
-        statement: 1, description: 1, limit: POR_PAGINA, offset: pular,
-        ...(recorte ? { date_from: de, date_to: ate } : {}),
-      })
-    } catch (e) {
-      if (recorte && /date_from|date_to|InputValidation/i.test((e as Error).message)) {
-        recorte = false; pular = 0; pagina -= 1
-        continue
-      }
-      throw e
-    }
-    const linhas = ((res.statement as any)?.transactions ?? []) as Array<Record<string, any>>
-    // sem recorte o extrato vem do mais novo para o mais antigo: para quando passar do dia
-    let maisAntiga = Number.POSITIVE_INFINITY
+  const ler = async (pular: number, datas: Record<string, number>) => {
+    const res = await pedirComPaciencia(socket, { statement: 1, description: 1, limit: POR_PAGINA, offset: pular, ...datas })
+    return ((res.statement as any)?.transactions ?? []) as Array<Record<string, any>>
+  }
+  const anotar = (linhas: Array<Record<string, any>>) => {
     for (const l of linhas) {
       const quandoLinha = Number(l.transaction_time ?? l.purchase_time ?? 0)
-      if (quandoLinha) maisAntiga = Math.min(maisAntiga, quandoLinha)
-      if (!recorte && quandoLinha && (quandoLinha < de || quandoLinha > ate)) continue
+      if (quandoLinha && (quandoLinha < de || quandoLinha > ate)) continue
       const contrato = Number(l.contract_id ?? 0)
       if (!contrato) continue
       // Só a linha de COMPRA carrega o app; a de venda é o fechamento.
@@ -176,9 +162,19 @@ async function appsDoDia(socket: TeedsSocket, dia: string): Promise<{ apps: Map<
       const quando = Number(l.purchase_time ?? l.transaction_time ?? 0)
       if (compra && quando) horas.set(contrato, quando)
     }
-    if (linhas.length < POR_PAGINA) break
-    if (!recorte && maisAntiga < de) break
-    pular += POR_PAGINA
+  }
+  try {
+    await lerEmPedacos({ de, ate }, POR_PAGINA, (a, b, pular) => ler(pular, { date_from: a, date_to: b }), anotar)
+  } catch (e) {
+    // 22/12/2026: "offset is too big" também cita as datas, mas não é recusa do recorte
+    if (/offset is too big/i.test((e as Error).message) || !/date_from|date_to|InputValidation/i.test((e as Error).message)) throw e
+    for (let pagina = 0; pagina < MAX_PAGINAS; pagina += 1) {
+      const linhas = await ler(pagina * POR_PAGINA, {})
+      anotar(linhas)
+      // sem recorte o extrato vem do mais novo para o mais antigo: para quando passar do dia
+      const maisAntiga = Math.min(...linhas.map((l) => Number(l.transaction_time ?? l.purchase_time ?? 0) || Number.POSITIVE_INFINITY))
+      if (linhas.length < POR_PAGINA || maisAntiga < de) break
+    }
   }
   return { apps, horas }
 }
@@ -186,25 +182,25 @@ async function appsDoDia(socket: TeedsSocket, dia: string): Promise<{ apps: Map<
 /** Todos os contratos fechados de um dia, um a um (o dono se decide depois). */
 async function contratosDoDia(socket: TeedsSocket, dia: string): Promise<{ contratos: ContratoBruto[]; truncado: boolean }> {
   const { de, ate } = janelaDoDia(dia)
-  const contratos: ContratoBruto[] = []
-  let truncado = false
-  let pular = 0
+  const contratos = new Map<number | string, ContratoBruto>()
 
-  for (let pagina = 0; pagina < MAX_PAGINAS; pagina += 1) {
+  // 22/12/2026: em pedaços, porque a Deriv não deixa pular 1.500 operações num pedido só (emPedacos.ts)
+  const { truncado } = await lerEmPedacos({ de, ate }, POR_PAGINA, async (a, b, pular) => {
     const res = await pedirComPaciencia(socket, {
       profit_table: 1,
       description: 1,
       limit: POR_PAGINA,
       offset: pular,
-      date_from: String(de),
-      date_to: String(ate),
+      date_from: String(a),
+      date_to: String(b),
       sort: 'ASC',
     })
-    const linhas = ((res.profit_table as any)?.transactions ?? []) as Array<Record<string, any>>
+    return ((res.profit_table as any)?.transactions ?? []) as Array<Record<string, any>>
+  }, (linhas) => {
     for (const l of linhas) {
       const pagamento = Number(l.payout ?? 0)
       if (!pagamento) continue
-      contratos.push({
+      contratos.set(Number(l.contract_id ?? 0) || `sem-numero-${contratos.size}`, {
         contractId: Number(l.contract_id ?? 0),
         entrada: Number(l.buy_price ?? 0),
         pagamento,
@@ -212,11 +208,8 @@ async function contratosDoDia(socket: TeedsSocket, dia: string): Promise<{ contr
         compradoEm: Number(l.purchase_time ?? 0) || null,
       })
     }
-    if (linhas.length < POR_PAGINA) break
-    pular += POR_PAGINA
-    if (pagina === MAX_PAGINAS - 1) truncado = true
-  }
-  return { contratos, truncado }
+  })
+  return { contratos: [...contratos.values()], truncado }
 }
 
 /** Lê uma conta e devolve o que calculou; grava quando pedido. */

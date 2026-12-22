@@ -1,4 +1,5 @@
 import { DERIV } from './config'
+import { lerEmPedacos } from './emPedacos'
 import { appDaConexaoAtual, type AuthSession } from './auth'
 
 /**
@@ -48,7 +49,6 @@ function iso(d: Date): string {
  * 80 x 500 = 40 mil contratos num unico dia — o recorde ate hoje foi 15.893.
  */
 const POR_PAGINA_LUCROS = 500
-const MAX_PAGINAS_LUCROS = 80
 
 /** Mesma janela, em epoch de segundos — o que o `statement` exige. */
 export function janelaEpoch(dias: number): { de: number; ate: number } {
@@ -373,35 +373,32 @@ async function contratosDoDia(
   dia: string,
 ): Promise<{ contratos: ContratoFechado[]; truncado: boolean }> {
   const { de, ate } = janelaDoDia(dia)
-  const contratos: ContratoFechado[] = []
-  let pular = 0
-  let truncado = false
+  const contratos = new Map<number | string, ContratoFechado>()
 
-  for (let pagina = 0; pagina < MAX_PAGINAS_LUCROS; pagina += 1) {
+  // 22/12/2026: em pedaços, porque a Deriv não deixa pular 1.500 operações num pedido só (emPedacos.ts)
+  const { truncado } = await lerEmPedacos({ de, ate }, POR_PAGINA_LUCROS, async (a, b, pular) => {
     const res = await pedirComPaciencia(socket, {
       profit_table: 1,
       description: 1,
       limit: POR_PAGINA_LUCROS,
       offset: pular,
-      date_from: String(de),
-      date_to: String(ate),
+      date_from: String(a),
+      date_to: String(b),
       sort: 'ASC',
     })
-    const linhas = ((res.profit_table as any)?.transactions ?? []) as Array<Record<string, any>>
+    return ((res.profit_table as any)?.transactions ?? []) as Array<Record<string, any>>
+  }, (linhas) => {
     for (const l of linhas) {
-      contratos.push({
+      contratos.set(Number(l.contract_id ?? 0) || `sem-numero-${contratos.size}`, {
         appId: l.app_id != null ? String(l.app_id) : null,
         entrada: Number(l.buy_price ?? 0),
         pagamento: Number(l.payout ?? 0),
         saida: Number(l.sell_price ?? 0),
       })
     }
-    if (linhas.length < POR_PAGINA_LUCROS) break
-    pular += POR_PAGINA_LUCROS
-    if (pagina === MAX_PAGINAS_LUCROS - 1) truncado = true
-  }
+  })
 
-  return { contratos, truncado }
+  return { contratos: [...contratos.values()], truncado }
 }
 
 /**
@@ -551,19 +548,19 @@ export async function atualizarHoje(socket: TeedsSocket, estado: HojeAoVivo, tax
   }
   const { de, ate } = janelaDoDia(dia)
   const jaConhecia = estado.completo
-  let pular = 0
 
-  for (let pagina = 0; pagina < MAX_PAGINAS_LUCROS; pagina += 1) {
+  const { truncado } = await lerEmPedacos({ de, ate }, POR_PAGINA_LUCROS, async (a, b, pular) => {
     const res = await pedirComPaciencia(socket, {
       profit_table: 1,
       description: 1,
       limit: POR_PAGINA_LUCROS,
       offset: pular,
-      date_from: String(de),
-      date_to: String(ate),
+      date_from: String(a),
+      date_to: String(b),
       sort: 'DESC',
     })
-    const linhas = ((res.profit_table as any)?.transactions ?? []) as Array<Record<string, any>>
+    return ((res.profit_table as any)?.transactions ?? []) as Array<Record<string, any>>
+  }, (linhas) => {
     let repetidos = 0
     for (const l of linhas) {
       const id = Number(l.contract_id)
@@ -576,12 +573,11 @@ export async function atualizarHoje(socket: TeedsSocket, estado: HojeAoVivo, tax
         estado.contratos.set(id, { entrada: Number(l.buy_price ?? 0), pagamento })
       }
     }
-    if (linhas.length < POR_PAGINA_LUCROS) { estado.completo = true; break }
     // o resto do dia ja era conhecido e esta pagina reencontrou contratos antigos
-    if (jaConhecia && repetidos > 0) break
-    pular += POR_PAGINA_LUCROS
-    if (pagina === MAX_PAGINAS_LUCROS - 1) estado.truncado = true
-  }
+    return jaConhecia && repetidos > 0
+  })
+  if (truncado) estado.truncado = true
+  else estado.completo = true
 
   let comissao = 0
   let pagamentos = 0
