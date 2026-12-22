@@ -258,8 +258,17 @@ async function mandarTexto(user_ns: string, content: string) {
 async function mandarVerificacao(user_ns: string): Promise<boolean> {
   const sf = SUBFLUXO.verificacao
   if (!sf) return false
-  const c = await contatoPorNs(user_ns)
+  let c = await contatoPorNs(user_ns)
   if (!c || c.tags.includes('verificacao-enviada')) return false
+  // 22/12/2026: outra etapa ainda está saindo (o lead mandou o print do pedido de documento no meio dos áudios da Etapa 2,
+  // e o caminho do print não esperava). Espera ela terminar (até uns 90 s) antes de mandar: sem isso os dois fluxos saíam
+  // misturados na conversa e dividiam os campos etapa_saindo e envio_ok.
+  if (c.saindo) {
+    const esperou = await esperarAEtapa(user_ns)
+    console.log('verificação esperou a etapa', user_ns, esperou)
+    c = (await contatoPorNs(user_ns)) ?? c
+    if (c.tags.includes('verificacao-enviada')) return false
+  }
   await mandarFluxo(user_ns, sf)
   return true
 }
