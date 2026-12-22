@@ -25,7 +25,7 @@ const LEITURAS = new Set((
   'teeds_central_resumo teeds_cliente_ficha teeds_cliente_no_escopo teeds_cliente_rastro teeds_clientes_do_escopo ' +
   'teeds_clientes_pagina teeds_comissao_conferencia teeds_comissao_por_marca teeds_comissao_viva teeds_compartilhamento ' +
   'teeds_conversas_do_escopo teeds_curso_alunos teeds_escopo_de teeds_escopos teeds_estudio_historico ' +
-  'teeds_estudio_publicos teeds_estudio_rascunhos teeds_extrato_coletas teeds_ficha_do_membro teeds_fichas_da_live ' +
+  'teeds_estudio_publicos teeds_estudio_rascunhos teeds_extrato_coletas teeds_ficha_do_membro teeds_ficha_nova teeds_ficha_nova_medias teeds_fichas_da_live ' +
   'teeds_ids_da_equipe teeds_insights_acessos_dia teeds_insights_alunos teeds_insights_aulas teeds_insights_dispositivos ' +
   'teeds_insights_horas teeds_insights_localizacoes teeds_insights_origens teeds_insights_resumo teeds_insights_visitas ' +
   'teeds_insights_visitas_dia teeds_jornada_completa teeds_lancamento_estado teeds_lancamento_no_ar ' +

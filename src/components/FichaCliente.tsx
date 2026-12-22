@@ -155,7 +155,13 @@ function CartaoMarkup({ ops, deriv }: { ops: MarkupDoCliente | null; deriv: numb
   </div>
 }
 
-export function PerfilCliente({ sessao, userId }: { sessao: SessaoTeeds; userId: string }) {
+/**
+ * 22/12/2026: a ficha nova da GlobalFly (fichaNova/FichaNova.tsx) usa os registros completos daqui dentro das abas
+ * dela. Com `so`, saem as abas e os números do topo (que a ficha nova já mostra) e ficam só as listas daquele assunto.
+ */
+export type SecaoDaFicha = 'dinheiro' | 'operacoes' | 'receita' | 'comportamento' | 'estudo' | 'contato' | 'cadastro'
+
+export function PerfilCliente({ sessao, userId, so }: { sessao: SessaoTeeds; userId: string; so?: SecaoDaFicha }) {
   const [ficha, setFicha] = useState<Ficha | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [carregando, setCarregando] = useState(true)
@@ -212,26 +218,29 @@ export function PerfilCliente({ sessao, userId }: { sessao: SessaoTeeds; userId:
     const e = ESTRATEGIAS_LOCAIS.find((x) => x.id === id)
     return e ? nomeDoRoboNaMarca(e, MARCA) : (cru || id)
   }
+  // sem `so`, vale a aba escolhida (a ficha de sempre)
+  const ve = (daAba: Aba, ...secoes: SecaoDaFicha[]) => (so ? secoes.includes(so) : aba === daAba)
+  if (so === 'comportamento') return null
   const tituloAula = (id: string) => catalogo.find((a) => a.id === id)?.titulo ?? id
 
   return (
     <div className="fc">
-      <div className="fc-abas" role="tablist" aria-label="Seções da ficha">
+      {!so && <div className="fc-abas" role="tablist" aria-label="Seções da ficha">
         {ABAS.map(([id, rotulo]) => (
           <button key={id} role="tab" aria-selected={aba === id} className={aba === id ? 'on' : ''} onClick={() => setAba(id)}>{rotulo}</button>
         ))}
-      </div>
+      </div>}
 
       {/* ------------------------------------------------------ visão geral */}
-      {aba === 'geral' && <>
-        <div className="fc-kpis">
+      {ve('geral', 'cadastro') && <>
+        {!so && <div className="fc-kpis">
           <div><span>Último acesso</span><b>{dataHora(c.vistoEm)}</b><small>{haQuantoTempo(c.vistoEm)}</small></div>
           <div><span>Tempo na plataforma</span><b>{horasLegiveis(c.tempoTotalSegundos)}</b><small>{n(c.totalAcessos)} acesso{c.totalAcessos === 1 ? '' : 's'} · média de {horasLegiveis(sessaoMedia)}</small></div>
           <div className={saldo > 0 ? 'ok' : ''}><span>Saldo real</span><b>{reais.length ? usd(saldo) : '—'}</b><small>{reais.length
             ? `${reais.length} conta${reais.length === 1 ? '' : 's'} real${reais.length === 1 ? '' : 'is'} · lido ${haQuantoTempo(saldoLidoEm)}`
             : 'Sem conta conectada'}</small>{operandoReal && <small className="fc-saldo-vivo">Operando em conta real agora: o saldo muda a cada operação</small>}</div>
           <CartaoMarkup ops={mkOps} deriv={mk.comissaoReal} />
-        </div>
+        </div>}
 
         {c.sessaoAtual && <p className="fc-agora">● Está na plataforma agora, há {horasLegiveis(c.sessaoAtualSegundos)}.</p>}
         {ficha.emails?.descadastrado && <p className="fc-alerta">Pediu para sair da lista de e-mails. Não inclua em campanha.</p>}
@@ -313,15 +322,15 @@ export function PerfilCliente({ sessao, userId }: { sessao: SessaoTeeds; userId:
       </>}
 
       {/* --------------------------------------------------------- dinheiro */}
-      {aba === 'dinheiro' && <>
-        <div className="fc-kpis">
+      {ve('dinheiro', 'dinheiro', 'receita') && <>
+        {!so && <div className="fc-kpis">
           <CartaoMarkup ops={mkOps} deriv={mk.comissaoReal} />
           <div><span>Markup total</span><b>{usd4(mk.comissao)}</b><small>Somando demonstração</small></div>
           <div className={ex.depositos > 0 ? 'ok' : ''}><span>Depositou</span><b>{usd(ex.depositos)}</b><small>{ex.saques ? `Sacou ${usd(Math.abs(ex.saques))}` : 'Nenhum saque'}</small></div>
           <div className={ops.resultadoReal >= 0 ? 'ok' : 'ruim'}><span>Resultado real</span><b>{usd(ops.resultadoReal)}</b><small>{n(ops.reais)} operações reais</small></div>
-        </div>
+        </div>}
 
-        <section className="fc-bloco">
+        {so !== 'dinheiro' && <><section className="fc-bloco">
           <h4>Markup dia a dia <small>Últimos 90 dias · a barra é a comissão do dia</small></h4>
           {ficha.markup.porDia.length ? <>
             <div className="fc-barras">
@@ -378,9 +387,9 @@ export function PerfilCliente({ sessao, userId }: { sessao: SessaoTeeds; userId:
               </p>}
             </> : <p className="fc-vazio">Sem separação por origem ainda.</p>}
           </section>
-        </div>
+        </div></>}
 
-        <section className="fc-bloco">
+        {so !== 'receita' && <section className="fc-bloco">
           <h4>Extrato da corretora <small>Depósitos, saques e ajustes lidos da Deriv</small></h4>
           {ficha.extrato.lancamentos.length ? <div className="fc-tabela fc-extrato">
             <div className="cab"><span>Quando</span><span>Conta</span><span>Tipo</span><span>Descrição</span><span>Valor</span><span>Saldo depois</span></div>
@@ -388,19 +397,19 @@ export function PerfilCliente({ sessao, userId }: { sessao: SessaoTeeds; userId:
               <div className="linha" key={i}>
                 <span>{dataHora(x.ocorridaEm)}</span>
                 <span>{x.contaId}{x.demo && <small>Demo</small>}</span>
-                <span>{x.tipo || '—'}</span>
+                <span>{so ? (x.tipo === 'deposit' ? 'Depósito' : x.tipo === 'withdrawal' ? 'Saque' : x.tipo || '—') : x.tipo || '—'}</span>
                 <span title={x.descricao || ''}>{x.descricao || '—'}</span>
-                <span className={x.valor > 0 ? 'ok' : x.valor < 0 ? 'ruim' : ''}>{usd(x.valor)}</span>
+                <span className={so && x.tipo === 'withdrawal' ? '' : x.valor > 0 ? 'ok' : x.valor < 0 ? 'ruim' : ''}>{so && x.tipo === 'withdrawal' ? `− ${usd(Math.abs(x.valor))}` : usd(x.valor)}</span>
                 <span>{x.saldoDepois === null ? '—' : usd(x.saldoDepois)}</span>
               </div>
             ))}
           </div> : <p className="fc-vazio">Nenhum lançamento lido da corretora. O extrato só é coletado de contas autorizadas.</p>}
-        </section>
+        </section>}
       </>}
 
       {/* ------------------------------------------------------- operações */}
-      {aba === 'operacoes' && <>
-        <div className="fc-kpis">
+      {ve('operacoes', 'operacoes') && <>
+        {!so && <><div className="fc-kpis">
           <div><span>Operações</span><b>{n(ops.total)}</b><small>{n(ops.reais)} em conta real</small></div>
           <div><span>Acerto</span><b>{ops.total ? `${acerto}%` : '—'}</b><small>{n(ops.ganhas)} ganhas</small></div>
           <div><span>Volume operado</span><b>{usd(ops.entradas)}</b><small>{usd(ops.entradasReais)} em conta real</small></div>
@@ -457,6 +466,8 @@ export function PerfilCliente({ sessao, userId }: { sessao: SessaoTeeds; userId:
           </section>
         </div>
 
+        </>}
+
         {ficha.robos.ultimas.length > 0 && <section className="fc-bloco">
           <h4>Últimas sessões</h4>
           <div className="fc-tabela fc-sessoes">
@@ -478,7 +489,7 @@ export function PerfilCliente({ sessao, userId }: { sessao: SessaoTeeds; userId:
         </section>}
 
         {ficha.operacoes.ultimas.length > 0 && <section className="fc-bloco">
-          <h4>Últimas operações</h4>
+          <h4>{so ? 'Últimas operações com I.A.' : 'Últimas operações'}</h4>
           <div className="fc-tabela fc-ops">
             <div className="cab"><span>Quando</span><span>Robô</span><span>Contrato</span><span>Entrada</span><span>Dígito</span><span>Resultado</span><span>Markup</span></div>
             {ficha.operacoes.ultimas.map((o, i) => (
@@ -497,15 +508,15 @@ export function PerfilCliente({ sessao, userId }: { sessao: SessaoTeeds; userId:
       </>}
 
       {/* ---------------------------------------------------- comportamento */}
-      {aba === 'comportamento' && <>
-        <div className="fc-kpis">
+      {ve('comportamento', 'estudo', 'contato') && <>
+        {!so && <div className="fc-kpis">
           <div><span>Dias com acesso</span><b>{n(ficha.acessos.diasComAcesso)}</b><small>{ficha.acessos.primeiroDia ? `Desde ${soData(ficha.acessos.primeiroDia)}` : 'Nunca entrou'}</small></div>
           <div><span>Aparelho</span><b>{rotulo(ficha.acessos.porDispositivo[0]?.dispositivo)}</b><small>{ficha.acessos.porDispositivo.map((d) => `${rotulo(d.dispositivo)} ${n(d.acessos)}`).join(' · ') || 'Sem registro'}</small></div>
           <div><span>Aulas abertas</span><b>{n(ficha.aulas.length)}</b><small>{n(ficha.aulas.filter((a) => a.concluida).length)} concluída{ficha.aulas.filter((a) => a.concluida).length === 1 ? '' : 's'}</small></div>
           <div><span>E-mails recebidos</span><b>{n(ficha.emails?.enviados ?? 0)}</b><small>{n(ficha.emails?.abertos ?? 0)} aberto{(ficha.emails?.abertos ?? 0) === 1 ? '' : 's'}</small></div>
-        </div>
+        </div>}
 
-        <section className="fc-bloco">
+        {so !== 'contato' && <><section className="fc-bloco">
           <h4>Quando entra <small>Últimos 90 dias · a barra é o tempo de cada dia</small></h4>
           {ficha.acessos.dias.length ? <>
             <div className="fc-barras">
@@ -570,9 +581,9 @@ export function PerfilCliente({ sessao, userId }: { sessao: SessaoTeeds; userId:
               </div>
             ))}
           </div> : <p className="fc-vazio">Nunca abriu uma aula.</p>}
-        </section>
+        </section></>}
 
-        <section className="fc-bloco">
+        {so !== 'estudo' && <><section className="fc-bloco">
           <h4>E-mails que a casa mandou
             <small>Clique numa linha para ver a linha do tempo de entrega</small></h4>
           {ficha.emails && ficha.emails.enviados > 0 ? <>
@@ -614,7 +625,7 @@ export function PerfilCliente({ sessao, userId }: { sessao: SessaoTeeds; userId:
             <div><dt>Dias que usou</dt><dd>{n(ficha.assistente.dias)}</dd></div>
             <div><dt>Última vez</dt><dd>{soData(ficha.assistente.ultimoDia)}</dd></div>
           </dl>
-        </section>}
+        </section>}</>}
       </>}
     </div>
   )

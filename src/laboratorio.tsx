@@ -244,6 +244,7 @@ const LabEncerradas = lazy(() => import('./components/monitoramento/LabEncerrada
 const LabVisaoGeral = lazy(() => import('./components/admin/LabVisaoGeral'))
 const LabPsicologia = lazy(() => import('./components/admin/psicologia/LabPsicologia'))
 const LabResultadosClientes = lazy(() => import('./components/LabResultadosClientes'))
+const LabFichaNova = lazy(() => import('./components/fichaNova/LabFichaNova'))
 const LabOrigemDosClientes = lazy(() => import('./components/admin/LabOrigemDosClientes'))
 const LabCompartilhamento = lazy(() => import('./components/admin/LabCompartilhamento'))
 const LabCabineTopo = lazy(() => import('./components/monitoramento/LabCabineTopo'))
@@ -868,6 +869,8 @@ function Laboratorio() {
   if (qual === 'psicologia') return <Suspense fallback={null}><LabPsicologia /></Suspense>
   // ?tela=resultados-clientes: Resultados por cliente com clientes de exemplo, para ordenar pelos títulos (12/11/2026)
   if (qual === 'resultados-clientes') return <Suspense fallback={null}><LabResultadosClientes /></Suspense>
+  // ?tela=ficha-nova(&caso=completo|muitos|so-demo|nunca|erro)(&tema=escuro): a nova ficha do cliente da GlobalFly, com exemplo
+  if (qual === 'ficha-nova') return <Suspense fallback={null}><LabFichaNova /></Suspense>
   if (qual === 'origem-clientes') return <Suspense fallback={null}><LabOrigemDosClientes /></Suspense>
   // ?tela=compartilhamento(&parceiro=1)(&vazio): o Compartilhamento de receita com clientes de exemplo; gerar e dar baixa em memória
   if (qual === 'compartilhamento') return <Suspense fallback={null}><LabCompartilhamento /></Suspense>

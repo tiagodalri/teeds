@@ -5,7 +5,7 @@ import type { ActiveSymbol, Candle, Granularity, Tick } from './types'
 import { MARCA } from '../../marca'
 
 /** Nomes que a Deriv manda em inglês e o cliente lê em português. */
-const NOME_EM_PORTUGUES: Record<string, string> = { frxXAUUSD: 'Ouro/USD', frxXAGUSD: 'Prata/USD' }
+export const NOME_EM_PORTUGUES: Record<string, string> = { frxXAUUSD: 'Ouro/USD', frxXAGUSD: 'Prata/USD' }
 
 /**
  * O nome do ativo como a marca mostra: a GlobalFly tira o "Volatility" da
