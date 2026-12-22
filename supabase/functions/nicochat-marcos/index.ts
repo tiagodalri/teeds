@@ -111,7 +111,7 @@ async function origem(primeira: string, ts: number, parceiro: 'v' | 'n'): Promis
   }
   // o clique no botão verde mais perto antes da mensagem (até 40 min antes, 5 min depois por causa do relógio)
   const de = quando(ts - 40 * 60), ate = quando(ts + 5 * 60)
-  const buscar = (filtro: string) => banco(`rastreio_eventos?marca=eq.globalfly&parceiro=eq.${parceiro}&evento=eq.quiz-concluiu&criado_em=gte.${de}&criado_em=lte.${ate}${filtro}&select=visitante,conteudo,criado_em&order=criado_em.desc&limit=10`).catch(() => []) as Promise<any[]>
+  const buscar = (filtro: string) => banco(`rastreio_eventos?marca=eq.globalfly&parceiro=eq.${parceiro}&evento=eq.quiz-concluiu&criado_em=gte.${de}&criado_em=lte.${ate}${filtro}&select=visitante,conteudo,canal,criado_em&order=criado_em.desc&limit=10`).catch(() => []) as Promise<any[]>
   // com o anúncio, só os cliques dele; com a mensagem de sempre, primeiro quem não veio de anúncio (e, se ninguém, qualquer um:
   // quem chegou antes das variantes existirem também recebeu a de sempre)
   let cliques = await buscar(anuncio ? `&conteudo=eq.${anuncio}` : variante === 0 ? '&or=(conteudo.is.null,conteudo.not.like.1202*)' : '')
@@ -120,12 +120,21 @@ async function origem(primeira: string, ts: number, parceiro: 'v' | 'n'): Promis
   const antes = cliques.filter((c) => !usados.has(c.visitante))
   const escolhido = antes.find((c) => new Date(c.criado_em).getTime() <= ts * 1000) ?? antes[antes.length - 1]
   if (!anuncio && escolhido?.conteudo && /^\d{10,25}$/.test(escolhido.conteudo)) anuncio = escolhido.conteudo
+  // 22/12/2026: às vezes a Meta abre o link sem trocar o {{ad.id}} pelo anúncio (uma Compra do Naor ficou sem ir por isso). Se o
+  // clique foi mesmo de anúncio, vale o anúncio que o rastreio desse visitante guardou (a visita mais nova, depois a primeira)
+  if (!anuncio && escolhido?.visitante && escolhido.canal === 'anuncio-meta') {
+    const v = ((await banco(`rastreio_visitantes?marca=eq.globalfly&parceiro=eq.${parceiro}&visitante=eq.${encodeURIComponent(String(escolhido.visitante))}&select=p_canal,p_conteudo,u_canal,u_conteudo&limit=1`).catch(() => [])) as any[])[0]
+    anuncio = [[v?.u_canal, v?.u_conteudo], [v?.p_canal, v?.p_conteudo]].find(([c, a]) => c === 'anuncio-meta' && /^\d{10,25}$/.test(String(a ?? '')))?.[1] ?? null
+  }
   return { variante: typeof variante === 'number' ? variante : null, anuncio, visitante: escolhido?.visitante ?? null }
 }
 
 async function aoMarco(etapa: string, user_ns: string, canal: Canal) {
   const info = await nico(`subscriber/get-info?user_ns=${encodeURIComponent(user_ns)}`, canal.chave)
-  const codigo = codigoDoLid(info?.data?.user_id), numero = digitos(info?.data?.phone), tel = numero ?? codigo
+  const codigo = codigoDoLid(info?.data?.user_id), numero = digitos(info?.data?.phone)
+  // quem já está no funil com o número continua nele, mesmo se o WhatsApp esconder o número depois (senão entraria repetido)
+  const conhecido = numero ? null : ((await banco(`wpp_funil?user_ns=eq.${user_ns}&select=telefone&limit=1`).catch(() => [])) as any[])[0]?.telefone ?? null
+  const tel = numero ?? conhecido ?? codigo
   if (!tel) return { fim: 'contato sem telefone' }
   // o número apareceu: tudo o que estava no código passa para ele
   if (numero && codigo) await rpc('wpp_trocar_codigo_por_numero', { p_codigo: codigo, p_numero: numero }).catch((e) => console.error('trocar', e))
@@ -133,7 +142,7 @@ async function aoMarco(etapa: string, user_ns: string, canal: Canal) {
   const agora = new Date().toISOString()
   const campos: Record<string, unknown> = { telefone: tel, user_ns, marca: 'globalfly', parceiro: canal.parceiro, atualizado_em: agora }
   campos[COLUNA[etapa]] = antes?.[COLUNA[etapa]] ?? agora
-  if (!numero) campos.codigo = codigo
+  if (codigo && tel === codigo) campos.codigo = codigo
   const l = await mensagens(user_ns).catch(() => [] as any[])
   Object.assign(campos, contagem(l))
   if (!antes?.primeira_msg) {
@@ -316,7 +325,7 @@ async function paraMeta(evento: 'Lead' | 'SubmitApplication' | 'Purchase', f: Re
   // 17/12/2026 (Tiago: "não passar esses dados de cadastros por fora para o Facebook"): no /n a Compra do WhatsApp só vai de quem
   // veio de anúncio (a 1ª mensagem ou o clique do quiz apontam o anúncio). E não vai se a mesma pessoa já foi pela plataforma.
   if (doSite && parceiro === 'n') {
-    if (!f.anuncio) return
+    if (!f.anuncio && !(await chegouPorAnuncio(parceiro, f.visitante))) return
     if (a?.user_id) {
       const pelaPlataforma = ((await banco(`meta_conversoes?marca=eq.globalfly&parceiro=eq.n&event_id=eq.Purchase-ftd-u-${a.user_id}&select=id`).catch(() => [])) as any[])[0]
       if (pelaPlataforma) return
@@ -352,11 +361,18 @@ async function paraMeta(evento: 'Lead' | 'SubmitApplication' | 'Purchase', f: Re
   const r = await enviarMeta(pixel, chave, evt)
   await anotar(r.ok ? 'enviado' : 'erro', `${f.anuncio ? `anuncio ${f.anuncio}` : 'whatsapp'} · ${r.detalhe}`)
 }
+/** 22/12/2026: o link do anúncio veio quebrado ({{ad.id}}) e não dá para saber qual foi, mas a 1ª visita da pessoa foi por anúncio. */
+async function chegouPorAnuncio(parceiro: string, visitante: unknown): Promise<boolean> {
+  if (!visitante) return false
+  const v = ((await banco(`rastreio_visitantes?marca=eq.globalfly&parceiro=eq.${parceiro}&visitante=eq.${encodeURIComponent(String(visitante))}&select=p_canal&limit=1`).catch(() => [])) as any[])[0]
+  return v?.p_canal === 'anuncio-meta'
+}
 /** A campanha e o anúncio da 1ª visita (utm_campaign e utm_content), para irem junto da Compra. */
 async function utmsDoVisitante(parceiro: string, visitante: unknown): Promise<Record<string, string>> {
   if (!visitante) return {}
   const v = ((await banco(`rastreio_visitantes?marca=eq.globalfly&parceiro=eq.${parceiro}&visitante=eq.${encodeURIComponent(String(visitante))}&select=p_campanha,p_conteudo&limit=1`).catch(() => [])) as any[])[0]
-  return { ...(v?.p_campanha ? { utm_campaign: String(v.p_campanha).slice(0, 200) } : {}), ...(v?.p_conteudo ? { utm_content: String(v.p_conteudo).slice(0, 100) } : {}) }
+  const bom = (x: unknown) => !!x && !String(x).includes('{{')
+  return { ...(bom(v?.p_campanha) ? { utm_campaign: String(v.p_campanha).slice(0, 200) } : {}), ...(bom(v?.p_conteudo) ? { utm_content: String(v.p_conteudo).slice(0, 100) } : {}) }
 }
 /**
  * 17/12/2026, etapa 2 (Naor): o 1º depósito real feito direto na plataforma também vira Compra do site, MAS só de quem chegou por
