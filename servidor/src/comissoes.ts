@@ -164,7 +164,7 @@ async function appsDoDia(socket: TeedsSocket, dia: string): Promise<{ apps: Map<
     }
   }
   try {
-    await lerEmPedacos({ de, ate }, POR_PAGINA, (a, b, pular) => ler(pular, { date_from: a, date_to: b }), anotar)
+    await lerEmPedacos({ de, ate }, POR_PAGINA, (a, b, pular) => ler(pular, { date_from: a, date_to: b }), anotar, 40_000)
   } catch (e) {
     // 22/12/2026: "offset is too big" também cita as datas, mas não é recusa do recorte
     if (/offset is too big/i.test((e as Error).message) || !/date_from|date_to|InputValidation/i.test((e as Error).message)) throw e

@@ -17,11 +17,13 @@ export async function lerEmPedacos<T>(
   pedir: (de: number, ate: number, pular: number) => Promise<T[]>,
   /** Recebe cada página; devolver `true` encerra a leitura (o resto já é conhecido). */
   aoReceber: (linhas: T[]) => boolean | void,
+  /** O extrato (`statement`) aceita pular mais: menos pedidos, menos cota. Se um dia recusar, divide do mesmo jeito. */
+  puloMaximo = PULO_MAXIMO,
 ): Promise<{ truncado: boolean }> {
   let pedidos = 0
   let parou = false
   const ler = async (de: number, ate: number): Promise<boolean> => {
-    for (let pular = 0; pular <= PULO_MAXIMO; pular += porPagina) {
+    for (let pular = 0; pular <= puloMaximo; pular += porPagina) {
       if (pedidos >= PEDIDOS_MAXIMOS) return true
       pedidos += 1
       let linhas: T[]
