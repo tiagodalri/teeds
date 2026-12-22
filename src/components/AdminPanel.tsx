@@ -197,6 +197,11 @@ export function AdminPanel({ sessao, comissoes, onNavigate, mostrarMarkup = fals
      (administradores.acesso_total) usa todas as abas; o banco força o parceiro dele em cada leitura. */
   const restrito = doParceiro && !papel?.total
   const pleno = souGeral || (doParceiro && !!papel?.total)
+  /* 22/12/2026 (Tiago: "tudo que for pertinente ao Naor... funil, tudo, ele precisa ter acesso pelo perfil dele"): quem cuida de
+     um parceiro só recebe a lista vazia de useParceirosDaMarca; sem ela o Funil não sabia que era o /n (números, e-mails, campanhas)
+     e mostrava os funis de todos. Aqui ele recebe o próprio parceiro. */
+  const parceirosDoFunil = useMemo(() => (parceirosDoFoco.length || !doParceiro || !papel?.parceiro ? parceirosDoFoco
+    : [{ codigo: papel.parceiro, nome: papel.nomeDoParceiro || papel.parceiro }]), [parceirosDoFoco, doParceiro, papel?.parceiro, papel?.nomeDoParceiro])
   /*
     17/11/2026 (Tiago: "o Victor precisa ver a somatória também, além de ver individual por projeto"):
     o admin do parceiro que vê mais de um ganha o "Todos" na Visão geral, e ela abre nele. As outras abas
@@ -603,7 +608,7 @@ export function AdminPanel({ sessao, comissoes, onNavigate, mostrarMarkup = fals
       {aba === 'estudo' && <AdminCentroDeEstudo key={chaveDoFoco} sessao={sessao} marcaFoco={marcaFoco} onAbrirMarca={(id) => { trocarMarcaFoco(id); setPagina(0); void recarregar() }} />}
       {aba === 'robos' && !naRede && <AdminRobos key={chaveDoFoco} sessao={sessao} marca={marcaFoco} />}
       {aba === 'organizacao' && <Suspense fallback={<p className="og-carregando">Carregando a central…</p>}><Organizacao api={orgApi} semTitulo /></Suspense>}
-      {aba === 'funil' && <Suspense fallback={<p className="og-carregando">Abrindo o editor de funis…</p>}><EditorDeFunil api={funilApi} parceiros={parceirosDoFoco} /></Suspense>}
+      {aba === 'funil' && <Suspense fallback={<p className="og-carregando">Abrindo o editor de funis…</p>}><EditorDeFunil api={funilApi} parceiros={parceirosDoFunil} /></Suspense>}
       {onMostrarMarkup && ABAS_COM_MODO_CEO.includes(aba) && <ChaveModoCeo ligado={mostrarMarkup} onTrocar={onMostrarMarkup}
         texto="Markup em cada operação e em cada robô, e o Centro de estudo com o histórico da plataforma. Fica só no seu acesso, neste navegador: nenhum cliente vê." />}
       {erro && <div className="ger-erro">{erro}<button onClick={() => setErro(null)}><IconeFechar /></button></div>}{sucesso && <div className="admin-sucesso"><span><Icone nome="certo" />{sucesso}</span><button onClick={() => setSucesso(null)}><IconeFechar /></button></div>}

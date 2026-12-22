@@ -166,6 +166,11 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   const [detalhes, setDetalhes] = useState<DetalhesDoFunil | null>(null)
   // 04/12/2026: a fonte de tráfego do funil aberto. Fonte ainda sem números (TikTok, Google…) não busca
   // números nem pixels: o quadro é do parceiro, então mostraria os da Meta como se fossem dela.
+  // 22/12/2026: cada parceiro vê os funis dele (e os gerais, sem parceiro); o admin geral recebe todos os parceiros e vê tudo
+  const mapasDoAcesso = useMemo(() => (parceiros.length ? mapas.filter((m) => !m.parceiro || parceiros.some((p) => p.codigo === m.parceiro)) : mapas), [mapas, parceiros])
+  useEffect(() => {
+    if (mapaId && mapas.some((m) => m.id === mapaId) && !mapasDoAcesso.some((m) => m.id === mapaId)) setMapaId(mapasDoAcesso[0]?.id ?? null)
+  }, [mapaId, mapas, mapasDoAcesso])
   const fonteDoFunil = fonteDoMapa(mapas.find((m) => m.id === mapaId) ?? null)
   const medida = fonteDoFunil.medida
   const [contagemDosMapas, setContagemDosMapas] = useState<Record<string, { etapas: number; cartoes: number }>>({})
@@ -991,7 +996,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
   const escolherFonte = (f: FonteDoFunil) => {
     if (f.id === 'email' && api.emails && !mapas.some((m) => fonteDoMapa(m).id === 'email')) { setSel(null); setVisao('emails'); return }
     if (visao === 'emails') setVisao('quadro')
-    const daFonte = mapas.filter((m) => fonteDoMapa(m).id === f.id)
+    const daFonte = mapasDoAcesso.filter((m) => fonteDoMapa(m).id === f.id)
     const ultimo = ler(`funil-mapa-${f.id}`)
     const m = daFonte.find((x) => x.id === ultimo) ?? daFonte.find((x) => x.parceiro === mapa?.parceiro) ?? daFonte[0]
     if (m) setMapaId(m.id)
@@ -1134,7 +1139,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
 
   return <ParceiroDoFunil.Provider value={mapa?.parceiro ?? null}><div ref={raiz} className={`fe fe-v-${visao} ${sel && visao === 'quadro' ? 'com-painel' : ''} ${cheia ? 'cheia' : ''}`}>
     <div className={`fe-barra ${telaLarga ? 'fe-b2' : ''}`}>
-      <SeletorDeFontes mapas={mapas} atual={mapa} contagem={contagemViva} aoEscolher={escolherFonte}
+      <SeletorDeFontes mapas={mapasDoAcesso} atual={mapa} contagem={contagemViva} aoEscolher={escolherFonte}
         ativaForcada={visao === 'emails' ? 'email' : null}
         automatica={api.emails ? { fonte: 'email', nome: 'E-mails enviados', detalhe: emailsEnviados ? `${emailsEnviados.tipos.reduce((a, t) => a + t.enviados, 0).toLocaleString('pt-BR')} enviados no período` : 'Ao vivo, desde 08/12' } : null}
         aoCopiar={(f) => void copiarParaFonte(f)} aoCriarEmBranco={(f) => void novoFunil(false, f)} aoMover={(f) => void moverParaFonte(f)} />
@@ -1142,7 +1147,7 @@ export function EditorDeFunil({ api, parceiros = [] }: { api: FunilApi; parceiro
         {renomeando && mapa
           ? <input className="fe-nome" autoFocus defaultValue={mapa.nome} onBlur={(e) => { setRenomeando(false); const v = e.target.value.trim(); if (v && v !== mapa.nome) void comSalvar(api.renomearMapa(mapa.id, v)).then((m) => setMapas((s) => s.map((x) => (x.id === m.id ? m : x)))).catch(falhou) }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
           : <select className="fe-sel" value={mapaId ?? ''} onChange={(e) => { if (e.target.value === '__novo') void novoFunil(false); else if (e.target.value === '__modelo') void novoFunil(true); else setMapaId(e.target.value) }} aria-label="Funil">
-            {mapas.filter((m) => fonteDoMapa(m).id === fonteDoFunil.id).map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
+            {mapasDoAcesso.filter((m) => fonteDoMapa(m).id === fonteDoFunil.id).map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
             <option value="__novo">+ Novo funil em branco ({fonteDoFunil.nome})</option>
             <option value="__modelo">+ Novo a partir do modelo do Naor</option>
           </select>}
