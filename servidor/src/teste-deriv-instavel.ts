@@ -2,8 +2,9 @@ import './ambiente'
 import {
   tentarAVez, largarAVez, quemTemAVez, DESCANSO_ENTRE_PASSADAS_MS,
   contadorDeFalhas, deMolho, ehEngasgoDaDeriv, esquecerParaTeste,
-  faltamSegundos, poremDeMolho, DESCANSO_MS, FALHAS_PARA_DESISTIR,
+  faltamSegundos, poremDeMolho, DESCANSO_MS, FALHAS_PARA_DESISTIR, TENTAR_DE_NOVO_MS,
 } from './deriv-instavel'
+import { LEITURA_COMPLETA_MS, precisaLer } from './extrato'
 
 /**
  * A trava que tira as rotinas de fundo da frente quando a Deriv cai.
@@ -87,6 +88,38 @@ conferir('passado o descanso, as comissões (que esperavam) pegam a vez', tentar
 largarAVez('comissoes', t0 + 2_000_000)
 conferir('e depois do descanso o extrato (que esperou) volta', tentarAVez('extrato', t0 + 2_000_000 + DESCANSO_ENTRE_PASSADAS_MS + 1), true)
 conferir('largar a vez de outro não mexe em nada', (largarAVez('comissoes', t0 + 2_100_000), quemTemAVez()), 'extrato')
+
+console.log('\nSERVIDOR · EXTRATO DE 30 EM 30 MIN COM COMISSÕES DE 6 EM 6 H (22/12/2026)\n')
+/** 48 h de relógio de mentira: os dois batem juntos, cada passada leva o tempo real medido no servidor. */
+function simular(voltaMs: number | null, minutosExtrato: number, duraExtrato: number) {
+  esquecerParaTeste()
+  const MIN = 60_000, dia = 48 * 60 * MIN
+  const rot = { extrato: { cada: minutosExtrato * MIN, dura: duraExtrato * MIN, prox: 1.5 * MIN, volta: 0, fim: 0, rodou: [] as number[] },
+    comissoes: { cada: 360 * MIN, dura: 13.5 * MIN, prox: 0.75 * MIN, volta: 0, fim: 0, rodou: [] as number[] } }
+  let primeira = { extrato: true, comissoes: true } as Record<string, boolean>
+  for (let t = 0; t <= dia; t += 15_000) for (const [q, r] of Object.entries(rot)) {
+    if (r.fim && t >= r.fim) { largarAVez(q, t); r.fim = 0 }
+    const bateu = t >= r.prox, voltou = r.volta > 0 && t >= r.volta
+    if (bateu) { r.prox = primeira[q] ? r.cada : r.prox + r.cada; primeira[q] = false }
+    if (voltou) r.volta = 0
+    if ((!bateu && !voltou) || r.fim) continue
+    if (tentarAVez(q, t)) { r.fim = t + r.dura; r.rodou.push(t) } else if (voltaMs !== null && !r.volta) r.volta = t + voltaMs
+  }
+  const maior = (l: number[]) => Math.max(...[...l, dia].map((x, i) => x - (i ? l[i - 1] : 0))) / MIN
+  return { extrato: maior(rot.extrato.rodou), comissoes: maior(rot.comissoes.rodou) }
+}
+conferir('como era (6 h e 6 h), o depósito esperava 12 h ou mais', simular(null, 360, 12.5).extrato >= 700, true)
+conferir('só trocar para 30 min travaria o depósito por horas', simular(null, 30, 12.5).extrato > 120, true)
+const novo = simular(TENTAR_DE_NOVO_MS, 30, 12.5)
+conferir('com a correção, o depósito nunca espera mais de 1 h', novo.extrato <= 60, true)
+conferir('e as comissões seguem de 6 em 6 h', novo.comissoes <= 390, true)
+
+console.log('\nSERVIDOR · SÓ ABRE O EXTRATO DE QUEM MUDOU DE SALDO\n')
+const lida = { saldo: 601.82, em: 1_000 }
+conferir('conta nova é lida', precisaLer(undefined, 10, 2_000), true)
+conferir('mesmo saldo não é lida', precisaLer(lida, 601.82, 2_000), false)
+conferir('saldo mudou, é lida', precisaLer(lida, 2548.13, 2_000), true)
+conferir('depois de 6 h é lida mesmo parada', precisaLer(lida, 601.82, 1_000 + LEITURA_COMPLETA_MS), true)
 
 esquecerParaTeste()
 console.log(`\n${passou} certos, ${falhou} errados\n`)

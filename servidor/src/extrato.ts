@@ -9,7 +9,7 @@ import {
   anotarColetaDeExtrato, atualizarContaDeriv, clientesComAutorizacao, gravarMovimentacoes,
   ultimaMovimentacaoDaConta, type MovimentacaoGravavel,
 } from './supabase'
-import { contadorDeFalhas, deMolho, faltamSegundos, largarAVez, tentarAVez } from './deriv-instavel'
+import { contadorDeFalhas, deMolho, faltamSegundos, largarAVez, TENTAR_DE_NOVO_MS, tentarAVez } from './deriv-instavel'
 
 /**
  * Depósitos e saques dos clientes, lidos do extrato da Deriv.
@@ -44,6 +44,18 @@ const JANELA_INICIAL_DIAS = 30
 const FOLGA_HORAS = 48
 /** 30/11/2026: 800 → 1500 ms, para a varredura pesar menos na cota da Deriv que os clientes também usam. */
 const PAUSA_ENTRE_CONTAS_MS = 1500
+/**
+ * 22/12/2026 (Tiago: "tem como trocar pra essa leitura rodar de 30 em 30min?... pra puxar td certinho"). Para rodar mais vezes sem
+ * pesar na Deriv, a passada só abre o extrato de quem mudou de saldo desde a última leitura: depósito e saque sempre mexem no saldo.
+ * De 6 em 6 h todo mundo é lido de novo, mesmo parado (pega entrada e saída do mesmo valor, que se anulam).
+ */
+export const LEITURA_COMPLETA_MS = 6 * 60 * 60_000
+const PAUSA_CONTA_PARADA_MS = 400
+const lidas = new Map<string, { saldo: number; em: number }>()
+/** O extrato desta conta precisa ser aberto agora? */
+export function precisaLer(antes: { saldo: number; em: number } | undefined, saldo: number, agora: number): boolean {
+  return !antes || !Number.isFinite(saldo) || antes.saldo !== saldo || agora - antes.em >= LEITURA_COMPLETA_MS
+}
 /** Espera o servidor assentar antes da primeira passada. */
 const PRIMEIRA_PASSADA_MS = 90_000
 
@@ -53,6 +65,8 @@ export interface ResultadoColeta {
   /** Movimentações que não estavam no banco. */
   novas: number
   erros: number
+  /** Contas com o mesmo saldo da última leitura: o extrato nem foi aberto. */
+  paradas: number
   /** Clientes pulados por autorização quebrada ou vencida. */
   ignorados: number
   /** A varredura parou no meio porque a Deriv não estava respondendo. */
@@ -64,6 +78,8 @@ export interface OpcoesColeta {
   gravar: boolean
   /** Chamado com o que cada conta devolveu — a passada manual imprime. */
   aoLer?: (conta: TradingAccount, linhas: MovimentacaoGravavel[]) => void
+  /** Só na rotina periódica: não abre o extrato de quem está com o mesmo saldo da última leitura. */
+  pularParadas?: boolean
   /** Só para carga inicial manual; a rotina periódica permanece leve (30 dias). */
   janelaInicialDias?: number
 }
@@ -166,7 +182,7 @@ export async function coletarConta(
 
 /** Uma passada por todos os clientes que conectaram a Deriv. */
 export async function coletarTudo(opcoes: OpcoesColeta = { gravar: true }): Promise<ResultadoColeta> {
-  const r: ResultadoColeta = { contas: 0, novas: 0, erros: 0, ignorados: 0 }
+  const r: ResultadoColeta = { contas: 0, novas: 0, erros: 0, paradas: 0, ignorados: 0 }
   const clientes = await clientesComAutorizacao()
 
   // Mesma regra da sincronia de comissões: três engasgos de tempo seguidos e
@@ -194,6 +210,8 @@ export async function coletarTudo(opcoes: OpcoesColeta = { gravar: true }): Prom
 
     for (const conta of contas.filter((c) => c.type !== 'demo')) {
       r.contas++
+      const parada = opcoes.pularParadas === true && !precisaLer(lidas.get(conta.accountId), conta.balance, Date.now())
+      const comecouEm = Date.now()
       try {
         if (opcoes.gravar) {
           await atualizarContaDeriv({
@@ -201,11 +219,18 @@ export async function coletarTudo(opcoes: OpcoesColeta = { gravar: true }): Prom
             moeda: conta.currency, saldo: conta.balance,
           })
         }
-        const { lidas, novas } = await coletarConta(cofre.sessao, userId, marca, conta, opcoes)
+        if (parada) {
+          r.paradas++
+          if (opcoes.gravar) await anotarColetaDeExtrato({ contaId: conta.accountId, userId, marca, ok: true }).catch(() => {})
+          await pausa(PAUSA_CONTA_PARADA_MS)
+          continue
+        }
+        const { lidas: linhas, novas } = await coletarConta(cofre.sessao, userId, marca, conta, opcoes)
         r.novas += novas
+        if (opcoes.gravar) lidas.set(conta.accountId, { saldo: conta.balance, em: comecouEm })
         if (opcoes.gravar) {
           await anotarColetaDeExtrato({ contaId: conta.accountId, userId, marca, ok: true }).catch(() => {})
-          if (novas) console.log(`[extrato] ${conta.accountId}: ${novas} movimentação(ões) nova(s) de ${lidas} lida(s)`)
+          if (novas) console.log(`[extrato] ${conta.accountId}: ${novas} movimentação(ões) nova(s) de ${linhas} lida(s)`)
         }
       } catch (e) {
         r.erros++
@@ -230,19 +255,20 @@ export async function coletarTudo(opcoes: OpcoesColeta = { gravar: true }): Prom
  * na Deriv — exatamente o que a coleta promete não fazer.
  */
 export function ligarColetorDeExtrato(intervaloMs: number): () => void {
+  let denovo: ReturnType<typeof setTimeout> | null = null
   let ocupado = false
   const passo = async () => {
     if (ocupado) return
     if (deMolho()) { console.log(`[extrato] de molho — a Deriv volta a ser consultada em ${faltamSegundos()}s`); return }
-    // uma rotina de fundo por vez na Deriv (30/11/2026): se as comissões estão rodando, fica para a próxima
-    if (!tentarAVez('extrato')) return
+    // uma rotina de fundo por vez na Deriv (30/11/2026): se as comissões estão rodando, tenta de novo daqui a pouco
+    if (!tentarAVez('extrato')) { denovo ??= setTimeout(() => { denovo = null; void passo() }, TENTAR_DE_NOVO_MS); return }
     ocupado = true
     const comecou = Date.now()
     try {
-      const r = await coletarTudo({ gravar: true })
+      const r = await coletarTudo({ gravar: true, pularParadas: true })
       const seg = Math.round((Date.now() - comecou) / 1000)
       console.log(
-        `[extrato] passada em ${seg}s · ${r.contas} conta(s) · ${r.novas} nova(s)` +
+        `[extrato] passada em ${seg}s · ${r.contas} conta(s) · ${r.novas} nova(s) · ${r.paradas} parada(s)` +
         (r.erros ? ` · ${r.erros} erro(s)` : '') +
         (r.ignorados ? ` · ${r.ignorados} cliente(s) sem autorização válida` : '') +
         (r.abortada ? ' · ABORTADA: a Deriv não estava respondendo' : ''),
@@ -257,5 +283,5 @@ export function ligarColetorDeExtrato(intervaloMs: number): () => void {
   }
   const timer = setInterval(() => { void passo() }, intervaloMs)
   const primeira = setTimeout(() => { void passo() }, PRIMEIRA_PASSADA_MS)
-  return () => { clearInterval(timer); clearTimeout(primeira) }
+  return () => { clearInterval(timer); clearTimeout(primeira); if (denovo) clearTimeout(denovo) }
 }

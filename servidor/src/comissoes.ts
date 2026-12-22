@@ -12,7 +12,7 @@ import {
   type ComissaoDiariaGravavel, type ContratosPorOrigemGravavel,
 } from './supabase'
 import { separarPorOrigem, TAXA_MARKUP, type ContratoBruto, type Pistas } from './atribuicao'
-import { contadorDeFalhas, deMolho, faltamSegundos, largarAVez, tentarAVez } from './deriv-instavel'
+import { contadorDeFalhas, deMolho, faltamSegundos, largarAVez, TENTAR_DE_NOVO_MS, tentarAVez } from './deriv-instavel'
 
 /**
  * Comissão calculada pelo servidor, conta a conta.
@@ -387,12 +387,13 @@ export async function sincronizarTudo(opcoes: OpcoesSincronia = { gravar: true }
  * Uma passada por vez: se a anterior ainda roda quando o relógio bate, esta é pulada.
  */
 export function ligarSincronizadorDeComissoes(intervaloMs: number): () => void {
+  let denovo: ReturnType<typeof setTimeout> | null = null
   let ocupado = false
   const passo = async () => {
     if (ocupado) return
     if (deMolho()) { console.log(`[comissoes] de molho — a Deriv voltou a ser consultada em ${faltamSegundos()}s`); return }
-    // uma rotina de fundo por vez na Deriv (30/11/2026): se o extrato está rodando, fica para a próxima
-    if (!tentarAVez('comissoes')) return
+    // uma rotina de fundo por vez na Deriv (30/11/2026): se o extrato está rodando, tenta de novo daqui a pouco
+    if (!tentarAVez('comissoes')) { denovo ??= setTimeout(() => { denovo = null; void passo() }, TENTAR_DE_NOVO_MS); return }
     ocupado = true
     const comecou = Date.now()
     try {
@@ -414,5 +415,5 @@ export function ligarSincronizadorDeComissoes(intervaloMs: number): () => void {
   }
   const timer = setInterval(() => { void passo() }, intervaloMs)
   const primeira = setTimeout(() => { void passo() }, PRIMEIRA_PASSADA_MS)
-  return () => { clearInterval(timer); clearTimeout(primeira) }
+  return () => { clearInterval(timer); clearTimeout(primeira); if (denovo) clearTimeout(denovo) }
 }

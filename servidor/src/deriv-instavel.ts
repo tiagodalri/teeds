@@ -66,6 +66,11 @@ export const faltamSegundos = (agora = Date.now()): number =>
  * vez, e depois de cada passada a Deriv descansa DESCANSO_ENTRE_PASSADAS_MS antes da próxima rotina.
  */
 export const DESCANSO_ENTRE_PASSADAS_MS = 2 * 60_000
+/**
+ * 22/12/2026: quem não consegue a vez tenta de novo em 3 min, em vez de esperar o próximo intervalo. Com o extrato e as comissões
+ * marcados para 6 em 6 h, os dois batiam juntos e cada um só rodava de 12 em 12 h (o depósito do Nayron não aparecia).
+ */
+export const TENTAR_DE_NOVO_MS = 3 * 60_000
 let vezDe: string | null = null
 let largouEm = 0
 
