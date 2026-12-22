@@ -10,6 +10,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { CampanhaDoFunil, ClienteDoMarkup, FunilApi, MarkupDoFunil } from '../../core/teeds/funil'
 import { Reais, useDolar } from '../admin/EmReais'
+import { codigoDoLead, whatsappDoLead } from './numeroDoLead'
 import './markup-do-funil.css'
 
 const usd = (v: number) => `US$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
@@ -97,7 +98,7 @@ export function MarkupDoFunilJanela({ api, parceiro, de, ate, periodo, campanhaA
                 : <table>
                   <thead><tr><th>Cliente</th><th>Chegou</th><th>Ativado</th><th>Depósito</th><th>Operações</th><th>Markup</th></tr></thead>
                   <tbody>{lista.map((c) => <tr key={c.telefone}>
-                    <td><b>{c.nome || c.telefone}</b><small>{[c.email, c.telefone].filter(Boolean).join(' · ')}</small>{c.anuncio && <small className="fmk-ad">{c.anuncio}</small>}</td>
+                    <td><b>{c.nome || whatsappDoLead(c)}</b><small>{[c.email, whatsappDoLead(c), codigoDoLead(c) ? `Código ${codigoDoLead(c)}` : ''].filter(Boolean).join(' · ')}</small>{c.anuncio && <small className="fmk-ad">{c.anuncio}</small>}</td>
                     <td data-r="Chegou">{dia(c.entrouEm)}</td><td data-r="Ativado">{dia(c.ativadoEm)}</td>
                     <td data-r="Depósito">{c.depositoUsd == null ? '—' : usd(c.depositoUsd)}</td>
                     <td data-r="Operações">{int(c.operacoes)}{c.ultimaOperacao && <small>última {quando(c.ultimaOperacao)}</small>}</td>

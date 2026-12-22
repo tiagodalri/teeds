@@ -123,7 +123,7 @@ export interface RetencaoDaVsl {
  */
 export interface MarkupPorCampanha { campanhaId: string | null; campanha: string | null; leads: number; contas: number; ativados: number; depositosUsd: number; markupUsd: number; clientes: number; operacoes: number }
 export interface MarkupDoFunil { total: number; clientes: number; operacoes: number; porCampanha: MarkupPorCampanha[] }
-export interface ClienteDoMarkup { nome: string | null; email: string | null; telefone: string; campanha: string | null; conjunto: string | null; anuncio: string | null; entrouEm: string; ativadoEm: string | null; depositoUsd: number | null; markupUsd: number; operacoes: number; ultimaOperacao: string | null }
+export interface ClienteDoMarkup { nome: string | null; email: string | null; telefone: string; numero?: string | null; codigo?: string | null; campanha: string | null; conjunto: string | null; anuncio: string | null; entrouEm: string; ativadoEm: string | null; depositoUsd: number | null; markupUsd: number; operacoes: number; ultimaOperacao: string | null }
 /** Uma campanha da Meta do parceiro, com o que gastou no período (o filtro "Campanha" do topo). */
 export interface CampanhaDoFunil { id: string; nome: string; gasto: number; impressoes: number; cliquesLink: number; ligada: boolean }
 
@@ -146,7 +146,7 @@ export interface AgoraDoFunil {
  * com o que a I.A. leu e, quando é ele que vale como depósito do lead, o valor que entra na soma.
  */
 export interface ComprovanteDoFunil {
-  id: string; telefone: string; nome: string | null; nomeWhatsapp: string | null; email: string | null; userId: string | null
+  id: string; telefone: string; numero?: string | null; codigo?: string | null; nome: string | null; nomeWhatsapp: string | null; email: string | null; userId: string | null
   campanha: string | null; conjunto: string | null; anuncio: string | null
   recebidoEm: string; caminho: string | null; mime: string | null; bytes: number | null
   situacao: 'aprovado' | 'duvida' | 'recusado' | null
@@ -170,6 +170,8 @@ export type TipoDeFunilDePessoas = 'quiz' | 'cadastro'
 /** Uma pessoa do funil: visitante do quiz e/ou lead do WhatsApp, com a hora de cada passo (teeds_funil_pessoas). */
 export interface PessoaDoFunil {
   chave: string; visitante: string | null; telefone: string | null
+  /** 21/12/2026: o número de verdade e o código de quem o WhatsApp mostrou sem número (ver components/funil/numeroDoLead.ts) */
+  numero?: string | null; codigo?: string | null
   nome: string | null; nomeWhatsapp: string | null; email: string | null; userId: string | null
   anuncio: string | null; anuncioNome: string | null; conjunto: string | null; campanha: string | null
   dispositivo: string | null; navegador: string | null; visitas: number | null
@@ -398,7 +400,7 @@ export function funilDoBanco(sessao: SessaoTeeds, marca: string = MARCA.id): Fun
       const r = await rpc<any[]>('teeds_funil_comprovantes', { p_marca: marca, p_parceiro: parceiro, p_de: de, p_ate: ate })
       const num = (v: unknown) => (v == null || v === '' || Number.isNaN(Number(v)) ? null : Number(v))
       return (Array.isArray(r) ? r : []).map((x): ComprovanteDoFunil => ({
-        id: String(x.id), telefone: String(x.telefone ?? ''), nome: x.nome ?? null, nomeWhatsapp: x.nome_whatsapp ?? null, email: x.email ?? null, userId: x.user_id ?? null,
+        id: String(x.id), telefone: String(x.telefone ?? ''), numero: x.numero ?? null, codigo: x.codigo ?? null, nome: x.nome ?? null, nomeWhatsapp: x.nome_whatsapp ?? null, email: x.email ?? null, userId: x.user_id ?? null,
         campanha: x.campanha ?? null, conjunto: x.conjunto ?? null, anuncio: x.anuncio ?? null,
         recebidoEm: String(x.recebido_em ?? ''), caminho: x.caminho ?? null, mime: x.mime ?? null, bytes: num(x.bytes),
         situacao: ['aprovado', 'duvida', 'recusado'].includes(x.situacao) ? x.situacao : null,
@@ -428,7 +430,7 @@ export function funilDoBanco(sessao: SessaoTeeds, marca: string = MARCA.id): Fun
       const r = await rpc<any[]>(tipo === 'cadastro' ? 'teeds_funil_pessoas_cadastro' : 'teeds_funil_pessoas', { p_marca: marca, p_parceiro: parceiro, p_de: de, p_ate: ate })
       const num = (v: unknown) => (v == null || v === '' || Number.isNaN(Number(v)) ? null : Number(v))
       return (Array.isArray(r) ? r : []).map((x): PessoaDoFunil => ({
-        chave: String(x.k ?? ''), visitante: x.vis ?? null, telefone: x.tel ?? null,
+        chave: String(x.k ?? ''), visitante: x.vis ?? null, telefone: x.tel ?? null, numero: x.num ?? null, codigo: x.cod ?? null,
         nome: x.nome ?? null, nomeWhatsapp: x.nome_wpp ?? null, email: x.email ?? null, userId: x.uid ?? null,
         anuncio: x.an ?? null, anuncioNome: x.an_nome ?? null, conjunto: x.conj ?? null, campanha: x.camp ?? null,
         dispositivo: x.disp ?? null, navegador: x.nav ?? null, visitas: num(x.visitas),
@@ -469,7 +471,7 @@ export function funilDoBanco(sessao: SessaoTeeds, marca: string = MARCA.id): Fun
     async markupClientes(parceiro, de, ate, campanha) {
       const r = await rpc<any[]>('teeds_funil_markup_clientes', { p_marca: marca, p_parceiro: parceiro, p_de: de, p_ate: ate, p_campanha: campanha ?? null })
       return (Array.isArray(r) ? r : []).map((x: any) => ({
-        nome: x.nome ?? null, email: x.email ?? null, telefone: String(x.telefone ?? ''), campanha: x.campanha ?? null, conjunto: x.conjunto ?? null, anuncio: x.anuncio ?? null,
+        nome: x.nome ?? null, email: x.email ?? null, telefone: String(x.telefone ?? ''), numero: x.numero ?? null, codigo: x.codigo ?? null, campanha: x.campanha ?? null, conjunto: x.conjunto ?? null, anuncio: x.anuncio ?? null,
         entrouEm: x.entrou_em, ativadoEm: x.ativado_em ?? null, depositoUsd: x.deposito_usd == null ? null : Number(x.deposito_usd), markupUsd: Number(x.markup_usd) || 0,
         operacoes: Number(x.operacoes) || 0, ultimaOperacao: x.ultima_operacao ?? null,
       }))

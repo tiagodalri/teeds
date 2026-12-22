@@ -9,6 +9,7 @@
 //     pela versão da mensagem pronta (wpp_variante_do_texto), de que anúncio ele veio; liga também ao visitante do quiz
 //     (o quiz-concluiu mais perto, antes da mensagem).
 //   - o banco (pg_cron, a cada 15 min): { acao:'contar' } reconta as mensagens de quem falou nos últimos 3 dias.
+//   - nós, à mão: { acao:'recuperar', user_ns } traz ao funil uma conversa que ficou de fora (contato sem número).
 // Tudo vai para wpp_funil; o funil lê pela teeds_funil_whatsapp.
 //
 // Para a Meta (08/12/2026, Tiago: "pra ter mais métrica... conectar o wpp do victor no gerenciador"): cada passo da conversa
@@ -71,6 +72,16 @@ function digitos(p: unknown): string | null {
   if (!d) return null
   return d.length === 10 || d.length === 11 ? `55${d}` : d
 }
+/**
+ * 21/12/2026: o WhatsApp parou de mostrar o número de alguns contatos (chegam só com "…@lid"). Eles entram no funil com o mesmo
+ * código que a ponte usa (000 + os dígitos do @lid). Tiago: "inclua com o número também além do código... quero ver os números".
+ * O número de verdade vem do NicoChat quando ele passa a mostrar, ou do cadastro/da conversa, sempre confirmado (ver acharNumero).
+ * O código nunca vai à Meta como telefone.
+ */
+const codigoDoLid = (user_id: unknown): string | null => { const m = /^(\d{10,22})@lid$/.exec(String(user_id ?? '').trim()); return m ? `000${m[1]}` : null }
+const ehCodigo = (t: unknown) => /^000\d{10,22}$/.test(String(t ?? ''))
+/** o telefone para a Meta: só número de verdade */
+const numeroDe = (f: Record<string, any>): string | null => f.numero ? String(f.numero) : f.telefone && !ehCodigo(f.telefone) ? String(f.telefone) : null
 const textoDe = (m: any) => String(m?.content || m?.payload?.text || '').trim()
 const quando = (ts: number) => new Date(ts * 1000).toISOString()
 
@@ -114,12 +125,15 @@ async function origem(primeira: string, ts: number, parceiro: 'v' | 'n'): Promis
 
 async function aoMarco(etapa: string, user_ns: string, canal: Canal) {
   const info = await nico(`subscriber/get-info?user_ns=${encodeURIComponent(user_ns)}`, canal.chave)
-  const tel = digitos(info?.data?.phone)
+  const codigo = codigoDoLid(info?.data?.user_id), numero = digitos(info?.data?.phone), tel = numero ?? codigo
   if (!tel) return { fim: 'contato sem telefone' }
+  // o número apareceu: tudo o que estava no código passa para ele
+  if (numero && codigo) await rpc('wpp_trocar_codigo_por_numero', { p_codigo: codigo, p_numero: numero }).catch((e) => console.error('trocar', e))
   const antes = ((await banco(`wpp_funil?telefone=eq.${tel}&select=*`)) as any[])[0] ?? null
   const agora = new Date().toISOString()
   const campos: Record<string, unknown> = { telefone: tel, user_ns, marca: 'globalfly', parceiro: canal.parceiro, atualizado_em: agora }
   campos[COLUNA[etapa]] = antes?.[COLUNA[etapa]] ?? agora
+  if (!numero) campos.codigo = codigo
   const l = await mensagens(user_ns).catch(() => [] as any[])
   Object.assign(campos, contagem(l))
   if (!antes?.primeira_msg) {
@@ -136,6 +150,73 @@ async function aoMarco(etapa: string, user_ns: string, canal: Canal) {
   return { fim: 'anotado', etapa, variante: campos.variante ?? antes?.variante ?? null, anuncio: campos.anuncio ?? antes?.anuncio ?? null }
 }
 
+/* ------------------------------------------------------------------ quem chegou sem número */
+/** A Z-API diz de que @lid é um número. Só serve o que ela confirma ser deste contato. */
+async function numeroConfere(numero: string, codigo: string): Promise<string | null> {
+  const l = await banco('config_servicos?chave=eq.ZAPI_GLOBALFLY&select=valor') as Array<{ valor: string }>
+  let c: any = null
+  try { c = JSON.parse(l[0]?.valor ?? 'null') } catch { /* sem Z-API */ }
+  if (!c?.instancia || !c?.token) return null
+  const r = await fetch(`https://api.z-api.io/instances/${encodeURIComponent(c.instancia)}/token/${encodeURIComponent(c.token)}/phone-exists/${numero}`,
+    { headers: c.clientToken ? { 'Client-Token': c.clientToken } : {} })
+  const d = await r.json().catch(() => null) as any
+  if (!r.ok || d?.exists !== true || String(d?.lid ?? '') !== `${codigo.slice(3)}@lid`) return null
+  const n = digitos(d.phone)
+  return n && /^[1-9]\d{9,14}$/.test(n) ? n : numero
+}
+/** Procura o número de quem está só com o código: o cadastro dele na plataforma e os números que ele mesmo escreveu na conversa. */
+async function acharNumero(codigo: string, user_ns: string): Promise<string | null> {
+  const a = ((await banco(`wpp_atendimento?telefone=eq.${codigo}&select=user_id,email,email_informado`).catch(() => [])) as any[])[0]
+  const candidatos: string[] = []
+  const por = (t: unknown) => { const d = digitos(t); if (d && /^[1-9]\d{9,14}$/.test(d) && !candidatos.includes(d)) candidatos.push(d) }
+  if (a?.user_id) for (const c of (await banco(`clientes?user_id=eq.${a.user_id}&select=telefone`).catch(() => [])) as any[]) por(c.telefone)
+  for (const e of [a?.email, a?.email_informado].map((x) => String(x ?? '').trim().toLowerCase()).filter((x) => /^[^\s@,()"]+@[^\s@,()"]+\.[^\s@,()"]{2,}$/.test(x))) {
+    for (const x of (await banco(`leads_capturados?email_normalizado=eq.${encodeURIComponent(e)}&select=telefone,telefone_normalizado&limit=5`).catch(() => [])) as any[]) { por(x.telefone); por(x.telefone_normalizado) }
+    for (const x of (await banco(`clientes?email=eq.${encodeURIComponent(e)}&select=telefone&limit=5`).catch(() => [])) as any[]) por(x.telefone)
+  }
+  // só formato de telefone do Brasil, e nunca em mensagem que fala de CPF, CNPJ ou Pix
+  for (const m of (await mensagens(user_ns).catch(() => [] as any[])).filter((x) => x.type === 'in' && !/cpf|cnpj|pix/i.test(textoDe(x))))
+    for (const x of textoDe(m).match(/(?<!\d)(?:\+?55[\s.-]?)?\(?\d{2}\)?[\s.-]?9?[\s.-]?\d{4}[\s.-]?\d{4}(?!\d)/g) ?? []) if (/^55[1-9][1-9](9\d{8}|[2-9]\d{7})$/.test(digitos(x) ?? '')) por(x)
+  for (const n of candidatos.slice(0, 6)) { const ok = await numeroConfere(n, codigo).catch(() => null); if (ok) return ok }
+  return null
+}
+/** De 15 em 15 min: quem está no código e já tem número no NicoChat passa para o número; dos outros, procura (a cada 6 h). */
+async function semNumero() {
+  const desde = new Date(Date.now() - 14 * 864e5).toISOString(), corte = new Date(Date.now() - 6 * 3600e3).toISOString()
+  const l = await banco(`wpp_funil?telefone=like.000*&atualizado_em=gte.${desde}&or=(numero_visto_em.is.null,numero_visto_em.lt.${corte})&select=telefone,user_ns,numero&order=atualizado_em.desc&limit=15`) as any[]
+  for (const f of l) {
+    if (!ehCodigo(f.telefone) || !canalDoNs(f.user_ns)) continue
+    const info = await nico(`subscriber/get-info?user_ns=${encodeURIComponent(f.user_ns)}`, canalDoNs(f.user_ns)!.chave).catch(() => null)
+    const noNico = digitos(info?.data?.phone)
+    if (noNico && codigoDoLid(info?.data?.user_id) === f.telefone) { await rpc('wpp_trocar_codigo_por_numero', { p_codigo: f.telefone, p_numero: noNico }); continue }
+    const numero = f.numero ?? await acharNumero(f.telefone, f.user_ns).catch(() => null)
+    await banco(`wpp_funil?telefone=eq.${f.telefone}`, 'PATCH', { numero_visto_em: new Date().toISOString(), ...(numero ? { numero } : {}) }, { Prefer: 'return=minimal' })
+  }
+}
+/**
+ * Traz para o funil uma conversa que ficou de fora (o contato não tinha número quando as etapas saíram). As horas das etapas vêm
+ * das anotações do próprio fluxo ("Etapa 1 enviada…"); sem elas, a conversa não é do funil e nada é criado.
+ */
+async function aoRecuperar(user_ns: string, canal: Canal) {
+  if (((await banco(`wpp_funil?user_ns=eq.${user_ns}&select=telefone&limit=1`)) as any[])[0]) return { fim: 'já está no funil' }
+  const info = await nico(`subscriber/get-info?user_ns=${encodeURIComponent(user_ns)}`, canal.chave)
+  const codigo = codigoDoLid(info?.data?.user_id), numero = digitos(info?.data?.phone), tel = numero ?? codigo
+  if (!tel) return { fim: 'sem número e sem código' }
+  if (((await banco(`wpp_funil?telefone=eq.${tel}&select=telefone`)) as any[])[0]) return { fim: 'esse contato já está no funil' }
+  const d = await nico(`subscriber/chat-messages?user_ns=${encodeURIComponent(user_ns)}&limit=100&page=1&include_bot=1&include_note=1`, canal.chave)
+  const tudo = ((d?.data ?? []) as any[]).sort((a, b) => Number(a.ts) - Number(b.ts))
+  const nota = (r: RegExp) => { const m = tudo.find((x) => x.type === 'note' && r.test(textoDe(x))); return m ? quando(Number(m.ts)) : null }
+  const etapa1 = nota(/^Etapa 1 enviada/i), l = tudo.filter((m) => ['in', 'out', 'agent'].includes(m?.type)), primeira = l.find((m) => m.type === 'in' && textoDe(m))
+  if (!etapa1 || !primeira) return { fim: 'não é conversa do funil' }
+  const ts = Number(primeira.ts), etapa2 = nota(/^Etapa 2 enviada/i)
+  const campos: Record<string, unknown> = { telefone: tel, codigo, user_ns, marca: 'globalfly', parceiro: canal.parceiro, criado_em: quando(ts), atualizado_em: new Date().toISOString(),
+    etapa1_em: etapa1, ...(etapa2 ? { etapa2_em: etapa2 } : {}), ...contagem(l), primeira_msg: textoDe(primeira).slice(0, 500), primeira_msg_em: quando(ts), ...(await origem(textoDe(primeira), ts, canal.parceiro)) }
+  await banco('wpp_funil?on_conflict=telefone', 'POST', campos, { Prefer: 'resolution=ignore-duplicates,return=minimal' })
+  await rpc('wpp_marcar_lead', { p_telefone: tel }).catch((e) => console.error('marcar', e))   // a campanha entra na marcação do depósito
+  await eventosDoLead(campos).catch((e) => console.error('meta', e))
+  return { fim: 'trazido para o funil', etapa2: !!etapa2, anuncio: campos.anuncio ?? null }
+}
+
 async function aoContar() {
   const desde = new Date(Date.now() - 3 * 864e5).toISOString(), corte = new Date(Date.now() - 10 * 60e3).toISOString()
   const linhas = await banco(`wpp_funil?atualizado_em=gte.${desde}&user_ns=not.is.null&or=(msgs_contadas_em.is.null,msgs_contadas_em.lt.${corte})&select=telefone,user_ns&limit=40`) as any[]
@@ -144,13 +225,14 @@ async function aoContar() {
   // 17/12/2026: primeiro quem teve o depósito aprovado na semana (antes o limite de 200 deixava FTDs de fora: 297 conversas
   // na semana e 2 Compras nunca foram), depois as conversas mais recentes
   // 17/12/2026: o 1º depósito pela plataforma (só quem veio de anúncio) vai primeiro: é leve e não pode ficar para trás
+  await semNumero().catch((e) => console.error('sem número', e))
   await ftdsDaPlataforma('n').catch((e) => console.error('ftds', e))
   await depositosConfirmados('n').catch((e) => console.error('dep', e))
-  const ftds = ((await banco(`wpp_atendimento?print_aprovado_em=gte.${semana}&select=telefone&limit=300`).catch(() => [])) as any[]).map((x) => x.telefone).filter((t) => /^\d{8,15}$/.test(String(t)))
+  const ftds = ((await banco(`wpp_atendimento?print_aprovado_em=gte.${semana}&select=telefone&limit=300`).catch(() => [])) as any[]).map((x) => x.telefone).filter((t) => /^\d{8,25}$/.test(String(t)))
   const dosFtds = ftds.length ? (await banco(`wpp_funil?telefone=in.(${ftds.join(',')})&select=*`).catch(() => [])) as any[] : []
   const recentes = (await banco(`wpp_funil?criado_em=gte.${semana}&select=*&order=atualizado_em.desc&limit=300`).catch(() => [])) as any[]
   const vistos = new Set<string>()
-  const fila = [...dosFtds, ...recentes].filter((f) => /^\d{8,15}$/.test(String(f.telefone)) && !vistos.has(f.telefone) && vistos.add(f.telefone))
+  const fila = [...dosFtds, ...recentes].filter((f) => /^\d{8,25}$/.test(String(f.telefone)) && !vistos.has(f.telefone) && vistos.add(f.telefone))
   // 17/12/2026: tudo de uma vez (antes eram ~1.200 consultas uma a uma e a chamada passava de 150 s e era cortada):
   // o que já foi à Meta e o atendimento de cada um
   const dezDias = new Date(Date.now() - 10 * 864e5).toISOString()
@@ -248,8 +330,10 @@ async function paraMeta(evento: 'Lead' | 'SubmitApplication' | 'Purchase', f: Re
   const anotar = (situacao: string, detalhe: string | null) => banco(`meta_conversoes?id=eq.${linha.id}`, 'PATCH', { situacao, detalhe: detalhe?.slice(0, 300) ?? null }, { Prefer: 'return=minimal' }).catch(() => null)
   const { chave, pixel } = await chaveDaMeta(parceiro)
   if (!chave || !pixel) { await anotar('sem-chave', null); return }
-  const user_data: Record<string, unknown> = { ph: [await sha256(String(f.telefone))], country: [await sha256('br')] }
+  const numero = numeroDe(f)                                           // o código de quem não tem número nunca vai como telefone
+  const user_data: Record<string, unknown> = { ...(numero ? { ph: [await sha256(numero)] } : {}), country: [await sha256('br')] }
   if (f.visitante) user_data.external_id = [await sha256(String(f.visitante))]
+  else if (!numero) user_data.external_id = [await sha256(String(f.telefone))]
   const custom_data: Record<string, unknown> = { canal: 'whatsapp', ...(f.anuncio ? { anuncio: String(f.anuncio) } : {}) }
   const evt: Record<string, unknown> = { event_name: evento, event_time: Math.floor(t / 1000), event_id: eventId, action_source: 'chat', user_data, custom_data }
   if (doSite) {
@@ -287,7 +371,7 @@ async function ftdsDaPlataforma(parceiro: 'n') {
   const { chave, pixel } = await chaveDaMeta(parceiro)
   let n = 0
   for (const x of lista) {
-    const tel = digitos(x.telefone)
+    const tel = ehCodigo(x.telefone) ? null : digitos(x.telefone)
     if (tel) {
       const pelaConversa = ((await banco(`meta_conversoes?marca=eq.globalfly&parceiro=eq.${parceiro}&event_id=in.(Purchase-ftd-${tel},Purchase-wpp-${tel})&select=id`).catch(() => [])) as any[])[0]
       if (pelaConversa) continue
@@ -362,7 +446,7 @@ async function depositosConfirmados(parceiro: 'n') {
     if (!linha) continue                                               // já foi
     const anotar = (situacao: string, detalhe: string) => banco(`meta_conversoes?id=eq.${linha.id}`, 'PATCH', { situacao, detalhe: detalhe.slice(0, 300) }, { Prefer: 'return=minimal' }).catch(() => null)
     if (!chave || !pixel) { await anotar('sem-chave', 'deriv'); continue }
-    const tel = digitos(x.telefone)
+    const tel = ehCodigo(x.telefone) ? null : digitos(x.telefone)
     const user_data: Record<string, unknown> = { country: [await sha256('br')], external_id: [await sha256(String(x.visitante || x.user_id))] }
     if (tel) user_data.ph = [await sha256(tel)]
     if (x.email) user_data.em = [await sha256(String(x.email).trim().toLowerCase())]
@@ -413,11 +497,18 @@ Deno.serve(async (req) => {
   }
   if (b.acao === 'ftd') {
     const tel = String(b.telefone ?? '')
-    if (!/^\d{10,15}$/.test(tel)) return json({ erro: 'telefone inválido' }, 400)
+    if (!/^\d{10,25}$/.test(tel)) return json({ erro: 'telefone inválido' }, 400)
     const trabalho = aoFtd(tel).then((r) => console.log('ftd', tel.slice(-4), JSON.stringify(r))).catch((e) => console.error('ftd', e))
     // @ts-ignore EdgeRuntime existe no Supabase
     if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(trabalho); else await trabalho
     return json({ ok: true })
+  }
+  if (b.acao === 'recuperar') {
+    const ns = String(b.user_ns ?? ''), c = canalDoNs(ns)
+    if (!c) return json({ erro: 'pedido inválido' }, 400)
+    const r = await aoRecuperar(ns, c).catch((e) => { console.error('recuperar', e); return { fim: 'erro' } })
+    console.log('recuperar', ns, JSON.stringify(r))
+    return json({ ok: r.fim !== 'erro' })
   }
   if (b.acao !== 'marco') return json({ erro: 'ação desconhecida' }, 400)
   const etapa = String(b.etapa ?? ''), user_ns = String(b.user_ns ?? '')

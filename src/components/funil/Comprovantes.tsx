@@ -11,6 +11,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AcaoNoComprovante, ComprovanteDoFunil, FunilApi } from '../../core/teeds/funil'
+import { codigoDoLead, NUMERO_OCULTO, numeroDoLead, whatsappDoLead } from './numeroDoLead'
 import './comprovantes.css'
 
 type Estado = 'vale' | 'fora' | 'duvida' | 'recusado' | 'outro'
@@ -26,11 +27,6 @@ const dinheiro = (v: number, moeda: string | null) =>
   `${moeda === 'BRL' ? 'R$' : 'US$'} ${v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const dolar = (v: number) => dinheiro(v, 'USD')
 const quando = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ' ·') : '—')
-const telefoneBr = (t: string) => {
-  const d = t.replace(/\D/g, '')
-  const m = /^55(\d{2})(\d{4,5})(\d{4})$/.exec(d)
-  return m ? `+55 (${m[1]}) ${m[2]}-${m[3]}` : d ? `+${d}` : '—'
-}
 const tipoLegivel = (t: string | null) =>
   t === 'comprovante_deposito' ? 'Comprovante de depósito' : t === 'saldo_deriv' ? 'Saldo da conta real' : t === 'erro_ou_verificacao' ? 'Erro ou verificação' : 'Outro tipo de imagem'
 const iniciais = (n: string) => n.trim().split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase() ?? '').join('') || '?'
@@ -104,7 +100,7 @@ export function ComprovantesDoFunil({ api, parceiro, de, ate, periodo, aoFechar,
       if (filtro === 'fora' && e !== 'fora') return false
       if (filtro === 'naoconta' && (e === 'vale' || e === 'fora')) return false
       if (!q) return true
-      return [c.nome, c.nomeWhatsapp, c.email, c.campanha, c.anuncio].some((v) => (v ?? '').toLowerCase().includes(q)) || (qd.length >= 3 && c.telefone.includes(qd))
+      return [c.nome, c.nomeWhatsapp, c.email, c.campanha, c.anuncio].some((v) => (v ?? '').toLowerCase().includes(q)) || (qd.length >= 3 && [c.telefone, c.numero, c.codigo].some((v) => (v ?? '').includes(qd)))
     })
   }, [lista, filtro, busca])
 
@@ -209,7 +205,8 @@ function Cartao({ c, url, aoAbrir }: { c: ComprovanteDoFunil; url?: string; aoAb
       </div>
       <ValorDoCartao c={c} />
       <dl className="cvf-contato">
-        <div><dt>WhatsApp</dt><dd><a href={`https://wa.me/${c.telefone}`} target="_blank" rel="noreferrer" onClick={(ev) => ev.stopPropagation()}>{telefoneBr(c.telefone)}</a><Copiar texto={c.telefone} rotulo="o WhatsApp" /></dd></div>
+        <div><dt>WhatsApp</dt><dd>{numeroDoLead(c) ? <><a href={`https://wa.me/${numeroDoLead(c)}`} target="_blank" rel="noreferrer" onClick={(ev) => ev.stopPropagation()}>{whatsappDoLead(c)}</a><Copiar texto={numeroDoLead(c)!} rotulo="o WhatsApp" /></> : <span className="vazio">{NUMERO_OCULTO}</span>}</dd></div>
+        {codigoDoLead(c) && <div><dt>Código</dt><dd><span title={codigoDoLead(c)!}>{codigoDoLead(c)}</span><Copiar texto={codigoDoLead(c)!} rotulo="o código" /></dd></div>}
         <div><dt>E-mail</dt><dd>{c.email ? <><span title={c.email}>{c.email}</span><Copiar texto={c.email} rotulo="o e-mail" /></> : <span className="vazio">Não informou</span>}</dd></div>
       </dl>
       {c.deposito?.nota && c.doDeposito ? <p className="cvf-nota"><b>Observação:</b> {c.deposito.nota}</p>
@@ -331,7 +328,8 @@ function Visor({ c, url, posicao, aoFechar, anterior, proximo, podeRevisar, revi
         <div><b>{nome}</b><small>{c.contaNova === false ? 'Já tinha conta na plataforma' : c.ativadoEm ? `Acesso criado em ${quando(c.ativadoEm)}` : 'Ainda sem acesso'}</small></div>
       </section>
       <dl className="cvf-ficha">
-        <div><dt>WhatsApp</dt><dd><a href={`https://wa.me/${c.telefone}`} target="_blank" rel="noreferrer">{telefoneBr(c.telefone)}</a><Copiar texto={c.telefone} rotulo="o WhatsApp" /></dd></div>
+        <div><dt>WhatsApp</dt><dd>{numeroDoLead(c) ? <><a href={`https://wa.me/${numeroDoLead(c)}`} target="_blank" rel="noreferrer">{whatsappDoLead(c)}</a><Copiar texto={numeroDoLead(c)!} rotulo="o WhatsApp" /></> : <span className="vazio">{NUMERO_OCULTO}</span>}</dd></div>
+        {codigoDoLead(c) && <div><dt>Código</dt><dd><span title={codigoDoLead(c)!}>{codigoDoLead(c)}</span><Copiar texto={codigoDoLead(c)!} rotulo="o código" /></dd></div>}
         <div><dt>E-mail</dt><dd>{c.email ? <><span>{c.email}</span><Copiar texto={c.email} rotulo="o e-mail" /></> : <span className="vazio">Não informou</span>}</dd></div>
         <div><dt>Recebido</dt><dd>{quando(c.recebidoEm)}</dd></div>
         {c.campanha && <div><dt>Campanha</dt><dd>{c.campanha}</dd></div>}

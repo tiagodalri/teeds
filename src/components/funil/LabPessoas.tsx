@@ -17,7 +17,9 @@ function gente(): PessoaDoFunil[] {
     PASSOS.forEach((p, k) => { if (k <= ate) t[p.id] = h(base - k * (k < 6 ? 2 : 35)) })
     const lead = ate >= 6
     l.push({
-      chave: lead ? `55119${String(80000000 + i * 7919).slice(0, 8)}` : `vis${i}`, visitante: `vis${i}`, telefone: lead ? `55119${String(80000000 + i * 7919).slice(0, 8)}` : null,
+      chave: lead ? `55119${String(80000000 + i * 7919).slice(0, 8)}` : `vis${i}`, visitante: `vis${i}`, telefone: lead ? (i === 1 || i === 2 ? `000${123450000000 + i}` : `55119${String(80000000 + i * 7919).slice(0, 8)}`) : null,
+      // 21/12/2026: um sem número que já teve o número confirmado e um que ainda está só com o código
+      numero: i === 1 ? '5511980007919' : null,
       nome: lead && i < 6 ? NOMES[i] : lead ? NOMES[i % NOMES.length].split(' ')[0] : null, nomeWhatsapp: lead ? NOMES[i % NOMES.length].split(' ')[0] : null,
       email: lead && ate >= 9 ? `${NOMES[i % NOMES.length].split(' ')[0].toLowerCase()}@exemplo.com` : null, userId: null,
       anuncio: '12025118419174008' + (i % 3), anuncioNome: ANUNCIOS[i % 3], conjunto: 'PÚBLICO 4 | FXCM | H 25-55 A+', campanha: 'GF | Victor | VSL /v/trafego | 08/12',
