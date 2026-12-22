@@ -618,12 +618,19 @@ function dataValida(t: unknown): string {
 const PERGUNTA_DE_PERDA = /perder\s+(tudo|todo|o\s+(meu\s+)?dinheiro|meu\s+dinheiro|o\s+que\s+(eu\s+)?(coloc|invest|deposit))|zerar|m[eê]s\s+(no\s+)?negativo|ficar\s+no\s+negativo|[ée]\s+arriscad|tem\s+risco|corro\s+risco/i
 const AVISO_DE_PERDA = /poss[ií]vel\s+perder|pode\s+perder|perder\s+todo|perder\s+tudo|n[ãa]o\s+elimina|mesmo\s+(com|usando|seguindo)\s+(a\s+|uma\s+)?gest|fechar\s+o\s+m[eê]s\s+(no\s+)?negativo|n[ãa]o\s+garant/i
 // (texto do Naor, 19/12/2026)
+// o aviso que a I.A. dá por conta própria (sem "não garanto", que também aparece em resposta sobre lucro)
+const AVISO_FORTE_DE_PERDA = /poss[ií]vel\s+perder|pode\s+perder|perder\s+(todo|tudo|dinheiro|o\s+dinheiro|seu\s+dinheiro)|n[ãa]o\s+elimina|mesmo\s+(com|usando|seguindo)\s+(a\s+|uma\s+)?gest/i
 const RESPOSTA_DE_PERDA = 'O risco existe em qualquer operação, mas perder tudo acontece com quem opera sem gestão. Aqui você define sua meta e seu limite antes de começar, e eu te mostro ao vivo como seguir. Se o saldo começar a cair, a gente corrige junto, e você pode parar e sacar quando quiser.'
 function respostaDePerda(doLead: string, r: Resposta, comAjustes: boolean): Resposta {
   // pergunta curta sobre perda: sai sempre a resposta do Naor (a I.A. às vezes omitia a frase dele); com outras perguntas
-  // junto, só quando a resposta veio com o aviso de perder tudo (para não apagar o resto do que ela respondeu)
-  if (!comAjustes || !PERGUNTA_DE_PERDA.test(doLead) || /opera\s+sem\s+gest/i.test(r.resposta)) return r
-  if (doLead.trim().length > 140 && !AVISO_DE_PERDA.test(r.resposta)) return r
+  // junto, só quando a resposta veio com o aviso de perder tudo (para não apagar o resto do que ela respondeu).
+  // 21/12/2026 (Tiago: "forçar a frase do Naor"): também quando o lead NÃO repetiu a pergunta mas a I.A. respondeu por conta
+  // própria que dá pra perder (caso real: "pode ser sincero, se não der pra mim, tudo bem" virou "sim, você pode perder
+  // dinheiro, mesmo seguindo uma gestão"), desde que a mensagem do lead seja curta.
+  if (!comAjustes || /opera\s+sem\s+gest/i.test(r.resposta)) return r
+  const perguntou = PERGUNTA_DE_PERDA.test(doLead), curta = doLead.trim().length <= 200
+  const avisou = AVISO_FORTE_DE_PERDA.test(r.resposta)
+  if (!(perguntou && (curta || AVISO_DE_PERDA.test(r.resposta))) && !(avisou && curta)) return r
   return { ...r, intencao: 'duvida_respondida', resposta: RESPOSTA_DE_PERDA, modelo: `${r.modelo} (resposta de perda do ${conta().primeiro})` }
 }
 async function roteiro(e: Ensaio = {}): Promise<string> {
