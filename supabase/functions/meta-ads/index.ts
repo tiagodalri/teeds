@@ -127,6 +127,8 @@ function metricas(r: any, contato = false) {
     cadastros: contato
       ? acao(r.conversions, 'contact_website', 'contact_total', 'contact') || acao(a, 'offsite_conversion.fb_pixel_contact', 'contact_website', 'contact_total', 'omni_contact')
       : acao(a, 'offsite_conversion.fb_pixel_complete_registration', 'omni_complete_registration', 'complete_registration'),
+    // 22/12/2026: o 1º depósito (FTD) chega à Meta como Compra; é o resultado dos conjuntos que otimizam para Compra
+    compras: acao(a, 'offsite_conversion.fb_pixel_purchase', 'omni_purchase', 'purchase'),
     eventosProprios: acao(a, 'offsite_conversion.fb_pixel_custom'),
     engajamento: acao(a, 'post_engagement'), reacoes: acao(a, 'post_reaction'), comentarios: acao(a, 'comment'),
     compartilhamentos: acao(a, 'post'), salvos: acao(a, 'onsite_conversion.post_save'),
@@ -232,7 +234,7 @@ async function painel(chave: string, cfg: Conta, de: string, ate: string) {
     talvez('Anúncios', ins({ level: 'ad', fields: `${CAMPOS},ad_id,quality_ranking,engagement_rate_ranking,conversion_rate_ranking` }), []),
     talvez('Lista de campanhas', graph(chave, `${act}/campaigns`, { fields: 'id,name,status,effective_status,objective,daily_budget,lifetime_budget,start_time,stop_time,bid_strategy,created_time', limit: '200', filtering: JSON.stringify([{ field: 'name', operator: 'CONTAIN', value: PREFIXO }]) }, 3), []),
     // só os da GF: a conta do Naor tem centenas de anúncios de outros produtos, e pedir todos estoura o limite da Meta
-    talvez('Lista de conjuntos', graph(chave, `${act}/adsets`, { fields: 'id,name,status,effective_status,campaign_id,daily_budget,lifetime_budget,optimization_goal,targeting,start_time,end_time', limit: '100', filtering: SO_GF }, 5), []),
+    talvez('Lista de conjuntos', graph(chave, `${act}/adsets`, { fields: 'id,name,status,effective_status,campaign_id,daily_budget,lifetime_budget,optimization_goal,promoted_object,targeting,start_time,end_time', limit: '100', filtering: SO_GF }, 5), []),
     talvez('Lista de anúncios', graph(chave, `${act}/ads`, { fields: 'id,name,status,effective_status,adset_id,campaign_id,created_time,creative{id,thumbnail_url,image_url,title,body,object_type,call_to_action_type,video_id,url_tags}', thumbnail_width: '320', thumbnail_height: '320', limit: '50', filtering: SO_GF }, 8), []),
     talvez('Idade e gênero', ins({ level: 'account', breakdowns: 'age,gender' }), []),
     talvez('Posicionamentos', ins({ level: 'account', breakdowns: 'publisher_platform,platform_position' }), []),
@@ -266,6 +268,15 @@ async function painel(chave: string, cfg: Conta, de: string, ate: string) {
     }
   }
 
+  // 22/12/2026 (Tiago: "mostrar depósitos na campanha de Compra"): o resultado de cada conjunto é o evento que ELE otimiza,
+  // como no Gerenciador. 'compra' = depósito; sem nada = o resultado do parceiro (contato no /v, cadastro no /n);
+  // 'misto' = campanha com conjuntos dos dois tipos (o Gerenciador também não soma).
+  const deCompra = new Set<string>(conjuntosGf.filter((c: any) => c.promoted_object?.custom_event_type === 'PURCHASE').map((c: any) => String(c.id)))
+  const daCampanha = (id: string) => {
+    const s = conjuntosGf.filter((c: any) => String(c.campaign_id) === String(id)), k = s.filter((c: any) => deCompra.has(String(c.id))).length
+    return !k ? undefined : k === s.length ? 'compra' : 'misto'
+  }
+
   const quebra = (l: any[], chaves: string[]) => l.map((r) => ({ ...Object.fromEntries(chaves.map((k) => [k, String(r[k] ?? '')])), ...limpar(metricas(r, ct)) }))
     .sort((a, b) => b.gasto - a.gasto)
 
@@ -277,16 +288,16 @@ async function painel(chave: string, cfg: Conta, de: string, ate: string) {
     porDia: porDia.map((r: any) => ({ dia: r.date_start, ...limpar(metricas(r, ct)) })),
     campanhas: campanhas.map((c: any) => ({ c, m: mCamp.get(c.id) })).filter(({ c, m }) => doPeriodo(m, c.effective_status, c.created_time)).map(({ c, m }) => ({
       id: c.id, nome: c.name, status: c.effective_status, ligado: c.status === 'ACTIVE', objetivo: c.objective, orcDia: n(c.daily_budget) / 100, orcTotal: n(c.lifetime_budget) / 100,
-      inicio: c.start_time ?? null, fim: c.stop_time ?? null, lance: c.bid_strategy ?? null, m: m ? limpar(m) : vazio,
+      inicio: c.start_time ?? null, fim: c.stop_time ?? null, lance: c.bid_strategy ?? null, resultado: daCampanha(c.id), m: m ? limpar(m) : vazio,
     })),
     conjuntos: conjuntosGf.map((c: any) => ({ c, m: mConj.get(c.id) })).filter(({ c, m }) => doPeriodo(m, c.effective_status, c.start_time)).map(({ c, m }) => ({
       id: c.id, nome: c.name, status: c.effective_status, ligado: c.status === 'ACTIVE', campanhaId: c.campaign_id, orcDia: n(c.daily_budget) / 100, orcTotal: n(c.lifetime_budget) / 100,
       // 05/11/2026: o começo e o fim, para o orçamento total virar "por dia" na tela (as cópias de escala)
       inicio: c.start_time ?? null, fim: c.end_time ?? null,
-      otimizacao: c.optimization_goal ?? '', publico: publico(c.targeting), alvo: alvo(c.targeting), m: m ? limpar(m) : vazio,
+      otimizacao: c.optimization_goal ?? '', publico: publico(c.targeting), alvo: alvo(c.targeting), resultado: deCompra.has(String(c.id)) ? 'compra' : undefined, m: m ? limpar(m) : vazio,
     })),
     anuncios: anunciosGf.map((a: any) => ({ a, m: mAd.get(a.id) })).filter(({ a, m }) => doPeriodo(m, a.effective_status, a.created_time) || noAr(a.effective_status, stConj.get(String(a.adset_id)))).map(({ a, m }) => ({
-      id: a.id, nome: a.name, status: a.effective_status, ligado: a.status === 'ACTIVE', noAr: noAr(a.effective_status, stConj.get(String(a.adset_id))), campanhaId: a.campaign_id, conjuntoId: a.adset_id, criadoEm: a.created_time,
+      id: a.id, nome: a.name, status: a.effective_status, ligado: a.status === 'ACTIVE', noAr: noAr(a.effective_status, stConj.get(String(a.adset_id))), campanhaId: a.campaign_id, conjuntoId: a.adset_id, criadoEm: a.created_time, resultado: deCompra.has(String(a.adset_id)) ? 'compra' : undefined,
       criativo: { miniatura: a.creative?.thumbnail_url ?? null, imagem: a.creative?.image_url ?? null, titulo: a.creative?.title ?? '', texto: a.creative?.body ?? '',
                   tipo: a.creative?.video_id ? 'video' : a.creative?.object_type === 'SHARE' && !a.creative?.image_url ? 'carrossel' : 'imagem', cta: a.creative?.call_to_action_type ?? '',
                   marcacoes: a.creative?.url_tags ?? '' },
@@ -300,7 +311,7 @@ async function painel(chave: string, cfg: Conta, de: string, ate: string) {
       // só o que a tela usa por conjunto, para a resposta não crescer demais
       porConjunto: [...(idadeConj as any[]).map((r) => ({ tipo: 'idade', conjunto: String(r.adset_id), chave: `${r.age}|${r.gender}`, r })),
         ...(posConj as any[]).map((r) => ({ tipo: 'posicao', conjunto: String(r.adset_id), chave: `${r.publisher_platform}|${r.platform_position}`, r }))]
-        .map(({ tipo, conjunto, chave, r }) => { const m = metricas(r, ct); return { tipo, conjunto, chave, gasto: m.gasto, impressoes: m.impressoes, cliquesLink: m.cliquesLink, cadastros: m.cadastros } })
+        .map(({ tipo, conjunto, chave, r }) => { const m = metricas(r, ct); return { tipo, conjunto, chave, gasto: m.gasto, impressoes: m.impressoes, cliquesLink: m.cliquesLink, cadastros: deCompra.has(conjunto) ? m.compras : m.cadastros } })
         .filter((x) => x.gasto > 0 || x.cadastros > 0),
     },
     pixel: pixel.ok
@@ -314,7 +325,7 @@ async function painel(chave: string, cfg: Conta, de: string, ate: string) {
 
 /* ------------------------------------------------------------------ a ponte (sem chave própria) */
 
-const SOMAVEIS = ['gasto', 'impressoes', 'alcance', 'cliques', 'cliquesLink', 'lpv', 'viewContent', 'leads', 'cadastros', 'eventosProprios', 'engajamento', 'reacoes',
+const SOMAVEIS = ['gasto', 'impressoes', 'alcance', 'cliques', 'cliquesLink', 'lpv', 'viewContent', 'leads', 'cadastros', 'compras', 'eventosProprios', 'engajamento', 'reacoes',
   'comentarios', 'compartilhamentos', 'salvos', 'video3s', 'videoPlay', 'thruplay', 'p25', 'p50', 'p75', 'p95', 'p100']
 /** Soma linhas de métricas e refaz as taxas a partir das somas (o alcance somado é aproximado). */
 function somar(lista: any[]) {

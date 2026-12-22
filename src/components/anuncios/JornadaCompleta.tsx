@@ -204,7 +204,7 @@ export const DoAnuncioAoDinheiro = memo(function DoAnuncioAoDinheiro({ pessoas, 
         <span className="rot">Do anúncio ao dinheiro · {soAnuncio ? 'só quem veio de anúncio' : `todo o /${parceiro}`}</span>
         <p>
           {soAnuncio && gasto > 0 ? <><b>{dinheiro(gasto)}</b> investidos trouxeram </> : null}
-          <b>{int(cadMeta ?? s.cadastros)} cadastros</b>{custoCad ? <> ({dinheiro(custoCad)} cada{cadMeta != null ? ', como no Gerenciador' : ''})</> : null}.
+          <b>{int(cadMeta ?? s.cadastros)} {cadMeta != null ? termoDoResultado(parceiro).varios : 'cadastros'}</b>{custoCad ? <> ({dinheiro(custoCad)} cada{cadMeta != null ? ', como no Gerenciador' : ''})</> : null}.
           {' '}<b>{int(s.plataforma)}</b> entraram na plataforma, <b>{int(s.derivReal)}</b> conectaram a conta real e <b>{int(s.depositantes)}</b> depositaram <b>{usd(s.depositado)}</b>
           {s.markup > 0 ? <>, gerando cerca de <b>{usd(s.markup)}</b> de markup{retorno != null ? <> ({brl(retorno)} para cada R$ 1,00 investido)</> : null}</> : null}.
         </p>
@@ -213,7 +213,7 @@ export const DoAnuncioAoDinheiro = memo(function DoAnuncioAoDinheiro({ pessoas, 
       {falha && <p className="aa-erro">Não consegui atualizar agora ({falha}). Os números abaixo são da última leitura.</p>}
       {total > pessoas.length && <p className="aa-erro">O período tem {int(total)} cadastros e a tela trouxe os {int(pessoas.length)} mais recentes: escolha um período menor para ver todos.</p>}
       <div className="aa-kpis jc-kpis">
-        <div><small>Cadastros</small><b>{int(cadMeta ?? s.cadastros)}</b><span>{custoCad ? `${dinheiro(custoCad)} cada` : `${pc(razao(s.questionario, s.cadastros) * 100, 0)} completaram`}</span></div>
+        <div><small>{cadMeta != null ? termoDoResultado(parceiro).Varios : 'Cadastros'}</small><b>{int(cadMeta ?? s.cadastros)}</b><span>{custoCad ? `${dinheiro(custoCad)} cada` : `${pc(razao(s.questionario, s.cadastros) * 100, 0)} completaram`}</span></div>
         <div><small>Entraram na plataforma</small><b>{int(s.plataforma)}</b><span>{acomp ? 'vindos pelo link dos anúncios' : `${pc(razao(s.plataforma, s.cadastros) * 100, 0)} dos cadastros`}</span></div>
         <div><small>Conta real conectada</small><b>{int(s.derivReal)}</b><span>{pc(razao(s.derivReal, s.plataforma) * 100, 0)} de quem entrou</span></div>
         <div className="destaque"><small>Depositaram</small><b>{int(s.depositantes)}</b><span>{custoDep ? `${dinheiro(custoDep)} por depositante` : acomp ? 'vindos pelo link dos anúncios' : `${pc(razao(s.depositantes, s.cadastros) * 100)} dos cadastros`}</span></div>

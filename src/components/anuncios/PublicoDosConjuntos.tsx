@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import type { Alvo, Campanha, Conjunto, QuebraDoConjunto } from '../../core/teeds/anuncios'
 import { estaLigado, Interruptor, type TipoDoItem } from './Interruptor'
 import './publico-dos-conjuntos.css'
-import { termoDoResultado, type TermoDoResultado } from './termoDoResultado'
+import { resultadoDe, termoDe, termoDoResultado, type TermoDoResultado } from './termoDoResultado'
 
 /*
   A aba Público conjunto por conjunto (09/11/2026, Tiago: "quero mais controles do público também, tá muito vago,
@@ -98,9 +98,10 @@ export function PublicoDosConjuntos({ conjuntos, campanhas, quebras, contaId, br
   }, [quebras])
   const ligado = (c: Conjunto) => ligadoDe(c.id, estaLigado(c.ligado, c.status))
   const contagem = { todos: conjuntos.length, ligados: conjuntos.filter(ligado).length, desligados: conjuntos.filter((c) => !ligado(c)).length }
-  const custo = (c: Conjunto) => (c.m.cadastros ? c.m.gasto / c.m.cadastros : Infinity)
+  const res = (c: Conjunto) => resultadoDe(c) ?? 0
+  const custo = (c: Conjunto) => (res(c) ? c.m.gasto / res(c) : Infinity)
   const lista = conjuntos.filter((c) => filtro === 'todos' || (filtro === 'ligados') === ligado(c))
-    .sort((a, b) => ordem === 'gasto' ? b.m.gasto - a.m.gasto : ordem === 'resultados' ? b.m.cadastros - a.m.cadastros : custo(a) - custo(b))
+    .sort((a, b) => ordem === 'gasto' ? b.m.gasto - a.m.gasto : ordem === 'resultados' ? res(b) - res(a) : custo(a) - custo(b))
   const alternarAberto = (id: string) => setAbertos((x) => { const n = new Set(x); if (n.has(id)) n.delete(id); else n.add(id); return n })
   const todosAbertos = lista.length > 0 && lista.every((c) => abertos.has(c.id))
   const genero = (g: string) => (g === 'male' ? 'Homens' : g === 'female' ? 'Mulheres' : 'Outros')
@@ -137,8 +138,8 @@ export function PublicoDosConjuntos({ conjuntos, campanhas, quebras, contaId, br
                 <div className="pc-orc" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>{orcamento(c)}</div>
                 <dl className="pc-num">
                   <div><dt>Gasto</dt><dd>{brl(c.m.gasto)}</dd></div>
-                  <div><dt>Resultados</dt><dd>{int(c.m.cadastros)}</dd></div>
-                  <div><dt>Custo/res.</dt><dd>{c.m.cadastros ? brl(c.m.gasto / c.m.cadastros) : '—'}</dd></div>
+                  <div><dt>{termoDe(c, termo).Varios}</dt><dd>{int(res(c))}</dd></div>
+                  <div><dt>Custo/res.</dt><dd>{res(c) ? brl(c.m.gasto / res(c)) : '—'}</dd></div>
                 </dl>
                 <span className="pc-seta" aria-hidden="true" />
               </div>
@@ -155,8 +156,8 @@ export function PublicoDosConjuntos({ conjuntos, campanhas, quebras, contaId, br
                       <div><dt>CPM</dt><dd>{brl(c.m.cpm)}</dd></div><div><dt>CTR do link</dt><dd>{c.m.ctrLink.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%</dd></div>
                       <div><dt>Cliques no link</dt><dd>{int(c.m.cliquesLink)}</dd></div><div><dt>Visitas à página</dt><dd>{int(c.m.lpv)}</dd></div>
                     </dl>
-                    <Barrinhas termo={termo} titulo="Idade e gênero" brl={brl} linhas={q.filter((x) => x.tipo === 'idade')} nome={(k) => { const [idade, g] = k.split('|'); return `${idade} · ${genero(g)}` }} />
-                    <Barrinhas termo={termo} titulo="Onde apareceu" brl={brl} linhas={q.filter((x) => x.tipo === 'posicao')} nome={(k) => { const [pl, po] = k.split('|'); return nomeDaPosicao(pl, po) }} />
+                    <Barrinhas termo={termoDe(c, termo)} titulo="Idade e gênero" brl={brl} linhas={q.filter((x) => x.tipo === 'idade')} nome={(k) => { const [idade, g] = k.split('|'); return `${idade} · ${genero(g)}` }} />
+                    <Barrinhas termo={termoDe(c, termo)} titulo="Onde apareceu" brl={brl} linhas={q.filter((x) => x.tipo === 'posicao')} nome={(k) => { const [pl, po] = k.split('|'); return nomeDaPosicao(pl, po) }} />
                   </div>
                   <footer>
                     <a href={`https://adsmanager.facebook.com/adsmanager/manage/adsets/edit?act=${contaId}&selected_adset_ids=${c.id}`} target="_blank" rel="noreferrer">Editar o público no Gerenciador <span aria-hidden="true">↗</span></a>

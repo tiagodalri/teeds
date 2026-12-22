@@ -119,6 +119,8 @@ const resumoM = (m: any) => ({
   cliquesLink: n(m?.cliquesLink), ctrLink: r2(n(m?.ctrLink)), cpc: r2(n(m?.cpcLink)), cpm: r2(n(m?.cpm)),
   chegaramNaPagina: n(m?.lpv), cadastros: n(m?.cadastros), custoPorCadastro: custo(n(m?.gasto), n(m?.cadastros)),
   conversaoPagina: n(m?.lpv) ? r2((n(m?.cadastros) / n(m?.lpv)) * 100) : null,
+  // 22/12/2026: Compra na Meta = o 1º depósito
+  depositosMeta: n(m?.compras), custoPorDeposito: custo(n(m?.gasto), n(m?.compras)),
   video3s: n(m?.video3s), thruplay: n(m?.thruplay),
 })
 
@@ -158,15 +160,16 @@ async function montarEntrada(cab: Record<string, string>, marca: string, parceir
   const camp = new Map((painel.campanhas as any[]).map((c) => [c.id, c.nome]))
   const conj = new Map((painel.conjuntos as any[]).map((c) => [c.id, c]))
   const ativo = (s: string) => /ACTIVE|IN_PROCESS|PENDING|WITH_ISSUES/.test(s)
+  const tipo = (x: any) => (x.resultado === 'compra' ? 'deposito' : x.resultado === 'misto' ? 'misto' : parceiro === 'v' ? 'contato' : 'cadastro')
   const conjuntos = (painel.conjuntos as any[]).map((c) => ({
     id: c.id, nome: c.nome, status: c.status, campanha: camp.get(c.campanhaId) ?? c.campanhaId, orcamentoDia: r2(n(c.orcDia)),
     orcamentoNaCampanha: !n(c.orcDia) && n((painel.campanhas as any[]).find((x) => x.id === c.campanhaId)?.orcDia) > 0,
-    publico: c.publico, otimizaPara: c.otimizacao, ...resumoM(c.m),
+    publico: c.publico, otimizaPara: c.otimizacao, resultado: tipo(c), ...resumoM(c.m),
   }))
   const anuncios = (painel.anuncios as any[]).map((a) => ({
     id: a.id, nome: a.nome, status: a.status, conjunto: conj.get(a.conjuntoId)?.nome ?? a.conjuntoId, conjuntoId: a.conjuntoId,
     criativo: a.criativo.tipo, titulo: a.criativo.titulo, qualidade: a.ranking.qualidade || 'sem-dados', conversao: a.ranking.conversao || 'sem-dados',
-    comMarcacao: a.criativo.marcacoes == null || /utm_content=\{\{ad\.id\}\}/.test(a.criativo.marcacoes), ...resumoM(a.m),
+    comMarcacao: a.criativo.marcacoes == null || /utm_content=\{\{ad\.id\}\}/.test(a.criativo.marcacoes), resultado: tipo(a), ...resumoM(a.m),
     jornada: porAd.get(a.id) ?? null,
   }))
   const quebra = (l: any[], nome: (q: any) => string) => l.slice(0, 12).map((q) => ({ grupo: nome(q), ...resumoM(q) }))
@@ -178,7 +181,7 @@ async function montarEntrada(cab: Record<string, string>, marca: string, parceir
     total: resumoM(painel.total),
     periodoAnterior: painelAntes?.total ? { de: ant.de, ate: ant.ate, ...resumoM(painelAntes.total) } : null,
     porDia: (painel.porDia as any[]).map((d) => ({ dia: d.dia, investido: r2(n(d.gasto)), cadastros: n(d.cadastros), custoPorCadastro: custo(n(d.gasto), n(d.cadastros)) })),
-    campanhas: (painel.campanhas as any[]).map((c) => ({ id: c.id, nome: c.nome, status: c.status, objetivo: c.objetivo, orcamentoDia: r2(n(c.orcDia)), ...resumoM(c.m) })),
+    campanhas: (painel.campanhas as any[]).map((c) => ({ id: c.id, nome: c.nome, status: c.status, objetivo: c.objetivo, orcamentoDia: r2(n(c.orcDia)), resultado: tipo(c), ...resumoM(c.m) })),
     conjuntos, anuncios,
     publico: {
       idadeGenero: quebra(painel.quebras.idadeGenero, (q) => `${q.age} · ${q.gender === 'male' ? 'homens' : q.gender === 'female' ? 'mulheres' : 'outros'}`),
@@ -266,6 +269,7 @@ function instrucoes(entrada: any, parceiro = '') {
 CONTEXTO
 - A GlobalFly é uma plataforma de I.A. que opera no mercado financeiro (corretora Deriv) junto com o cliente. As campanhas (conta "${entrada.conta.nome}", moeda ${entrada.moeda}) levam ao cadastro gratuito para a live de lançamento de 09/11/2026, às 20h. Depois da live, quem se cadastrou vira GF Member.
 - O número que manda é o CUSTO POR CADASTRO da Meta (o mesmo do Gerenciador). Em segundo lugar, a qualidade: "jornada" de cada anúncio mostra, das pessoas que a plataforma acompanha pessoa a pessoa, quantas responderam o questionário, entraram na plataforma, conectaram conta real e depositaram (USD). Depósito e markup valem ouro: um anúncio que traz cadastros mais caros mas que depositam pode ser melhor.
+- RESULTADO POR CONJUNTO (vale acima da linha anterior): cada campanha, conjunto e anúncio traz "resultado". Quando é "deposito", o conjunto busca o 1º depósito: julgue SÓ por depositosMeta e custoPorDeposito, chame de "depósito" e nunca o compare pelo custo por contato ou cadastro com os outros. Depósito custa muito mais que contato e vem em menor número: não conclua nada com menos de 5, e não proponha pausar por falta de depósito antes de R$ 120 investidos.
 - Hoje é ${entrada.hoje}. O período analisado é ${entrada.periodo.de} a ${entrada.periodo.ate} (${entrada.periodo.dias} dia(s)). Há também o período anterior do mesmo tamanho, quando existe.
 - Orçamento total por dia da conta hoje: ${brl(totalDia)}.
 - Nomes dos conjuntos: "Quente" = público morno/quente (quem já conhece o Naor); "Aberto 20+" = público frio, 20 anos ou mais; "Dup" = duplicata; "Perfil IG" = quem visitou o perfil do Naor no Instagram. NB1…NB5 são criativos diferentes do Naor.

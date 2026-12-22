@@ -25,9 +25,12 @@
 .np-linha.bom i { background: var(--up); }
 .np-linha.ruim i { background: var(--down); }
 
-@media (max-width: 1180px) { .np-cartoes { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* 22/12/2026: com campanha de Compra entra o cartão Depósitos */
+.np-cartoes.seis { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+
+@media (max-width: 1180px) { .np-cartoes, .np-cartoes.seis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 640px) {
-  .np-cartoes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .np-cartoes, .np-cartoes.seis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .np-cartao.destaque { grid-column: 1 / -1; }
   .np-cartao b { font-size: 21px; }
   .np-cartao > span { white-space: normal; }

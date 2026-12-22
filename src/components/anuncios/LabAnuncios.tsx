@@ -71,7 +71,7 @@ const m = (gasto: number, imp: number, cliques: number, lpv: number, cad: number
 })
 const somar = (l: Metricas[]): Metricas => {
   const t = m(0, 0, 0, 0, 0)
-  for (const x of l) for (const k of Object.keys(t) as Array<keyof Metricas>) t[k] += x[k]
+  for (const x of l) for (const k of Object.keys(t) as Array<keyof Metricas>) t[k] = (t[k] ?? 0) + (x[k] ?? 0)
   t.ctrLink = t.cliquesLink / t.impressoes * 100; t.cpcLink = t.gasto / t.cliquesLink; t.cpm = t.gasto / t.impressoes * 1000; t.frequencia = 1.42
   return t
 }
@@ -95,23 +95,25 @@ function painel(de: string, ate: string): PainelDaMeta {
   const q = (lista: Array<[string, string, number]>, chaves: [string, string?]) => lista.map(([a, b, f]) => ({ ...m(total.gasto * f, total.impressoes * f, total.cliquesLink * f, total.lpv * f, total.cadastros * f), [chaves[0]]: a, ...(chaves[1] ? { [chaves[1]]: b } : {}) }))
   return {
     conta: { id: '977357031377237', nome: 'CA - NAOR BEZERRA', moeda: 'BRL', status: Number(new URLSearchParams(location.search).get('conta')) || 1, gastoTotal: 16878.4, saldo: 0, limite: 0, fuso: 'America/Sao_Paulo', motivo: 0 },
-    periodo: { de, ate }, total,
-    porDia: dias.map((dia, i) => ({ dia, ...m(total.gasto * peso[i] / soma, Math.round(total.impressoes * peso[i] / soma), Math.round(total.cliquesLink * peso[i] / soma), Math.round(total.lpv * peso[i] / soma), Math.round(total.cadastros * peso[i] / soma)) })),
-    campanhas: [{ id: 'c1', nome: 'GF | Live 09/11 | Cadastros', status: 'ACTIVE', objetivo: 'OUTCOME_LEADS', orcDia: 0, orcTotal: 0, inicio: '2026-11-02', fim: null, lance: 'LOWEST_COST_WITHOUT_CAP', m: total }],
+    periodo: { de, ate }, total: { ...total, compras: 4 },
+    porDia: dias.map((dia, i) => ({ dia, ...m(total.gasto * peso[i] / soma, Math.round(total.impressoes * peso[i] / soma), Math.round(total.cliquesLink * peso[i] / soma), Math.round(total.lpv * peso[i] / soma), Math.round(total.cadastros * peso[i] / soma)), compras: i % 3 === 1 ? 1 : 0 })),
+    campanhas: [{ id: 'c1', nome: 'GF | Live 09/11 | Cadastros', status: 'ACTIVE', objetivo: 'OUTCOME_LEADS', orcDia: 0, orcTotal: 0, inicio: '2026-11-02', fim: null, lance: 'LOWEST_COST_WITHOUT_CAP', m: total },
+      // 22/12/2026: uma campanha de Compra (o resultado é o 1º depósito)
+      { id: 'c2', nome: 'GF | FTD (Compra) | Exemplo', status: 'ACTIVE', objetivo: 'OUTCOME_SALES', orcDia: 0, orcTotal: 0, inicio: '2026-11-02', fim: null, lance: 'LOWEST_COST_WITHOUT_CAP', resultado: 'compra', m: { ...total, gasto: total.gasto * .08, cadastros: Math.round(total.cadastros * .05), compras: 3 } }],
     conjuntos: [{ id: 's1', nome: 'Brasil · 25–55 · aberto', status: 'ACTIVE', ligado: true, campanhaId: 'c1', orcDia: 20, orcTotal: 0, otimizacao: 'OFFSITE_CONVERSIONS', publico: '25–55 anos · Brasil · público Advantage+', m: total,
         alvo: alvoDoLab({ advantage: true, sugestaoIdade: [25, 55], incluidos: [{ id: 'a1', nome: 'GF | Alunos Naor (lista 30/10)' }, { id: 'a2', nome: 'GF | Semelhante 1% Alunos Naor' }], interesses: [{ tipo: 'interests', nome: 'Investimento' }, { tipo: 'interests', nome: 'Mercado de ações' }, { tipo: 'behaviors', nome: 'Usuários de iPhone' }] }) },
       // 05/11/2026: uma cópia de escala com orçamento total até a live (vira ≈ por dia na tela)
       { id: 's2', nome: 'GF | ESCALA | NB1 | Amplo | Android', status: 'ACTIVE', ligado: true, campanhaId: 'c1', orcDia: 0, orcTotal: 333, inicio: '2026-11-05T07:00:00-0300', fim: '2026-11-09T20:00:00-0300', otimizacao: 'OFFSITE_CONVERSIONS', publico: 'Brasil · Android · público Advantage+', m: { ...total, gasto: total.gasto * .32, cadastros: Math.round(total.cadastros * .27) },
         alvo: alvoDoLab({ advantage: true, sugestaoIdade: [40, 65], sistemas: ['Android'], aparelhos: ['mobile'] }) },
       // 09/11/2026: um remarketing de público fechado (Advantage+ desligado) e um conjunto desligado, para a aba Público
-      { id: 's3', nome: 'GF | REMARKETING | Página do cadastro | NB1', status: 'ACTIVE', ligado: true, campanhaId: 'c1', orcDia: 25, orcTotal: 0, otimizacao: 'OFFSITE_CONVERSIONS', publico: 'Brasil · 1 público personalizado', m: { ...total, gasto: total.gasto * .08, cadastros: Math.round(total.cadastros * .05) },
+      { id: 's3', nome: 'GF | REMARKETING | Página do cadastro | NB1', status: 'ACTIVE', ligado: true, campanhaId: 'c2', resultado: 'compra', orcDia: 25, orcTotal: 0, otimizacao: 'OFFSITE_CONVERSIONS', publico: 'Brasil · 1 público personalizado', m: { ...total, gasto: total.gasto * .08, cadastros: Math.round(total.cadastros * .05), compras: 3 },
         alvo: alvoDoLab({ advantage: false, incluidos: [{ id: 'a3', nome: 'GF | Chegou no /n/cadastro 30d' }], plataformas: ['instagram'], posicoes: ['instagram:stream', 'instagram:story', 'instagram:reels'] }) },
       { id: 's4', nome: 'GF | NB5 | Aberto 20+', status: 'PAUSED', ligado: false, campanhaId: 'c1', orcDia: 20, orcTotal: 0, otimizacao: 'OFFSITE_CONVERSIONS', publico: '20–65+ anos · Brasil · público Advantage+', m: { ...total, gasto: total.gasto * .1, cadastros: Math.round(total.cadastros * .03) },
         alvo: alvoDoLab({ advantage: true, idade: [20, 65], generos: 'mulheres' }) }],
     anuncios: ads.map((a, i) => ({
-      id: a.id, nome: a.nome, status: SITUACAO_DO_LAB[i] ?? 'ACTIVE', campanhaId: 'c1', conjuntoId: i === 3 ? 's2' : 's1', criadoEm: '2026-11-02T12:00:00Z',
+      id: a.id, nome: a.nome, status: SITUACAO_DO_LAB[i] ?? 'ACTIVE', campanhaId: i === 2 ? 'c2' : 'c1', conjuntoId: i === 3 ? 's2' : i === 2 ? 's3' : 's1', resultado: i === 2 ? 'compra' : undefined, criadoEm: '2026-11-02T12:00:00Z',
       criativo: { miniatura: miniatura(['#B8862F', '#3a6fd8', '#7a4fd0', '#2F8F72', '#c0563f'][i % 5], ['V01', 'V02', 'IMG', 'V03', 'V04'][i % 5]), imagem: null, titulo: 'Live gratuita 09/11, às 20h', texto: 'A I.A. que opera com você. Inscreva-se e assista à live de lançamento da GlobalFly.', tipo: a.tipo, cta: 'SIGN_UP', marcacoes: i === 2 ? '' : 'utm_source=meta&utm_medium=pago&utm_content={{ad.id}}' },
-      ranking: { qualidade: a.rank, engajamento: a.rank, conversao: i === 0 ? 'acima' : 'media' }, m: a.m,
+      ranking: { qualidade: a.rank, engajamento: a.rank, conversao: i === 0 ? 'acima' : 'media' }, m: i === 2 ? { ...a.m, compras: 3 } : a.m,
     })),
     quebras: {
       idadeGenero: q([['25-34', 'male', .31], ['35-44', 'male', .24], ['25-34', 'female', .12], ['45-54', 'male', .14], ['35-44', 'female', .09], ['18-24', 'male', .06], ['45-54', 'female', .04]], ['age', 'gender']),

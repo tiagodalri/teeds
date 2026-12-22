@@ -11,9 +11,16 @@ export interface Metricas {
   ctrLink: number; ctr: number; cpcLink: number; cpm: number; lpv: number; viewContent: number; leads: number; cadastros: number
   eventosProprios: number; engajamento: number; reacoes: number; comentarios: number; compartilhamentos: number; salvos: number
   video3s: number; videoPlay: number; thruplay: number; p25: number; p50: number; p75: number; p95: number; p100: number
+  /** 22/12/2026: Compra na Meta = o 1º depósito (FTD). */
+  compras?: number
 }
+/**
+ * O resultado que o item otimiza na Meta (22/12/2026): 'compra' = depósito; sem nada = o do parceiro (contato no /v,
+ * cadastro no /n); 'misto' = campanha com conjuntos dos dois tipos, que não se somam.
+ */
+export type TipoDeResultado = 'compra' | 'misto'
 export type Ranking = '' | 'acima' | 'media' | 'abaixo10' | 'abaixo20' | 'abaixo35'
-export interface Campanha { id: string; nome: string; status: string; ligado?: boolean; objetivo: string; orcDia: number; orcTotal: number; inicio: string | null; fim: string | null; lance: string | null; m: Metricas }
+export interface Campanha { id: string; nome: string; status: string; ligado?: boolean; objetivo: string; orcDia: number; orcTotal: number; inicio: string | null; fim: string | null; lance: string | null; resultado?: TipoDeResultado; m: Metricas }
 /**
  * 09/11/2026: a segmentação do conjunto em partes (função meta-ads, alvo()). `advantage`: o público Advantage+
  * ligado (idade sugerida, públicos e interesses viram sugestão; local, idade mínima e exclusões continuam valendo).
@@ -26,7 +33,7 @@ export interface Alvo {
   plataformas: string[] | null; posicoes: string[]; aparelhos: string[]; sistemas: string[]; modelos: string[]; idiomas: number; soWifi: boolean
 }
 /** `ligado`: o botão do próprio item (status), que o Gerenciador mostra no Off/On; `status` é a entrega (effective_status). */
-export interface Conjunto { id: string; nome: string; status: string; ligado?: boolean; campanhaId: string; orcDia: number; orcTotal: number; inicio?: string | null; fim?: string | null; otimizacao: string; publico: string; alvo?: Alvo | null; m: Metricas }
+export interface Conjunto { id: string; nome: string; status: string; ligado?: boolean; campanhaId: string; orcDia: number; orcTotal: number; inicio?: string | null; fim?: string | null; otimizacao: string; publico: string; alvo?: Alvo | null; resultado?: TipoDeResultado; m: Metricas }
 export interface QuebraDoConjunto { tipo: 'idade' | 'posicao'; conjunto: string; chave: string; gasto: number; impressoes: number; cliquesLink: number; cadastros: number }
 export interface Anuncio {
   id: string; nome: string; status: string; ligado?: boolean; campanhaId: string; conjuntoId: string; criadoEm: string
@@ -34,6 +41,7 @@ export interface Anuncio {
   inicioConjunto?: string | null
   criativo: { miniatura: string | null; imagem: string | null; titulo: string; texto: string; tipo: 'video' | 'imagem' | 'carrossel'; cta: string; marcacoes: string | null }
   ranking: { qualidade: Ranking; engajamento: Ranking; conversao: Ranking }
+  resultado?: TipoDeResultado
   m: Metricas
 }
 export type Quebra = Metricas & Record<string, string | number>

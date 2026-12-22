@@ -31,7 +31,7 @@ import { Financeiro, ResumoFinanceiro } from './Financeiro'
 import { NumerosDoPeriodo } from './NumerosDoPeriodo'
 import { AvisoDoInterruptor, estaLigado, Interruptor, useLigaDesliga, type TipoDoItem } from './Interruptor'
 import { PublicoDosConjuntos } from './PublicoDosConjuntos'
-import { termoDoResultado, type TermoDoResultado } from './termoDoResultado'
+import { resultadoDe, termoDe, termoDoResultado, unidadeDe, type TermoDoResultado } from './termoDoResultado'
 
 const brl = (v: number, casas = 2) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: casas, maximumFractionDigits: casas })
 const int = (v: number) => Math.round(v).toLocaleString('pt-BR')
@@ -276,8 +276,8 @@ function OrcamentoDoConjunto({ conjunto, campanha, anuncios, valorNovo, moeda, s
   Uma linha da tabela (05/11/2026, "lentidão"): só redesenha quando os números dela mudam. Antes, cada tecla na
   busca, cada abrir de painel e cada leitura do banco redesenhavam as 22 linhas com as 15 colunas.
 */
-const LinhaDoAnuncio = memo(function LinhaDoAnuncio({ l, colunas, ordemCol, conjunto, campanha, anuncios, valorNovo, moeda, abrir, salvar, ligado, mudando, alternar }: {
-  l: Linha; colunas: string[]; ordemCol: string; conjunto: Conjunto | null; campanha: Campanha | null; anuncios: number; valorNovo?: number; moeda: string
+const LinhaDoAnuncio = memo(function LinhaDoAnuncio({ l, termo, colunas, ordemCol, conjunto, campanha, anuncios, valorNovo, moeda, abrir, salvar, ligado, mudando, alternar }: {
+  l: Linha; termo: TermoDoResultado; colunas: string[]; ordemCol: string; conjunto: Conjunto | null; campanha: Campanha | null; anuncios: number; valorNovo?: number; moeda: string
   abrir: (a: Anuncio) => void; salvar: (conjuntoId: string, v: number) => Promise<void>
   /** 09/11/2026: o Off/On do Gerenciador, aqui na frente da miniatura */
   ligado: boolean; mudando?: boolean; alternar: (tipo: TipoDoItem, id: string, nome: string, ligar: boolean) => void
@@ -292,7 +292,7 @@ const LinhaDoAnuncio = memo(function LinhaDoAnuncio({ l, colunas, ordemCol, conj
       <td className="num aa-orc-cel" data-rotulo="Orçamento/dia" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
         <OrcamentoDoConjunto conjunto={conjunto} campanha={campanha} anuncios={anuncios} valorNovo={valorNovo} moeda={moeda} salvar={(v) => salvar(l.a.conjuntoId, v)} />
       </td>
-      {colunas.map((id) => { const m = METRICA.get(id)!; return <td key={id} data-rotulo={m.curto} className={`num ${ordemCol === id ? 'aa-ordem' : ''}`}>{formatar(m.formato, m.valor(l))}</td> })}
+      {colunas.map((id) => { const m = METRICA.get(id)!; return <td key={id} data-rotulo={m.curto} className={`num ${ordemCol === id ? 'aa-ordem' : ''}`}>{formatar(m.formato, m.valor(l))}{id === 'cadMeta' && <small className="aa-unidade">{unidadeDe(l.a, termo)}</small>}</td> })}
       <td data-rotulo="Qualidade">{l.a.ranking.qualidade ? <span className={`aa-rank ${RANK[l.a.ranking.qualidade]?.[1]}`}>{RANK[l.a.ranking.qualidade]?.[0]}</span> : <small className="aa-mudo">Poucos dados</small>}</td>
     </tr>
   )
@@ -769,7 +769,7 @@ export function AdminAnuncios({ sessao, api = API_DO_BANCO, apiEstudio = API_DO_
 
       {/* o resumo do período: antes uma frase, desde 09/11/2026 os cinco números do Gerenciador com a linha de cada dia */}
       {total && (
-        <NumerosDoPeriodo termo={termo} total={{ ...total, cadastros: cadDeAnuncio }} porDia={painel?.porDia ?? []} periodo={de === ate ? dataBr(de) : `${ddmm(de)} a ${ddmm(ate)}`}
+        <NumerosDoPeriodo termo={termo} temCompra={(painel?.conjuntos ?? []).some((c) => c.resultado === 'compra')} total={{ ...total, cadastros: cadDeAnuncio }} porDia={painel?.porDia ?? []} periodo={de === ate ? dataBr(de) : `${ddmm(de)} a ${ddmm(ate)}`}
           alertas={qtdAlertas} verAlertas={() => setAba('geral')} brl={(v) => brl(v)} int={int} />
       )}
 
@@ -921,7 +921,7 @@ export function AdminAnuncios({ sessao, api = API_DO_BANCO, apiEstudio = API_DO_
                   <thead><tr><th><span className="aa-th-liga" title="Liga e desliga o anúncio na Meta, como o Off/On do Gerenciador">Off/On</span>Anúncio</th><th className="num" title="O orçamento por dia do conjunto do anúncio, como no Gerenciador. O lápis muda na Meta.">Orçamento/dia</th>{colunas.map(cabecalho)}<th>Qualidade</th></tr></thead>
                   <tbody>
                     {filtradas.map((l) => (
-                      <LinhaDoAnuncio key={l.a.id} l={l} colunas={colunas} ordemCol={ordem.col} conjunto={conjuntoPorId.get(l.a.conjuntoId) ?? null} campanha={campanhaPorId.get(l.a.campanhaId) ?? null}
+                      <LinhaDoAnuncio key={l.a.id} l={l} termo={termo} colunas={colunas} ordemCol={ordem.col} conjunto={conjuntoPorId.get(l.a.conjuntoId) ?? null} campanha={campanhaPorId.get(l.a.campanhaId) ?? null}
                         anuncios={qtdPorConjunto.get(l.a.conjuntoId) ?? 1} valorNovo={orcNovo[l.a.conjuntoId]} moeda={painel?.conta.moeda ?? 'BRL'} abrir={abrirAnuncio} salvar={salvarOrcamento}
                         ligado={liga.ligadoDe(l.a.id, estaLigado(l.a.ligado, l.a.status))} mudando={liga.indo[l.a.id]} alternar={alternarItem} />
                     ))}
@@ -949,7 +949,7 @@ export function AdminAnuncios({ sessao, api = API_DO_BANCO, apiEstudio = API_DO_
                   <thead><tr><th>Campanha / conjunto</th><th>Orçamento</th><th>Otimiza para</th><th className="num">Valor gasto</th><th className="num">Impressões</th><th className="num">CTR</th><th className="num">Resultados</th><th className="num">Custo por resultado</th></tr></thead>
                   <tbody>
                     {painel.campanhas.map((c) => (
-                      <FragmentoCampanha key={c.id} c={c} conjuntos={painel.conjuntos.filter((s) => s.campanhaId === c.id)} ligadoDe={liga.ligadoDe} indo={liga.indo} alternar={alternarItem} />
+                      <FragmentoCampanha key={c.id} c={c} conjuntos={painel.conjuntos.filter((s) => s.campanhaId === c.id)} termo={termo} ligadoDe={liga.ligadoDe} indo={liga.indo} alternar={alternarItem} />
                     ))}
                   </tbody>
                 </table>
@@ -1030,7 +1030,13 @@ export function AdminAnuncios({ sessao, api = API_DO_BANCO, apiEstudio = API_DO_
   )
 }
 
-function FragmentoCampanha({ c, conjuntos, ligadoDe, indo, alternar }: { c: PainelDaMeta['campanhas'][number]; conjuntos: PainelDaMeta['conjuntos']
+/** As duas células do resultado: o número com o nome dele (depósitos na campanha de Compra) e o custo de cada um. */
+function Resultado({ x, termo }: { x: PainelDaMeta['campanhas'][number] | PainelDaMeta['conjuntos'][number]; termo: TermoDoResultado }) {
+  const n = resultadoDe(x)
+  return <><td className="num">{n == null ? '—' : int(n)}<small className="aa-unidade">{unidadeDe(x, termo)}</small></td><td className="num">{n == null ? '—' : custo(x.m.gasto, n)}</td></>
+}
+
+function FragmentoCampanha({ c, conjuntos, termo, ligadoDe, indo, alternar }: { c: PainelDaMeta['campanhas'][number]; conjuntos: PainelDaMeta['conjuntos']; termo: TermoDoResultado
   ligadoDe: (id: string, daMeta: boolean) => boolean; indo: Record<string, boolean>; alternar: (tipo: TipoDoItem, id: string, nome: string, ligar: boolean) => void }) {
   const orc = (d: number, t: number) => (d ? `${brl(d, 0)}/dia` : t ? `${brl(t, 0)} no total` : 'No conjunto')
   return (
@@ -1040,7 +1046,7 @@ function FragmentoCampanha({ c, conjuntos, ligadoDe, indo, alternar }: { c: Pain
           <div><b>{c.nome}</b><small>{OBJETIVO[c.objetivo] ?? c.objetivo}</small><Status s={c.status} /></div></div></td>
         <td>{orc(c.orcDia, c.orcTotal)}</td><td>—</td>
         <td className="num"><b>{brl(c.m.gasto)}</b></td><td className="num">{int(c.m.impressoes)}</td><td className="num">{pc(c.m.ctrLink)}</td>
-        <td className="num">{int(c.m.cadastros)}</td><td className="num">{custo(c.m.gasto, c.m.cadastros)}</td>
+        <Resultado x={c} termo={termo} />
       </tr>
       {conjuntos.map((s) => (
         <tr key={s.id} className="aa-conj">
@@ -1048,7 +1054,7 @@ function FragmentoCampanha({ c, conjuntos, ligadoDe, indo, alternar }: { c: Pain
             <div><span>{s.nome}</span>{s.publico && <small>{s.publico}</small>}<Status s={s.status} /></div></div></td>
           <td>{s.orcDia || s.orcTotal ? orc(s.orcDia, s.orcTotal) : '—'}</td><td>{OTIMIZA[s.otimizacao] ?? s.otimizacao}</td>
           <td className="num">{brl(s.m.gasto)}</td><td className="num">{int(s.m.impressoes)}</td><td className="num">{pc(s.m.ctrLink)}</td>
-          <td className="num">{int(s.m.cadastros)}</td><td className="num">{custo(s.m.gasto, s.m.cadastros)}</td>
+          <Resultado x={s} termo={termo} />
         </tr>
       ))}
     </>
@@ -1281,7 +1287,10 @@ function AnuncioAberto({ a, fechar, sessao, api, parceiro, de, ate, nosso, campa
   const marcado = a.criativo.marcacoes == null || /utm_content=\{\{ad\.id\}\}/.test(a.criativo.marcacoes)
   const video = [['3 s', m.video3s], ['25%', m.p25], ['50%', m.p50], ['75%', m.p75], ['95%', m.p95], ['100%', m.p100]] as const
   const maxV = Math.max(1, m.video3s)
-  const dias = (det?.porDia ?? []).map((d) => ({ dia: d.dia, gasto: d.gasto, meta: d.cadastros, nosso: 0 }))
+  // 22/12/2026: no anúncio de Compra, o resultado (e o gráfico, e as barras) é o depósito
+  const compra = a.resultado === 'compra', termo = termoDe(a, termoDoResultado(parceiro)), res = resultadoDe(a) ?? 0
+  const doTipo = (l: Quebra[]): Quebra[] => (compra ? l.map((q) => ({ ...q, cadastros: q.compras ?? 0 }) as Quebra) : l)
+  const dias = (det?.porDia ?? []).map((d) => ({ dia: d.dia, gasto: d.gasto, meta: compra ? d.compras ?? 0 : d.cadastros, nosso: 0 }))
   return (
     <div className="aa-gaveta-fundo" onMouseDown={fechar}>
       <aside className="aa-gaveta" role="dialog" aria-modal="true" aria-labelledby="aa-gaveta-titulo" onMouseDown={(e) => e.stopPropagation()}>
@@ -1305,8 +1314,8 @@ function AnuncioAberto({ a, fechar, sessao, api, parceiro, de, ate, nosso, campa
           <div><small>Custo por clique</small><b>{m.cpcLink ? brl(m.cpcLink) : '—'}</b></div>
           <div><small>Chegaram na página</small><b>{int(m.lpv)}</b></div>
           {/* 05/11/2026, noite: Resultado e custo só os do Gerenciador */}
-          <div className="destaque"><small>Resultados</small><b>{int(m.cadastros)}</b></div>
-          <div className="destaque"><small>Custo por resultado</small><b>{custo(m.gasto, m.cadastros)}</b></div>
+          <div className="destaque"><small>{termo.Varios}</small><b>{int(res)}</b></div>
+          <div className="destaque"><small>Custo por {termo.um}</small><b>{custo(m.gasto, res)}</b></div>
           <div><small>Engajamento</small><b>{int(m.engajamento)}</b></div>
         </div>
         <section>
@@ -1339,10 +1348,10 @@ function AnuncioAberto({ a, fechar, sessao, api, parceiro, de, ate, nosso, campa
         {!det && !erro && <p className="aa-vazio">Carregando o dia a dia…</p>}
         {det && (
           <>
-            <section><h4>Dia a dia</h4><GraficoDoDia dias={dias} origem="anuncios" soMeta termo={termoDoResultado(parceiro)} /></section>
+            <section><h4>Dia a dia</h4><GraficoDoDia dias={dias} origem="anuncios" soMeta termo={termo} /></section>
             <div className="aa-quebras dupla">
-              <Barras termo={termoDoResultado(parceiro)} titulo="Idade e gênero" linhas={det.idadeGenero} nome={(q) => `${q.age} · ${q.gender === 'male' ? 'Homens' : q.gender === 'female' ? 'Mulheres' : 'Outros'}`} />
-              <Barras termo={termoDoResultado(parceiro)} titulo="Onde apareceu" linhas={det.posicionamento} nome={(q) => `${PLATAFORMA[String(q.publisher_platform)] ?? q.publisher_platform} · ${POSICAO[String(q.platform_position)] ?? String(q.platform_position).replace(/_/g, ' ')}`} />
+              <Barras termo={termo} titulo="Idade e gênero" linhas={doTipo(det.idadeGenero)} nome={(q) => `${q.age} · ${q.gender === 'male' ? 'Homens' : q.gender === 'female' ? 'Mulheres' : 'Outros'}`} />
+              <Barras termo={termo} titulo="Onde apareceu" linhas={doTipo(det.posicionamento)} nome={(q) => `${PLATAFORMA[String(q.publisher_platform)] ?? q.publisher_platform} · ${POSICAO[String(q.platform_position)] ?? String(q.platform_position).replace(/_/g, ' ')}`} />
             </div>
           </>
         )}

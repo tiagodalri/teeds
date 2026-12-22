@@ -32,8 +32,10 @@ function Linha({ valores, ruimSobe = false, julgar = false }: { valores: Array<n
   )
 }
 
-export function NumerosDoPeriodo({ total, porDia, periodo, alertas, verAlertas, brl, int, termo = termoDoResultado('n') }: {
+export function NumerosDoPeriodo({ total, porDia, periodo, alertas, verAlertas, brl, int, termo = termoDoResultado('n'), temCompra = false }: {
   termo?: TermoDoResultado
+  /** 22/12/2026: há campanha de Compra; os depósitos ganham o cartão deles e os contatos passam a ter o nome */
+  temCompra?: boolean
   total: Metricas; porDia: Dia[]; periodo: string; alertas: number; verAlertas: () => void
   brl: (v: number) => string; int: (v: number) => string
 }) {
@@ -44,10 +46,12 @@ export function NumerosDoPeriodo({ total, porDia, periodo, alertas, verAlertas, 
   const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
   const varios = porDia.length > 1
   const dec = (v: number, c = 1) => v.toLocaleString('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: c })
-  const cartoes = [
+  const deps = total.compras ?? 0
+  const cartoes: Array<{ id: string; nome: string; valor: string; sub: string; linha: Array<number | null>; destaque?: boolean; julgar?: boolean; ruimSobe?: boolean }> = [
     { id: 'gasto', nome: 'Valor gasto', valor: brl(total.gasto), sub: varios ? `${brl(total.gasto / dias)} por dia em média` : 'no dia', linha: porDia.map((d) => d.gasto), destaque: true },
-    { id: 'res', nome: 'Resultados', valor: int(total.cadastros), sub: varios ? `${dec(total.cadastros / dias)} por dia em média` : `${total.cadastros === 1 ? termo.um : termo.varios} na Meta`, linha: porDia.map((d) => d.cadastros), julgar: true },
-    { id: 'custo', nome: 'Custo por resultado', valor: custo == null ? '—' : brl(custo), sub: melhor && varios ? `melhor dia: ${brl(melhor.v)} em ${ddmm(melhor.dia)}` : custo == null ? 'ainda sem resultado' : `o que cada ${termo.um} custou`, linha: custos, ruimSobe: true, julgar: true },
+    ...(temCompra ? [{ id: 'dep', nome: 'Depósitos', valor: int(deps), sub: deps ? `${brl(total.gasto / deps)} cada, sobre todo o gasto` : 'nenhum na Meta ainda', linha: porDia.map((d) => d.compras ?? 0), julgar: true }] : []),
+    { id: 'res', nome: temCompra ? termo.Varios : 'Resultados', valor: int(total.cadastros), sub: varios ? `${dec(total.cadastros / dias)} por dia em média` : `${total.cadastros === 1 ? termo.um : termo.varios} na Meta`, linha: porDia.map((d) => d.cadastros), julgar: true },
+    { id: 'custo', nome: temCompra ? `Custo por ${termo.um}` : 'Custo por resultado', valor: custo == null ? '—' : brl(custo), sub: melhor && varios ? `melhor dia: ${brl(melhor.v)} em ${ddmm(melhor.dia)}` : custo == null ? 'ainda sem resultado' : `o que cada ${termo.um} custou`, linha: custos, ruimSobe: true, julgar: true },
     { id: 'alcance', nome: 'Alcance', valor: int(total.alcance), sub: 'pessoas diferentes que viram', linha: porDia.map((d) => d.alcance) },
     { id: 'freq', nome: 'Frequência', valor: dec(total.frequencia, 2), sub: 'vezes que cada pessoa viu', linha: porDia.map((d) => d.frequencia), ruimSobe: true },
   ]
@@ -58,7 +62,7 @@ export function NumerosDoPeriodo({ total, porDia, periodo, alertas, verAlertas, 
         <span title="Números da Meta, iguais aos do Gerenciador: só quem veio dos anúncios. O filtro de origem da jornada não muda estes números."><b>Só anúncios · como no Gerenciador</b> · {periodo}</span>
         {alertas > 0 && <button type="button" onClick={verAlertas}><i aria-hidden="true" />{alertas === 1 ? '1 ponto pede atenção' : `${alertas} pontos pedem atenção`}</button>}
       </header>
-      <div className="np-cartoes">
+      <div className={`np-cartoes ${temCompra ? 'seis' : ''}`}>
         {cartoes.map((c) => (
           <div key={c.id} className={`np-cartao ${c.destaque ? 'destaque' : ''}`}>
             <small>{c.nome}</small>

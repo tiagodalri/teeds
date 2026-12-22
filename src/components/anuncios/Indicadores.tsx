@@ -13,7 +13,7 @@
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Anuncio, FunilDoBanco, Metricas } from '../../core/teeds/anuncios'
-import { termoDoResultado, type TermoDoResultado } from './termoDoResultado'
+import { DEPOSITO, resultadoDe, termoDe, termoDoResultado, type TermoDoResultado } from './termoDoResultado'
 
 export const brl = (v: number, casas = 2) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: casas, maximumFractionDigits: casas })
 export const int = (v: number) => Math.round(v).toLocaleString('pt-BR')
@@ -55,8 +55,10 @@ export const METRICAS: Metrica[] = [
   // 05/11/2026, noite (Tiago, com os prints do Gerenciador do Naor: "preciso que seja tipo um espelho do gerenciador";
   // "não temos que ter 2 números diferentes para o mesmo indicador, use apenas o do gerenciador oficial"):
   // o cadastro é só o Resultado do Gerenciador. A contagem própria da plataforma (pessoas únicas) saiu da aba.
-  { id: 'cadMeta', nome: 'Resultados', curto: 'Resultados', formato: 'int', dica: 'Registro concluído no site, o mesmo número do Gerenciador', valor: ({ a }) => a.m.cadastros },
-  { id: 'custoCadMeta', nome: 'Custo por resultado', curto: 'Custo/result.', formato: 'brl', menorMelhor: true, dica: 'O custo por resultado do Gerenciador', valor: ({ a }) => div(a.m.gasto, a.m.cadastros) },
+  { id: 'cadMeta', nome: 'Resultados', curto: 'Resultados', formato: 'int', dica: 'O resultado que cada conjunto busca, o mesmo número do Gerenciador: depósito na campanha de Compra, contato ou cadastro nas outras', valor: ({ a }) => resultadoDe(a) },
+  { id: 'custoCadMeta', nome: 'Custo por resultado', curto: 'Custo/result.', formato: 'brl', menorMelhor: true, dica: 'O custo por resultado do Gerenciador', valor: ({ a }) => div(a.m.gasto, resultadoDe(a) ?? 0) },
+  { id: 'compras', nome: 'Depósitos (Meta)', curto: 'Depósitos', formato: 'int', dica: 'O 1º depósito que a Meta ligou ao anúncio (evento Compra)', valor: ({ a }) => a.m.compras ?? 0 },
+  { id: 'custoCompra', nome: 'Custo por depósito', curto: 'R$/depósito', formato: 'brl', menorMelhor: true, valor: ({ a }) => div(a.m.gasto, a.m.compras ?? 0) },
   { id: 'conversaoPagina', nome: 'Página → cadastro', curto: 'Conv. pág.', formato: 'pct', dica: 'Cadastros (Meta) ÷ quem chegou na página', valor: ({ a }) => (a.m.lpv ? (a.m.cadastros / a.m.lpv) * 100 : null) },
   { id: 'questionario', nome: 'Inscrições completas', curto: 'Inscrições', formato: 'int', valor: ({ real }) => real?.questionario ?? 0 },
   { id: 'custoInscricao', nome: 'Custo por inscrição completa', curto: 'R$/inscr.', formato: 'brl', menorMelhor: true, valor: ({ a, real }) => div(a.m.gasto, real?.questionario ?? 0) },
@@ -97,7 +99,9 @@ export function somarLinhas(linhas: Linha[]): Linha {
   const real = { id: '', cadastros: 0, questionario: 0, notificacoes: 0, live: 0, liberados: 0 }
   for (const l of linhas) if (l.real) for (const k of ['cadastros', 'questionario', 'notificacoes', 'live', 'liberados'] as const) real[k] += l.real[k]
   const base = linhas[0].a
-  return { a: { ...base, m: t, criativo: { ...base.criativo, tipo: linhas.some((l) => l.a.criativo.tipo === 'video') ? 'video' : 'imagem' } }, real }
+  // contato com depósito não se somam: com os dois tipos na tabela, o total do resultado fica em branco (como no Gerenciador)
+  const tipos = new Set(linhas.map((l) => l.a.resultado))
+  return { a: { ...base, m: t, resultado: tipos.size > 1 ? 'misto' : base.resultado, criativo: { ...base.criativo, tipo: linhas.some((l) => l.a.criativo.tipo === 'video') ? 'video' : 'imagem' } }, real }
 }
 
 /* ------------------------------------------------------------------ custos do funil */
@@ -149,12 +153,17 @@ export function Custos({ atual, anterior, origem, termo = termoDoResultado('n') 
 
 export interface Regra { metrica: string; op: '>' | '<' | '='; valor: number }
 export interface FiltroSalvo { nome: string; regras: Regra[]; atalhos: string[] }
-export interface Contexto { custoCad: number | null; cpc: number | null; convPagina: number | null }
+export interface Contexto { custoCad: number | null; custoCompra: number | null; cpc: number | null; convPagina: number | null }
+
+/** A média com que o anúncio se compara: a do mesmo tipo de resultado (um depósito custa muito mais que um contato). */
+const mediaDe = (l: Linha, c: Contexto) => (l.a.resultado === 'compra' ? c.custoCompra : c.custoCad)
+/** Quanto pode gastar sem resultado antes de virar alerta: 1,5 vez a média do tipo (sem média, R$ 20 por contato e R$ 80 por depósito). */
+const tetoSemResultado = (l: Linha, c: Contexto) => (l.a.resultado === 'compra' ? Math.max(120, (c.custoCompra ?? 80) * 1.5) : Math.max(30, (c.custoCad ?? 20) * 1.5))
 
 export const ATALHOS: Array<{ id: string; nome: string; dica: string; passa: (l: Linha, c: Contexto) => boolean }> = [
-  { id: 'campeoes', nome: 'Campeões', dica: 'Custo por cadastro 20% abaixo da média, com 3 ou mais cadastros', passa: (l, c) => { const v = METRICA.get('custoCadMeta')!.valor(l); return v != null && c.custoCad != null && v <= c.custoCad * 0.8 && l.a.m.cadastros >= 3 } },
-  { id: 'sem-cadastro', nome: 'Gastando sem cadastro', dica: 'Já gastou 1,5 vez o custo médio por cadastro e não trouxe nenhum', passa: (l, c) => l.a.m.cadastros === 0 && l.a.m.gasto >= Math.max(30, (c.custoCad ?? 20) * 1.5) },
-  { id: 'caros', nome: 'Cadastro caro', dica: 'Custo por cadastro 30% acima da média', passa: (l, c) => { const v = METRICA.get('custoCadMeta')!.valor(l); return l.a.m.cadastros >= 3 && v != null && c.custoCad != null && v >= c.custoCad * 1.3 } },
+  { id: 'campeoes', nome: 'Campeões', dica: 'Custo por resultado 20% abaixo da média do mesmo tipo, com 3 ou mais resultados', passa: (l, c) => { const v = METRICA.get('custoCadMeta')!.valor(l); const md = mediaDe(l, c); return v != null && md != null && v <= md * 0.8 && (resultadoDe(l.a) ?? 0) >= 3 } },
+  { id: 'sem-cadastro', nome: 'Gastando sem resultado', dica: 'Já gastou 1,5 vez o custo médio por resultado e não trouxe nenhum', passa: (l, c) => resultadoDe(l.a) === 0 && l.a.m.gasto >= tetoSemResultado(l, c) },
+  { id: 'caros', nome: 'Resultado caro', dica: 'Custo por resultado 30% acima da média do mesmo tipo', passa: (l, c) => { const v = METRICA.get('custoCadMeta')!.valor(l); const md = mediaDe(l, c); return (resultadoDe(l.a) ?? 0) >= 3 && v != null && md != null && v >= md * 1.3 } },
   { id: 'fadiga', nome: 'Público cansado', dica: 'Frequência acima de 2,5', passa: ({ a }) => a.m.frequencia >= 2.5 },
   { id: 'gancho-fraco', nome: 'Gancho fraco', dica: 'Vídeo em que menos de 20% param para ver 3 s', passa: (l) => { const v = METRICA.get('gancho')!.valor(l); return v != null && l.a.m.impressoes >= 500 && v < 20 } },
   { id: 'clique-caro', nome: 'Clique caro', dica: 'CPC 40% acima da média', passa: ({ a }, c) => c.cpc != null && a.m.cpcLink > 0 && a.m.cpcLink >= c.cpc * 1.4 },
@@ -166,9 +175,13 @@ export const ATALHOS: Array<{ id: string; nome: string; dica: string; passa: (l:
 export const marcado = (l: Linha) => l.a.criativo.marcacoes == null || /utm_content=\{\{ad\.id\}\}/.test(l.a.criativo.marcacoes)
 export function contexto(linhas: Linha[]): Contexto {
   // 05/11/2026, noite: as médias com os Resultados do Gerenciador, de todos os anúncios (espelho do Gerenciador)
-  const gasto = linhas.reduce((s, l) => s + l.a.m.gasto, 0), cad = linhas.reduce((s, l) => s + l.a.m.cadastros, 0)
+  // 22/12/2026: cada tipo de resultado com a sua média
+  const deCompra = linhas.filter((l) => l.a.resultado === 'compra'), outras = linhas.filter((l) => l.a.resultado !== 'compra')
+  const soma = (ls: Linha[], v: (l: Linha) => number) => ls.reduce((s, l) => s + v(l), 0)
+  const gasto = soma(linhas, (l) => l.a.m.gasto), cad = soma(linhas, (l) => l.a.m.cadastros)
+  const cadOutras = soma(outras, (l) => l.a.m.cadastros), dep = soma(deCompra, (l) => l.a.m.compras ?? 0)
   const cliques = linhas.reduce((s, l) => s + l.a.m.cliquesLink, 0), lpv = linhas.reduce((s, l) => s + l.a.m.lpv, 0)
-  return { custoCad: cad >= 3 ? div(gasto, cad) : null, cpc: div(gasto, cliques), convPagina: lpv >= 50 ? (cad / lpv) * 100 : null }
+  return { custoCad: cadOutras >= 3 ? div(soma(outras, (l) => l.a.m.gasto), cadOutras) : null, custoCompra: dep >= 3 ? div(soma(deCompra, (l) => l.a.m.gasto), dep) : null, cpc: div(gasto, cliques), convPagina: lpv >= 50 ? (cad / lpv) * 100 : null }
 }
 
 /** `c`: as médias que valem para os atalhos (as de todos os anúncios, mesmo quando a tela mostra só uma situação). */
@@ -335,11 +348,11 @@ export function alertas(linhas: Linha[], total: Metricas | null, banco: FunilDoB
   }
   for (const l of linhas) {
     // 05/11/2026, noite: com os Resultados do Gerenciador
-    const custo = METRICA.get('custoCadMeta')!.valor(l), res = l.a.m.cadastros
-    if (res === 0 && l.a.m.gasto >= Math.max(30, (c.custoCad ?? 20) * 1.5) && l.a.status === 'ACTIVE')
-      lista.push({ tipo: 'critico', titulo: `Gastando sem resultado: ${l.a.nome}`, texto: `${brl(l.a.m.gasto)} investidos e nenhum resultado no Gerenciador. Considere pausar.` })
-    else if (custo != null && c.custoCad != null && custo <= c.custoCad * 0.7 && res >= 5 && linhas.filter((x) => x.a.m.cadastros > 0).length >= 2)
-      lista.push({ tipo: 'bom', titulo: `Campeão: ${l.a.nome}`, texto: `${brl(custo)} por resultado, ${pc((1 - custo / c.custoCad) * 100, 0)} abaixo da média. Bom candidato para receber mais verba.` })
+    const custo = METRICA.get('custoCadMeta')!.valor(l), res = resultadoDe(l.a) ?? 0, t = termoDe(l.a, termo), media = mediaDe(l, c)
+    if (res === 0 && l.a.m.gasto >= tetoSemResultado(l, c) && l.a.status === 'ACTIVE')
+      lista.push({ tipo: 'critico', titulo: `Gastando sem resultado: ${l.a.nome}`, texto: `${brl(l.a.m.gasto)} investidos e nenhum ${t.um} no Gerenciador. Considere pausar.` })
+    else if (custo != null && media != null && custo <= media * 0.7 && res >= 5 && linhas.filter((x) => x.a.resultado === l.a.resultado && (resultadoDe(x.a) ?? 0) > 0).length >= 2)
+      lista.push({ tipo: 'bom', titulo: `Campeão: ${l.a.nome}`, texto: `${brl(custo)} por ${t.um}, ${pc((1 - custo / media) * 100, 0)} abaixo da média. Bom candidato para receber mais verba.` })
     if (l.a.status === 'ACTIVE' && l.a.criativo.marcacoes != null && !/utm_content=\{\{ad\.id\}\}/.test(l.a.criativo.marcacoes))
       lista.push({ tipo: 'atencao', titulo: `Sem marcação: ${l.a.nome}`, texto: `O link não tem utm_content={{ad.id}}. Os ${termo.varios} dele contam (são os da Meta), mas a plataforma não consegue seguir essas pessoas até o depósito.` })
   }
@@ -400,12 +413,14 @@ export function Relatorio({ fechar, periodo, total, banco, linhas, colunas, list
   }, [fechar])
   const g = total?.gasto ?? 0
   const custoDe = (n: number | undefined | null) => (n ? brl(g / n) : '—')
-  const ordenados = [...linhas].filter((l) => l.a.m.cadastros > 0).sort((a, b) => (METRICA.get('custoCadMeta')!.valor(a) ?? 1e9) - (METRICA.get('custoCadMeta')!.valor(b) ?? 1e9))
+  // depósito primeiro (é o que vale mais); dentro de cada tipo, o mais barato
+  const ordenados = [...linhas].filter((l) => (resultadoDe(l.a) ?? 0) > 0).sort((a, b) => Number(b.a.resultado === 'compra') - Number(a.a.resultado === 'compra') || (METRICA.get('custoCadMeta')!.valor(a) ?? 1e9) - (METRICA.get('custoCadMeta')!.valor(b) ?? 1e9))
   // 05/11/2026, noite: o relatório espelha o Gerenciador (Resultados e Custo por resultado), sem outra contagem de cadastro
   const cadMeta = total?.cadastros ?? 0
   const linhasDoTexto = [
     `*Relatório de anúncios · GlobalFly /n*`, `Período: ${periodo}`, '',
     `Valor gasto: ${brl(g)}`, `Resultados (Registro concluído): ${int(cadMeta)} · custo por resultado ${custoDe(cadMeta)}`,
+    ...(total?.compras ? [`Depósitos (Meta): ${int(total.compras)} · ${custoDe(total.compras)} cada`] : []),
     `Alcance: ${int(total?.alcance ?? 0)} · frequência ${dec(total?.frequencia ?? 0)} · impressões ${int(total?.impressoes ?? 0)}`,
     `Cliques no link: ${int(total?.cliquesLink ?? 0)} (CTR ${pc(total?.ctrLink ?? 0)}) · CPC ${brl(total?.cpcLink ?? 0)}`,
     `Chegaram na página: ${int(total?.lpv ?? 0)} · ${custoDe(total?.lpv)} cada`,
@@ -413,7 +428,7 @@ export function Relatorio({ fechar, periodo, total, banco, linhas, colunas, list
     `Inscrições completas: ${int(banco?.questionario ?? 0)} · ${custoDe(banco?.questionario)} cada`,
     `Notificações ativadas: ${int(banco?.notificacoes ?? 0)}`,
     `Assistiram à live: ${int(banco?.live ?? 0)} · GF Member: ${int(banco?.liberados ?? 0)}`,
-    ...(ordenados.length ? ['', '*Melhores anúncios (custo por resultado)*', ...ordenados.slice(0, 3).map((l, i) => `${i + 1}. ${l.a.nome}: ${formatar('brl', METRICA.get('custoCadMeta')!.valor(l))} · ${int(l.a.m.cadastros)} resultados`)] : []),
+    ...(ordenados.length ? ['', '*Melhores anúncios (custo por resultado)*', ...ordenados.slice(0, 3).map((l, i) => `${i + 1}. ${l.a.nome}: ${formatar('brl', METRICA.get('custoCadMeta')!.valor(l))} · ${int(resultadoDe(l.a) ?? 0)} ${l.a.resultado === 'compra' ? DEPOSITO.varios : 'resultados'}`)] : []),
     ...(lista.length ? ['', '*Pontos de atenção*', ...lista.filter((a) => a.tipo !== 'bom').slice(0, 5).map((a) => `• ${a.titulo}`)] : []),
   ]
   const texto = linhasDoTexto.join('\n')

@@ -63,9 +63,18 @@ export function ListaNaMeta({ lista, doWhats }: { lista: AnuncioDoFunil[]; doWha
       <span className="fnm-nome"><b title={a.conjunto || a.nome}>{a.conjunto || a.nome}</b>
         <small>{a.orcDia ? `${reais(a.orcDia)}/dia` : 'sem orçamento por dia'}{a.campanha ? ` · ${a.campanha.replace(/^GF \| [^|]+\| /, '')}` : ''}</small></span>
       <span className="fnm-num"><b>{reais(g)}</b>
-        <small>{INT(cl)} {cl === 1 ? 'clique' : 'cliques'} · {INT(cv)} {doWhats ? (cv === 1 ? 'conversa' : 'conversas') : cv === 1 ? 'cadastro' : 'cadastros'}{cv ? ` · ${reais(g / cv)} cada` : ''}</small></span>
+        <small>{INT(cl)} {cl === 1 ? 'clique' : 'cliques'} · {INT(cv)} {doWhats ? (cv === 1 ? 'conversa' : 'conversas') : cv === 1 ? 'cadastro' : 'cadastros'}{cv ? ` · ${reais(g / cv)} cada` : ''}</small>
+        {a.compra && <small className="fnm-dep">{depositos([a])}</small>}</span>
     </li>
   })}</ul>
+}
+
+/** 22/12/2026 (Tiago: "mostrar depósitos na campanha de Compra"): o que a campanha de Compra trouxe; nada quando não há conjunto de Compra. */
+const depositos = (lista: AnuncioDoFunil[]) => {
+  const c = lista.filter((a) => a.compra)
+  if (!c.length) return null
+  const n = c.reduce((s, a) => s + (a.m.compras ?? 0), 0), g = c.reduce((s, a) => s + (a.m.gasto ?? 0), 0)
+  return `${INT(n)} ${n === 1 ? 'depósito' : 'depósitos'}${n ? ` · ${reais(g / n)} cada` : ''}`
 }
 
 const hora = (iso?: string | null) => (iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '')
@@ -107,6 +116,7 @@ export function NaMetaAgora({ anuncios, detalhes, pixels, aoAbrir }: {
             <span className="fnm-nome"><b>{g.b.titulo}</b>
               <SeloNaMeta lista={g.lista} curto />
               <small>{vivosDele.length} {vivosDele.length === 1 ? 'conjunto' : 'conjuntos'} · {reais(orcamentoDoDia(g.lista))}/dia · {INT(cl)} {cl === 1 ? 'clique' : 'cliques'} · {INT(cv)} {doWhats ? 'no WhatsApp' : cv === 1 ? 'cadastro' : 'cadastros'}</small>
+              {depositos(g.lista) && <small className="fnm-dep">Campanha de Compra: {depositos(g.lista)}</small>}
               <i className="fnm-barra" style={{ width: `${Math.max(4, (gasto / maior) * 100)}%` }} aria-hidden="true" />
             </span>
             <span className="fnm-num"><b>{reais(gasto)}</b><small>{cv ? `${reais(gasto / cv)} por ${doWhats ? 'conversa' : 'cadastro'}` : cl ? `${reais(gasto / cl)} por clique` : 'sem clique ainda'}</small></span>

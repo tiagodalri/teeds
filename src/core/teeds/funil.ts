@@ -82,6 +82,8 @@ export const normalizarAssunto = (s: string) => s.normalize('NFD').replace(/[\u0
 export interface AnuncioDoFunil {
   id: string; nome: string; m: Record<string, number>; bruto?: Anuncio
   status: string; noAr: boolean; conjuntoId: string; conjunto: string; orcDia: number; campanha: string
+  /** 22/12/2026: o conjunto otimiza para Compra; o resultado dele é o 1º depósito (m.compras) */
+  compra: boolean
 }
 
 export interface DetalhesDoFunil {
@@ -510,7 +512,7 @@ export function funilDoBanco(sessao: SessaoTeeds, marca: string = MARCA.id): Fun
             id: String(a.id), nome: String(a.nome ?? ''), m: comWpp(String(a.id), a.m ?? {}), bruto: a?.criativo ? a as Anuncio : undefined,
             // a função antiga não mandava `noAr`: aí vale só o ativo
             status, noAr: typeof a.noAr === 'boolean' ? a.noAr : status === 'ACTIVE',
-            conjuntoId: String(a.conjuntoId ?? ''), conjunto: String(cj?.nome ?? ''), orcDia: Number(cj?.orcDia) || Number(cp?.orcDia) || 0, campanha: String(cp?.nome ?? ''),
+            conjuntoId: String(a.conjuntoId ?? ''), conjunto: String(cj?.nome ?? ''), orcDia: Number(cj?.orcDia) || Number(cp?.orcDia) || 0, campanha: String(cp?.nome ?? ''), compra: a.resultado === 'compra',
           }
         }) : [],
         metaEm: typeof meta?.em === 'string' ? meta.em : null,
