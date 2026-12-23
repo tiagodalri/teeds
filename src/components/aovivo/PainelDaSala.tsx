@@ -12,7 +12,7 @@ import { simulacaoAgora, useSimulacaoParte } from '../../core/live/simulacao'
 import {
   definirFontesDoPalco, informarProgramaDoTreino, informarTelaDoTreino, ligarTelasDoTreino, porTelaNoAr, usarEstudioNoTreino, useTreinoParte,
 } from '../../core/live/treino'
-import { PalcoDoTreino } from './PlayerDoTreino'
+import { PalcoDoTreino, SomDaCentral } from './PlayerDoTreino'
 import { enviarArquivoDaLive, ligarSincroniaDasTelas, type EstadoDaNuvem } from '../../core/live/estudio/nuvem'
 import { sessaoGuardada } from '../../core/teeds/conta'
 import type { SessaoTeeds } from '../../core/teeds/conta'
@@ -557,7 +557,7 @@ export const PainelDaSala = memo(function PainelDaSala({ sessao = null }: { sess
 
       <figure className={`ps-monitor ${sala.ativa ? 'no-ar' : ''} ${tr.coApresentando || tr.grade ? 'ps-monitor-palco' : ''}`}>
         {/* na live com outros administradores: o que os alunos veem (o palco lado a lado ou a imagem do dono) */}
-        {tr.coApresentando || tr.grade ? <div className="ps-monitor-area"><PalcoDoTreino /></div> : <Monitor pronto={e.pronto} />}
+        {tr.coApresentando || tr.grade ? <div className="ps-monitor-area"><PalcoDoTreino filhos={<SomDaCentral />} /></div> : <Monitor pronto={e.pronto} />}
         {entrando && <span key={entrando} className="ps-monitor-troca" aria-hidden style={{ animationDuration: `${e.config.duracaoMs}ms` }} />}
         <span className="ps-selo"><i aria-hidden />{sala.ativa ? 'No ar' : 'Prévia'} · {noAr?.nome}</span>
         {e.somBloqueado && <button type="button" className="ps-som" onClick={() => void liberarSom()}>Clique para liberar o som</button>}

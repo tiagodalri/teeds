@@ -34,6 +34,7 @@ import {
   type ComandoDaSimulacao, type EstadoDaSimulacao, type MensagemSimulada, type Momento,
 } from './simulacao'
 import { marcarTreinoAtivo } from './presenca'
+import { religarSomDoTreino } from './volumeDoTreino'
 import { marcarEmUso } from '../atualizacaoSegura'
 import { aplicarFundo, fundoGuardado, guardarFundo, prepararFundo, type EscolhaDeFundo } from './fundos'
 import { vitrine } from '../teeds/parceiro'
@@ -506,6 +507,8 @@ export function fixarParaTodos(chave: string | null): void {
 /** Entra no palco da live que outro administrador comanda (câmera, microfone e tela vão junto). */
 export function entrarNoPalco(): void {
   if (!estado.apresentador || !estado.coApresentando) return
+  // subir no palco é para conversar: um "sem som" guardado de antes não pode deixar a pessoa sem ouvir a equipe
+  religarSomDoTreino()
   mudar({ noPalco: true })
   atualizarSala()
 }

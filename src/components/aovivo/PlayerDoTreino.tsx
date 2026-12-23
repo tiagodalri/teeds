@@ -9,7 +9,7 @@ import { falarComoApresentador, useSimulacao, type MensagemSimulada } from '../.
 import { Icone, abrirPorCima, podeAbrirPorCima, useCelular, useLargo } from './AoVivo'
 import './aovivo.css'
 import { naPagina as emPxDaPagina } from '../../core/escala'
-import { alternarMudoDoTreino, definirVolumeDoTreino, useVolumeDoTreino, volumeAjustavel } from '../../core/live/volumeDoTreino'
+import { alternarMudoDoTreino, definirVolumeDoTreino, religarSomDoTreino, useVolumeDoTreino, volumeAjustavel } from '../../core/live/volumeDoTreino'
 import { FAMILIA_GF } from '../../marca'
 import { PalcoLadoALado } from './PalcoLadoALado'
 import { BotaoDeEmoji, PainelDeEmoji, useEmojiNoCampo } from '../emoji/SeletorDeEmoji'
@@ -65,7 +65,8 @@ function AudioDaFaixa({ faixa, abafar = false }: { faixa: Track; abafar?: boolea
   const ref = useRef<HTMLAudioElement>(null)
   const { nivel, mudo } = useVolumeDoTreino()
   // a voz de outro administrador abaixa (sem sumir) enquanto esta pessoa fala no palco: evita microfonia e eco
-  const alvo = abafar ? nivel * 0.18 : nivel
+  // 23/12/2026: de 18% para 50%: com um microfone que capta barulho, a voz do outro ficava quase inaudível o tempo todo
+  const alvo = abafar ? nivel * 0.5 : nivel
   useEffect(() => { const el = ref.current; if (!el) return; faixa.attach(el); return () => { faixa.detach(el) } }, [faixa])
   // o volume escolhido por quem assiste (26/11/2026); reaplicado a cada troca de faixa
   useEffect(() => {
@@ -109,6 +110,22 @@ export function ControleDeVolume({ barra = true, className = '' }: { barra?: boo
           onPointerDown={(e) => e.stopPropagation()} />
       )}
     </div>
+  )
+}
+
+/**
+ * O som de quem acompanha a live pela Central (23/12/2026). O Naor não ouvia o Victor: o "sem som"
+ * escolhido um dia como aluno fica guardado, valia também na Central e lá não havia botão para voltar.
+ */
+export function SomDaCentral() {
+  const t = useTreinoNaTela()
+  const { nivel, mudo } = useVolumeDoTreino()
+  if (!FAMILIA_GF) return null
+  return (
+    <>
+      <div className="av-botoes-palco pos-inf-dir" style={{ opacity: 1 }}><ControleDeVolume className="tr-volume-palco" /></div>
+      {(mudo || nivel === 0) && !t.somBloqueado && <button type="button" className="av-som" onClick={religarSomDoTreino}>Você está sem som. Clique para ouvir</button>}
+    </>
   )
 }
 
