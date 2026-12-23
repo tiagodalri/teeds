@@ -62,7 +62,7 @@ export function janelaDaMeta(h: Horizonte, agora = Date.now()) {
 }
 
 /** O horizonte que combina com o período escolhido no topo. */
-export const horizonteDoPeriodo = (a: AtalhoDoPeriodo): Horizonte => (a === '7' ? 'semana' : a === '30' || a === 'mes' ? 'mes' : 'dia')
+export const horizonteDoPeriodo = (a: AtalhoDoPeriodo): Horizonte => (a === '7' ? 'semana' : a === '30' || a === 'mes' || a === 'mes-passado' ? 'mes' : 'dia')
 
 const usd = (v: number) => dinheiro(Number(v) || 0, 'USD')
 /** "1.500,50" ou "1500.5" → 1500.5; vazio → null. */

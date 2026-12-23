@@ -37,7 +37,7 @@ export async function lerPeriodo(sessao: SessaoTeeds, marca: string, parceiro: s
   return r.json()
 }
 
-export type AtalhoDoPeriodo = 'agora' | 'hoje' | 'ontem' | '7' | '30' | 'mes' | 'personalizado'
+export type AtalhoDoPeriodo = 'agora' | 'hoje' | 'ontem' | '7' | '30' | 'mes' | 'mes-passado' | 'personalizado'
 export interface PeriodoDaVisao {
   atalho: AtalhoDoPeriodo
   /** Só no Personalizado: 'aaaa-mm-dd' e 'hh:mm', em Brasília. O minuto do fim entra inteiro. */
@@ -95,6 +95,12 @@ export function janelaDoPeriodo(p: PeriodoDaVisao, agora = Date.now()): JanelaDo
       const de = `${hoje.slice(0, 8)}01`, mes = MESES[Number(hoje.slice(5, 7)) - 1]
       return { de: ini(de), ate: agora, aoVivo: true, rotulo: `${mes}, de ${ddmm(de)} a ${ddmm(hoje)}`, curto: mes }
     }
+    // 23/12/2026 (Tiago: "um filtro do mês passado também"): do dia 1º ao último dia do mês anterior, fechado
+    case 'mes-passado': {
+      const fim = `${hoje.slice(0, 8)}01`, ultimo = somarDias(fim, -1), de = `${ultimo.slice(0, 8)}01`
+      const mes = MESES[Number(ultimo.slice(5, 7)) - 1]
+      return { de: ini(de), ate: ini(fim), aoVivo: false, rotulo: `${mes}, de ${ddmm(de)} a ${ddmm(ultimo)}`, curto: mes }
+    }
     case 'personalizado': {
       const dDe = p.de || somarDias(hoje, -6), dAte = p.ate || hoje
       let a = instanteEmBrasilia(dDe, p.horaDe || '00:00')
@@ -108,7 +114,7 @@ export function janelaDoPeriodo(p: PeriodoDaVisao, agora = Date.now()): JanelaDo
 }
 
 const ATALHOS: Array<[AtalhoDoPeriodo, string]> = [
-  ['agora', 'Agora'], ['hoje', 'Hoje'], ['ontem', 'Ontem'], ['7', '7 dias'], ['30', '30 dias'], ['mes', 'Este mês'], ['personalizado', 'Personalizado'],
+  ['agora', 'Agora'], ['hoje', 'Hoje'], ['ontem', 'Ontem'], ['7', '7 dias'], ['30', '30 dias'], ['mes', 'Este mês'], ['mes-passado', 'Mês passado'], ['personalizado', 'Personalizado'],
 ]
 
 export function SeletorDePeriodo({ valor, onTrocar, janela }: {
