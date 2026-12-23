@@ -19,9 +19,14 @@ interface Ficha {
   id: string; nome: string | null; foto: string | null; desde: string | null; plano: string | null
   cidade: string; uf: string; saldo: number | null; moeda: string
   markupTotal: number; markupLive: number; opsLive: number; ultimaOp: string | null
+  /** 23/12/2026 (Tiago: "resultado desde que entrou, quanto já depositou, quanto já sacou, resultado NA LIVE"). */
+  resultadoTotal: number; resultadoLive: number; opsTotal: number; depositado: number; sacado: number; depositos: number
 }
 
 const dinheiro = (v: number, moeda = 'USD') => v.toLocaleString('pt-BR', { style: 'currency', currency: moeda || 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 })
+/** Com sinal: "+US$ 12,40" / "−US$ 3,10". */
+const comSinal = (v: number, moeda = 'USD') => `${v > 0.004 ? '+' : v < -0.004 ? '−' : ''}${dinheiro(Math.abs(v), moeda)}`
+const tom = (v: number) => (v > 0.004 ? 'ganho' : v < -0.004 ? 'perda' : '')
 const iniciais = (nome: string) => nome.trim().split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase() ?? '').join('') || '?'
 function haQuanto(iso: string | null): string {
   if (!iso) return '—'
@@ -55,6 +60,8 @@ async function lerFichas(ids: string[], desde: number): Promise<Ficha[]> {
     id: String(l.id), nome: (l.nome as string) ?? null, foto: (l.foto as string) ?? null, desde: (l.desde as string) ?? null, plano: (l.plano as string) ?? null,
     cidade: String(l.cidade ?? ''), uf: String(l.uf ?? ''), saldo: l.saldo === null || l.saldo === undefined ? null : n(l.saldo), moeda: String(l.moeda ?? 'USD'),
     markupTotal: n(l.markup_total), markupLive: n(l.markup_live), opsLive: n(l.ops_live), ultimaOp: (l.ultima_op as string) ?? null,
+    resultadoTotal: n(l.resultado_total), resultadoLive: n(l.resultado_live), opsTotal: n(l.ops_total),
+    depositado: n(l.depositado), sacado: n(l.sacado), depositos: n(l.depositos),
   }))
 }
 
@@ -180,9 +187,26 @@ function Cartao({ nome, f, noAr, abrir }: { nome: string; f: Ficha | undefined; 
           <span>Desde que entrou</span>
         </div>
       </div>
-      <p className="ml-rodape">
+      <div className="ml-markups ml-resultados">
+        <div className={`ml-res ${f && noAr ? tom(f.resultadoLive) : ''}`} title="Ganhos menos perdas das operações em conta real desde que a live começou">
+          <small>Resultado nesta live</small>
+          <b className="cv-num">{!noAr ? '—' : f ? comSinal(f.resultadoLive) : '…'}</b>
+          <span>{!noAr ? 'Live fora do ar' : 'Conta real'}</span>
+        </div>
+        <div className={`ml-res ${f ? tom(f.resultadoTotal) : ''}`} title="Ganhos menos perdas de todas as operações em conta real, desde que entrou">
+          <small>Resultado desde que entrou</small>
+          <b className="cv-num">{f ? comSinal(f.resultadoTotal) : '…'}</b>
+          <span>{f ? `${f.opsTotal.toLocaleString('pt-BR')} ${f.opsTotal === 1 ? 'operação' : 'operações'}` : ''}</span>
+        </div>
+      </div>
+      <p className="ml-dinheiro" title="Depósitos e saques da conta real na Deriv (atualizados de 6 em 6 horas)">
+        <span>Depositou <b className="cv-num">{f ? dinheiro(f.depositado) : '…'}</b></span>
+        <span>Sacou <b className="cv-num">{f ? dinheiro(f.sacado) : '…'}</b></span>
         <span>Saldo <b className="cv-num">{f ? (f.saldo === null ? 'Sem conta real' : dinheiro(f.saldo, f.moeda)) : '…'}</b></span>
+      </p>
+      <p className="ml-rodape">
         <span title={f ? tempoDeCasa(f.desde) : undefined}>Membro desde <b>{f ? haQuanto(f.desde) : '…'}</b></span>
+        {f && f.depositos > 0 && <span>{f.depositos} {f.depositos === 1 ? 'depósito' : 'depósitos'}</span>}
       </p>
     </li>
   )
@@ -194,7 +218,7 @@ export function MembrosDaLive({ fechar }: { fechar: () => void }) {
   const inicio = useInicioDaLive()
   const { fichas, erro, lendo } = useFichas(true, inicio)
   const [busca, setBusca] = useState('')
-  const [ordem, setOrdem] = useState<'live' | 'saldo' | 'total' | 'nome'>('live')
+  const [ordem, setOrdem] = useState<'live' | 'saldo' | 'total' | 'nome' | 'res-live' | 'res-live-pior' | 'res-total' | 'depositou'>('live')
   // a ficha completa de um membro (clique no cartão)
   const [aberta, setAberta] = useState<string | null>(null)
   const abertaRef = useRef<string | null>(null)
@@ -212,7 +236,9 @@ export function MembrosDaLive({ fechar }: { fechar: () => void }) {
     .sort((a, b) => {
       const fa = a.f, fb = b.f
       if (ordem === 'nome') return (fa?.nome ?? a.m.nome).localeCompare(fb?.nome ?? b.m.nome, 'pt-BR')
-      const v = (f: Ficha | undefined) => (!f ? -1 : ordem === 'live' ? f.markupLive : ordem === 'saldo' ? (f.saldo ?? -1) : f.markupTotal)
+      const v = (f: Ficha | undefined) => (!f ? -Infinity : ordem === 'live' ? f.markupLive : ordem === 'saldo' ? (f.saldo ?? -1)
+        : ordem === 'res-live' ? f.resultadoLive : ordem === 'res-live-pior' ? -f.resultadoLive : ordem === 'res-total' ? f.resultadoTotal
+        : ordem === 'depositou' ? f.depositado : f.markupTotal)
       // empate (todos zerados no começo da live): quem mais gerou no total vem antes
       return v(fb) - v(fa) || (fb?.markupTotal ?? -1) - (fa?.markupTotal ?? -1)
     })
@@ -247,6 +273,10 @@ export function MembrosDaLive({ fechar }: { fechar: () => void }) {
             <option value="live">Mais markup na live</option>
             <option value="saldo">Maior saldo</option>
             <option value="total">Mais markup total do cliente</option>
+            <option value="res-live">Melhor resultado na live</option>
+            <option value="res-live-pior">Pior resultado na live</option>
+            <option value="res-total">Melhor resultado desde que entrou</option>
+            <option value="depositou">Mais depositou</option>
             <option value="nome">Nome (A a Z)</option>
           </select>
         </div>
@@ -292,6 +322,8 @@ function FichaAberta({ id, nome, f, noAr, voltar, fechar }: { id: string; nome: 
         <div className="ml-nesta-numeros">
           <div className="ouro"><small>Markup nesta live</small><b className="cv-num">{f ? dinheiro(f.markupLive) : '…'}</b><span>{f && noAr ? `${f.opsLive} ${f.opsLive === 1 ? 'operação real' : 'operações reais'}` : 'conta real'}</span></div>
           <div><small>Saldo real</small><b className="cv-num">{f ? (f.saldo === null ? '—' : dinheiro(f.saldo, f.moeda)) : '…'}</b><span>agora</span></div>
+          <div className={f && noAr ? tom(f.resultadoLive) : ''}><small>Resultado nesta live</small><b className="cv-num">{!noAr ? '—' : f ? comSinal(f.resultadoLive) : '…'}</b><span>conta real</span></div>
+          <div className={f ? tom(f.resultadoTotal) : ''}><small>Resultado desde que entrou</small><b className="cv-num">{f ? comSinal(f.resultadoTotal) : '…'}</b><span>{f ? `depositou ${dinheiro(f.depositado)} · sacou ${dinheiro(f.sacado)}` : ''}</span></div>
         </div>
       </section>
       <div className="ml-ficha-rolagem">

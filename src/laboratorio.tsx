@@ -1222,6 +1222,8 @@ function LabCentral() {
         void import('./components/aovivo/MembrosDaLive').then(({ simularFichas }) => simularFichas(gente.map(([id, nome, cidade, uf, saldo, total, live, ops], i) => ({
           id, nome, foto: null, desde: new Date(Date.now() - (i + 1) * 97 * 864e5).toISOString(), plano: 'treino', cidade, uf, saldo, moeda: 'USD',
           markupTotal: total, markupLive: live, opsLive: ops, ultimaOp: i % 2 ? null : new Date().toISOString(),
+          resultadoTotal: [-412.3, 128.9, 0, -2140.75][i], resultadoLive: [-18.4, 6.25, 0, 34.1][i], opsTotal: [312, 88, 0, 1904][i],
+          depositado: [1700, 120, 0, 7500][i], sacado: [0, 160, 0, 40][i], depositos: [3, 1, 0, 6][i],
         }))))
         // o placar do topo: o markup sobe aos pulos a cada poucos segundos (27/11/2026)
         let mk = 12.37, ent = 410, nOps = 31
