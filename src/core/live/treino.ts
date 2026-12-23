@@ -352,6 +352,8 @@ function atualizarSala() {
   const audios: Track[] = []
   /** As vozes da equipe que esta pessoa ouve direto (abaixam quando ela fala, contra microfonia). */
   const daEquipe: Track[] = []
+  /** O som da live de quem comanda (reserva para quem está no palco, se a voz direta dele não chegar). */
+  let somDaLive: Track | null = null
   for (const pub of quemTransmite?.trackPublications.values() ?? []) {
     const t = pub.track
     if (!t || pub.isMuted || ehDoPalco(pub.trackName)) continue
@@ -359,7 +361,10 @@ function atualizarSala() {
     else if (pub.source === Track.Source.Camera) camera = t
     // o som da live: quem assiste ouve; o admin que acompanha pela Central também (fora do palco, como um aluno);
     // no palco, ele ouve a voz do dono direto (o som da live traria a voz dele mesmo de volta)
-    else if (t.kind === Track.Kind.Audio && (!estado.apresentador || (!!donoAdmin && !estado.noPalco))) audios.push(t)
+    else if (t.kind === Track.Kind.Audio) {
+      if (!estado.apresentador || (!!donoAdmin && !estado.noPalco)) audios.push(t)
+      else if (donoAdmin) somDaLive = t
+    }
   }
   // ----- o palco: quem está com câmera, tela ou microfone junto do dono
   const conversa = souDono ? conversaLocal : estado.conversa
@@ -407,6 +412,12 @@ function atualizarSala() {
       const comoAluno = !estado.apresentador || (!souDono && !estado.noPalco)
       if (comoAluno ? quer && conversa && !micDoDono : quer) { audios.push(t); if (!comoAluno) daEquipe.push(t) }
     }
+  }
+  // 22/12/2026: o Naor entrou no palco e não ouvia o Victor. Quem comanda só manda a voz direta depois que o
+  // convidado publica algo; até lá (ou se ela falhar), quem está no palco ouve o som da live, nunca silêncio.
+  if (somDaLive) {
+    const voz = [...(donoAdmin?.trackPublications.values() ?? [])].find((x) => x.trackName === 'palco-mic')
+    if (!voz || (!voz.track && !voz.isMuted)) { audios.push(somDaLive); daEquipe.push(somDaLive) }
   }
   if (estado.apresentador && souDono) anotarPresencas(pessoas)
   mudar({
