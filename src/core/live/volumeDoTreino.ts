@@ -46,6 +46,11 @@ export function alternarMudoDoTreino() {
   trocar({ nivel: voltando && estado.nivel === 0 ? 0.6 : estado.nivel, mudo: !voltando })
 }
 
+/** Religa o som se ele estava tirado ou em zero (o "sem som" fica guardado e vale também na Central). */
+export function religarSomDoTreino() {
+  if (estado.mudo || estado.nivel === 0) trocar({ nivel: estado.nivel || 1, mudo: false })
+}
+
 /** O navegador deixa a página mudar o volume? (iOS não deixa: `volume` é só leitura lá.) */
 export const volumeAjustavel = (() => {
   if (typeof document === 'undefined') return true

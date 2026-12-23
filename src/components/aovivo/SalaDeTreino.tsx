@@ -18,7 +18,7 @@ import {
   alternarFonte, cantoDoTreino, cantoNoTreino, outroNoAr, definirVitrinesDoTreino, entrarNoTreino, linkDoTeste, voltarATreinar, prepararSalaDoAdmin, sairDoTreino,
   trocarFundoDoTreino, trocarTeste, useTreino, entrarNoPalco, sairDoPalco, nomeDaEquipe, type EstadoDoTreino,
 } from '../../core/live/treino'
-import { PalcoDoTreino, VisaoDoTreinoProvider, type VisaoDeAluno } from './PlayerDoTreino'
+import { PalcoDoTreino, SomDaCentral, VisaoDoTreinoProvider, type VisaoDeAluno } from './PlayerDoTreino'
 import { AssistirTreino } from './AssistirTreino'
 import { MembrosDaLive } from './MembrosDaLive'
 import { PlacarDaLive } from './PlacarDaLive'
@@ -762,7 +762,7 @@ export function SalaDeTreino({ apresentador, aoSair, sessao = null }: { apresent
         {controles}
 
         <div className="cv-centro">
-          {!comEstudio && (tr.coApresentando || tr.grade) && <div className="cv-palco-equipe"><PalcoDoTreino /></div>}
+          {!comEstudio && (tr.coApresentando || tr.grade) && <div className="cv-palco-equipe"><PalcoDoTreino filhos={<SomDaCentral />} /></div>}
           {!comEstudio && !(tr.coApresentando || tr.grade) && <div className="av-palco cv-palco">
             {tela && ocultarTela ? (
               <div className="av-previa-oculta">
