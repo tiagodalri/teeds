@@ -70,3 +70,7 @@ begin
   from cli left join soma on soma.user_id = cli.user_id left join saldo on saldo.user_id = cli.user_id left join mov on mov.user_id = cli.user_id;
   return r;
 end $function$;
+
+-- 23/12/2026, depois (Tiago: "acrescente também redepósitos"): o CTE mov passou a numerar os depósitos de cada
+-- pessoa (row_number por user_id e tipo, pela data) e a devolver 'redepositos' (depósitos depois do 1º) e
+-- 'redepositado' (a soma deles). Aplicado no banco como migração fichas_da_live_redepositos.
