@@ -304,7 +304,8 @@ export async function ligarCaptura(f: Fonte): Promise<void> {
         ...(comSom ? { systemAudio: 'include' } : {}),
       } as unknown as DisplayMediaStreamOptions)
     } else if (f.tipo === 'camera') {
-      stream = await md.getUserMedia({ video: { ...aparelho, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 30 } } })
+      // 22/12/2026: câmera em 720p (em 1080p pesava no computador de quem apresenta)
+      stream = await md.getUserMedia({ video: { ...aparelho, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } } })
     } else {
       // 'all': tira do microfone tudo o que sai na caixa de som, não só a voz da sala (navegador antigo entende como ligado)
       stream = await md.getUserMedia({ audio: { ...aparelho, echoCancellation: { ideal: 'all' } as unknown as boolean, noiseSuppression: true, autoGainControl: true } })

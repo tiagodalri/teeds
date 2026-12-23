@@ -549,7 +549,7 @@ async function sincronizarPalcoAgora(): Promise<void> {
     doPalco[qual] = { local, bruta }
     const source = qual === 'tela' ? Track.Source.ScreenShare : qual === 'camera' ? Track.Source.Camera : Track.Source.Microphone
     try {
-      await r.localParticipant.publishTrack(local, { name: `palco-${qual}`, source, ...(qual === 'tela' ? TELA_FLUIDA : {}) })
+      await r.localParticipant.publishTrack(local, { name: `palco-${qual}`, source, ...(qual === 'tela' ? TELA_FLUIDA : qual === 'camera' ? { videoEncoding: { maxBitrate: 900_000, maxFramerate: 24 } } : {}) })
       if (qual === 'mic' && f.micMudo) await local.mute()
     } catch { if (doPalco[qual]?.local === local) delete doPalco[qual] }
   }
