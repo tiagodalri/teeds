@@ -525,7 +525,8 @@ async function sincronizarPalcoAgora(): Promise<void> {
     doPalco[qual] = { local, bruta }
     const source = qual === 'tela' ? Track.Source.ScreenShare : qual === 'camera' ? Track.Source.Camera : Track.Source.Microphone
     try {
-      await r.localParticipant.publishTrack(local, { name: `palco-${qual}`, source, ...(qual === 'tela' ? { simulcast: false, screenShareEncoding: { maxBitrate: 2_500_000, maxFramerate: 15 } } : {}) })
+      // 22/12/2026: o palco vai além da live pronta; mais leve para não engasgar o computador de quem comanda
+      await r.localParticipant.publishTrack(local, { name: `palco-${qual}`, source, ...(qual === 'tela' ? { simulcast: false, screenShareEncoding: { maxBitrate: 1_500_000, maxFramerate: 15 } } : qual === 'camera' ? { videoEncoding: { maxBitrate: 900_000, maxFramerate: 24 } } : {}) })
       if (qual === 'mic' && f.micMudo) await local.mute()
     } catch { if (doPalco[qual]?.local === local) delete doPalco[qual] }
   }
@@ -1026,7 +1027,8 @@ async function publicarAgora(qual: 'tela' | 'camera' | 'mic', faixa: LocalVideoT
   // found for RID" e "publish time out" no LiveKit): as camadas anunciadas não batiam com as enviadas (a faixa
   // do canvas informa 0 quadros por segundo). Quem assistia via só "A transmissão começa em instantes".
   // Agora vai uma camada só, a de 1080p, como o OBS manda para a plataforma.
-  if (doEstudio && qual === 'tela') Object.assign(opcoes, { simulcast: false, screenShareEncoding: { maxBitrate: 3_500_000, maxFramerate: 30 }, degradationPreference: 'balanced' })
+  // 22/12/2026: de 3,5 para 2 Mbps (46 pessoas, live travando: pesava em quem apresenta e na internet do aluno).
+  if (doEstudio && qual === 'tela') Object.assign(opcoes, { simulcast: false, screenShareEncoding: { maxBitrate: 2_000_000, maxFramerate: 30 }, degradationPreference: 'balanced' })
   if (doEstudio && qual === 'mic') Object.assign(opcoes, { audioPreset: AudioPresets.musicHighQualityStereo, dtx: false, red: true, forceStereo: true })
   await sala.localParticipant.publishTrack(local, opcoes)
   publicadas[qual] = local
