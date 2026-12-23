@@ -20,7 +20,7 @@
  * "Simulação" e o número marcado como simulado.
  */
 import {
-  AudioPresets, DisconnectReason, LocalAudioTrack, LocalVideoTrack, Participant, RemoteParticipant, Room, RoomEvent, ScreenSharePresets, Track, VideoPresets,
+  AudioPresets, DisconnectReason, LocalAudioTrack, LocalVideoTrack, Participant, RemoteParticipant, Room, RoomEvent, ScreenSharePresets, Track, VideoPreset, VideoPresets,
   type LocalTrackPublication, type TrackPublishOptions,
 } from 'livekit-client'
 import { useSyncExternalStore } from 'react'
@@ -502,6 +502,13 @@ async function sairDoPalcoAgora(): Promise<void> {
 }
 
 /** As faixas do palco que este navegador está mandando agora. */
+/** A imagem da live em duas camadas: 1080p a 30 quadros e uma leve (540p), para celular e internet fraca. */
+const TELA_FLUIDA: TrackPublishOptions = {
+  simulcast: true,
+  screenShareEncoding: { maxBitrate: 2_500_000, maxFramerate: 30 },
+  screenShareSimulcastLayers: [new VideoPreset(960, 540, 700_000, 20)],
+}
+
 const doPalco: Partial<Record<'camera' | 'tela' | 'mic', { local: LocalVideoTrack | LocalAudioTrack; bruta: MediaStreamTrack }>> = {}
 let filaDoPalco: Promise<unknown> = Promise.resolve()
 function sincronizarPalco() { filaDoPalco = filaDoPalco.then(sincronizarPalcoAgora).catch(() => undefined) }
@@ -525,8 +532,7 @@ async function sincronizarPalcoAgora(): Promise<void> {
     doPalco[qual] = { local, bruta }
     const source = qual === 'tela' ? Track.Source.ScreenShare : qual === 'camera' ? Track.Source.Camera : Track.Source.Microphone
     try {
-      // 22/12/2026: o palco vai além da live pronta; mais leve para não engasgar o computador de quem comanda
-      await r.localParticipant.publishTrack(local, { name: `palco-${qual}`, source, ...(qual === 'tela' ? { simulcast: false, screenShareEncoding: { maxBitrate: 1_500_000, maxFramerate: 15 } } : qual === 'camera' ? { videoEncoding: { maxBitrate: 900_000, maxFramerate: 24 } } : {}) })
+      await r.localParticipant.publishTrack(local, { name: `palco-${qual}`, source, ...(qual === 'tela' ? TELA_FLUIDA : qual === 'camera' ? { videoEncoding: { maxBitrate: 900_000, maxFramerate: 24 } } : {}) })
       if (qual === 'mic' && f.micMudo) await local.mute()
     } catch { if (doPalco[qual]?.local === local) delete doPalco[qual] }
   }
@@ -1027,8 +1033,9 @@ async function publicarAgora(qual: 'tela' | 'camera' | 'mic', faixa: LocalVideoT
   // found for RID" e "publish time out" no LiveKit): as camadas anunciadas não batiam com as enviadas (a faixa
   // do canvas informa 0 quadros por segundo). Quem assistia via só "A transmissão começa em instantes".
   // Agora vai uma camada só, a de 1080p, como o OBS manda para a plataforma.
-  // 22/12/2026: de 3,5 para 2 Mbps (46 pessoas, live travando: pesava em quem apresenta e na internet do aluno).
-  if (doEstudio && qual === 'tela') Object.assign(opcoes, { simulcast: false, screenShareEncoding: { maxBitrate: 2_000_000, maxFramerate: 30 }, degradationPreference: 'balanced' })
+  // 22/12/2026: a camada única travava quem tem internet fraca (não havia versão menor para receber). Agora são
+  // duas, com medidas fixas (TELA_FLUIDA), testadas no LiveKit com H.264: a de 1080p e a de 540p.
+  if (doEstudio && qual === 'tela') Object.assign(opcoes, TELA_FLUIDA, { degradationPreference: 'balanced' })
   if (doEstudio && qual === 'mic') Object.assign(opcoes, { audioPreset: AudioPresets.musicHighQualityStereo, dtx: false, red: true, forceStereo: true })
   await sala.localParticipant.publishTrack(local, opcoes)
   publicadas[qual] = local

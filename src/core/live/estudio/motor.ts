@@ -293,17 +293,22 @@ export async function ligarCaptura(f: Fonte): Promise<void> {
       const comSom = todasAsFontes().some((x) => x.tipo === 'tela' && x.audioDaTela)
       // 08/12/2026: com abas na janela, o que se compartilha é a própria janela (o Chrome já sugere "esta aba")
       const comAbas = abasAgora().quantas > 1
+      // 22/12/2026: o navegador do Victor Dias fechava inteiro ao compartilhar (Opera, Chrome e Edge). O pedido é o
+      // mais simples possível: sem sugerir a aba, sem trocar de tela e sem redimensionar na captura (a cena ajusta).
+      // selfBrowserSurface fica: é o que esconde o painel da escolha. restrictOwnAudio: a voz da equipe que toca
+      // aqui não volta para a live junto com o som do computador (eco).
       stream = await md.getDisplayMedia({
-        video: { frameRate: { ideal: 30, max: 30 }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-        audio: comSom ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false } : false,
-        selfBrowserSurface: comAbas ? 'include' : 'exclude', surfaceSwitching: 'include', systemAudio: comSom ? 'include' : 'exclude',
-        ...(comAbas ? { preferCurrentTab: true } : {}),
-      } as DisplayMediaStreamOptions)
+        video: { frameRate: { ideal: 30, max: 30 } },
+        audio: comSom ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false, restrictOwnAudio: true } : false,
+        selfBrowserSurface: comAbas ? 'include' : 'exclude',
+        ...(comSom ? { systemAudio: 'include' } : {}),
+      } as unknown as DisplayMediaStreamOptions)
     } else if (f.tipo === 'camera') {
       // 22/12/2026: câmera em 720p (em 1080p pesava no computador de quem apresenta)
       stream = await md.getUserMedia({ video: { ...aparelho, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } } })
     } else {
-      stream = await md.getUserMedia({ audio: { ...aparelho, echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+      // 'all': tira do microfone tudo o que sai na caixa de som, não só a voz da sala (navegador antigo entende como ligado)
+      stream = await md.getUserMedia({ audio: { ...aparelho, echoCancellation: { ideal: 'all' } as unknown as boolean, noiseSuppression: true, autoGainControl: true } })
     }
     let video: HTMLVideoElement | null = null
     if (stream.getVideoTracks().length) {
