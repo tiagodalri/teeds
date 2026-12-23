@@ -350,6 +350,9 @@ function atualizarSala() {
   const quemTransmite = estado.apresentador ? donoAdmin ?? undefined : apresentadorQueVale(remotos)
   let tela: Track | null = null, camera: Track | null = null
   const audios: Track[] = []
+  // 23/12/2026 (Naor ouvia a própria voz): a mesma conta em outra aba ou aparelho não toca de volta quem está falando nela
+  const minhaConta = contaDa(sala.localParticipant.identity)
+  const minhaVoz = (p: Participant) => estado.apresentador && contaDa(p.identity) === minhaConta
   /** As vozes da equipe que esta pessoa ouve direto (abaixam quando ela fala, contra microfonia). */
   const daEquipe: Track[] = []
   /** O som da live de quem comanda (reserva para quem está no palco, se a voz direta dele não chegar). */
@@ -361,7 +364,7 @@ function atualizarSala() {
     else if (pub.source === Track.Source.Camera) camera = t
     // o som da live: quem assiste ouve; o admin que acompanha pela Central também (fora do palco, como um aluno);
     // no palco, ele ouve a voz do dono direto (o som da live traria a voz dele mesmo de volta)
-    else if (t.kind === Track.Kind.Audio) {
+    else if (t.kind === Track.Kind.Audio && !minhaVoz(quemTransmite!)) {
       if (!estado.apresentador || (!!donoAdmin && !estado.noPalco)) audios.push(t)
       else if (donoAdmin) somDaLive = t
     }
@@ -405,7 +408,7 @@ function atualizarSala() {
         : noPalco && grade && !micDoDono
       if (pub.isDesired !== quer) pub.setSubscribed(quer)
       const t = pub.track
-      if (!t || pub.isMuted || t.kind !== Track.Kind.Audio) continue
+      if (!t || pub.isMuted || t.kind !== Track.Kind.Audio || minhaVoz(p)) continue
       // a voz da equipe: o dono ouve quem está no palco; quem ajuda ouve o dono e os outros;
       // quem assiste ouve os convidados só na tela de conversa (o dono já vem no som da live)
       // quem acompanha pela Central fora do palco ouve como o aluno (a live + os convidados na conversa)
