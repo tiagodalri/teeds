@@ -3,7 +3,7 @@ import { igualRaso } from '../../core/live/parte'
 import { marcarProtegida } from '../../core/abas'
 import {
   telaEstaViva, alternarAparelho, aplicarModelo, apagarCena, cenaPorId, colocarNoAr as colocarNoArAqui, criarTela, espelharPrograma, faixasDosAparelhos, ouvirEstudio, silenciarRetorno, telaDeConversa, desenharMiniatura, duplicarTela, enviarArquivo,
-  estudioAgora, fecharAviso, iniciarEstudio, videoNoAr, liberarSom, microfoneMudo, moverCena, nivelDoCanal, saidaDoEstudio, situacaoDoAparelho, telaAoVivo, useEstudio,
+  estudioAgora, fecharAviso, noOpera, iniciarEstudio, videoNoAr, liberarSom, microfoneMudo, moverCena, nivelDoCanal, saidaDoEstudio, situacaoDoAparelho, telaAoVivo, useEstudio,
   type Aparelho,
 } from '../../core/live/estudio/motor'
 import { MODELOS, VIDEOS_PRONTOS, infoDoModelo, quandoTerminar, type VideoPronto } from '../../core/live/estudio/modelo'
@@ -548,6 +548,9 @@ export const PainelDaSala = memo(function PainelDaSala({ sessao = null }: { sess
         <p className="ps-protegido" role="status">
           <Cadeado /><span><b>Protegido.</b> Este painel nunca vai para a transmissão: os alunos estão vendo a última imagem da tela compartilhada, parada. Ela volta ao vivo quando você sair desta aba.</span>
         </p>
+      )}
+      {noOpera() && situacaoDoAparelho('tela') !== 'ok' && (
+        <div className="ps-faixa-aviso ambar" role="status"><span><b>Você está no Opera.</b> Ele pode fechar sozinho ao compartilhar a tela. Para transmitir, abra a plataforma no Edge ou no Chrome.</span></div>
       )}
       {e.aviso && <div className="ps-faixa-aviso" role="status"><span>{e.aviso}</span><button type="button" aria-label="Fechar aviso" onClick={fecharAviso}><Icone d={ICONES.x} /></button></div>}
       {falta && (
