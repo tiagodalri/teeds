@@ -279,9 +279,6 @@ function marcarCaptura(chave: string, s: SituacaoDaCaptura, erro?: string) {
 
 const MSG_PERMISSAO = 'O navegador não liberou. Permita a câmera, o microfone ou a tela no cadeado da barra de endereço.'
 
-/** 22/12/2026: o Opera do Victor Dias fechou inteiro ao compartilhar a tela na live (já tinha caído em 30/11). */
-export const noOpera = () => typeof navigator !== 'undefined' && /\bOPR\//.test(navigator.userAgent)
-
 /** Liga a tela, a câmera ou o microfone de uma fonte (as cenas que usam o mesmo aparelho compartilham). */
 export async function ligarCaptura(f: Fonte): Promise<void> {
   const chave = chaveDaCaptura(f)
@@ -296,20 +293,21 @@ export async function ligarCaptura(f: Fonte): Promise<void> {
       const comSom = todasAsFontes().some((x) => x.tipo === 'tela' && x.audioDaTela)
       // 08/12/2026: com abas na janela, o que se compartilha é a própria janela (o Chrome já sugere "esta aba")
       const comAbas = abasAgora().quantas > 1
-      // no Opera, o pedido mais simples possível (sem sugerir a aba, trocar de tela nem redimensionar), para não
-      // acionar o que pode derrubar o navegador; selfBrowserSurface fica: é o que esconde o painel da escolha
-      stream = await md.getDisplayMedia((noOpera() ? {
-        video: { frameRate: { ideal: 30, max: 30 } }, audio: comSom, selfBrowserSurface: comAbas ? 'include' : 'exclude',
-      } : {
-        video: { frameRate: { ideal: 30, max: 30 }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-        audio: comSom ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false } : false,
-        selfBrowserSurface: comAbas ? 'include' : 'exclude', surfaceSwitching: 'include', systemAudio: comSom ? 'include' : 'exclude',
-        ...(comAbas ? { preferCurrentTab: true } : {}),
-      }) as unknown as DisplayMediaStreamOptions)
+      // 22/12/2026: o navegador do Victor Dias fechava inteiro ao compartilhar (Opera, Chrome e Edge). O pedido é o
+      // mais simples possível: sem sugerir a aba, sem trocar de tela e sem redimensionar na captura (a cena ajusta).
+      // selfBrowserSurface fica: é o que esconde o painel da escolha. restrictOwnAudio: a voz da equipe que toca
+      // aqui não volta para a live junto com o som do computador (eco).
+      stream = await md.getDisplayMedia({
+        video: { frameRate: { ideal: 30, max: 30 } },
+        audio: comSom ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false, restrictOwnAudio: true } : false,
+        selfBrowserSurface: comAbas ? 'include' : 'exclude',
+        ...(comSom ? { systemAudio: 'include' } : {}),
+      } as unknown as DisplayMediaStreamOptions)
     } else if (f.tipo === 'camera') {
       stream = await md.getUserMedia({ video: { ...aparelho, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 30 } } })
     } else {
-      stream = await md.getUserMedia({ audio: { ...aparelho, echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+      // 'all': tira do microfone tudo o que sai na caixa de som, não só a voz da sala (navegador antigo entende como ligado)
+      stream = await md.getUserMedia({ audio: { ...aparelho, echoCancellation: { ideal: 'all' } as unknown as boolean, noiseSuppression: true, autoGainControl: true } })
     }
     let video: HTMLVideoElement | null = null
     if (stream.getVideoTracks().length) {
